@@ -1,6 +1,6 @@
 # ps5-mvfg
 
-Frame generation injected into a PS5 game on a jailbroken PS5 Pro: 40 -> 120 fps with its own motion-vector frame
+Frame generation injected into a PS5 game on a jailbroken PS5 (base, Slim or Pro): 40 -> 120 fps with its own motion-vector frame
 generation (the game's motion vectors and depth, like FSR 3 / DLSS frame generation), and 30 -> 60 with Lossless
 Scaling's frame generation. Research code.
 
@@ -25,7 +25,7 @@ Built and tested against one title so far (PPSA38500). Moving to another game me
   (`native/m3b3/mvview.inc`), the world-wait stub and the code fingerprint (`native/one/ps5fg.c`,
   `native/one/fingerprint.h` from `native/tools/eboot_fingerprint.py`), and the title ID.
 - **The motion-vector frame generation's calibration** (`native/m3b3/mvfg.comp`): the motion-vector convention and
-  scale, the depth model (reversed-Z, near/far), and the fixed HUD rectangles.
+  scale, the depth model (reversed-Z, near/far), and the HUD rule (the game writes alpha 1.0 for its UI).
 - **Where motion vectors exist at all:** a game without an upscaler that takes them needs another source (or the
   Lossless Scaling path, which needs only the flip hook).
 
@@ -39,6 +39,7 @@ Only the launch hook's memory recipe, one row per firmware in `native/m2r/fw_pro
 | Firmware | Status |
 |---|---|
 | 13.00 | tested (the original values) |
+| 4.51 | tested (base PS5, 40 → 120 with motion vectors, SDR and HDR, VI-Patch loaded) |
 | 11.60 | runs (one PS5 Pro, 40 → 120), with "PSSR off" on backports that keep PSSR; flicker and FPS drops not solved yet, so `tested = 0` |
 | 11.40 (base PS5) | tested (one base PS5, 40 → 120 at 2560x1440, HDR auto-detected: 28.9 real + 28.6 generated fps over 228 s). Needs the **"GPU memory -1 GiB (base PS5)"** patch and a build with `SF_POOL_BYTES=0`, see below |
 
@@ -49,10 +50,16 @@ the game's accounting stays consistent) and build the payload with `SF_POOL_BYTE
 next to the game: the driver maps its own memory). The 11.40 firmware row is in `fw_profiles.h`. The result and the
 remaining artifacts are in `docs/base-ps5-11.40/`.
 
-**HDR (2026-11-30).** 10-bit display buffers are detected from the game's own buffer: the resolve unpacks the packed
-`2:10:10:10` words and writes 8-bit, and the driver converts on present (packing them ourselves double-converts — that
-was the hue-scrambling bug). mvfg is selected automatically in HDR; the LSFG 30 → 60 path cannot be used there (it
-blends the packed words as four bytes).
+**Base PS5 without the patch:** the launch hook makes the same block smaller at launch, at all 10 places: by
+1280 MiB for the motion-vector build, 640 MiB for Lossless Scaling, 0 on a Pro (`tile_reserve_mb` in the config).
+If the patch already lowered it, the hook leaves it alone. Tested on a base PS5, 4.51 (the 4.51 row).
+
+**HDR (2026-11-30).** 10-bit display buffers are detected from the game's own buffer (also when the game keeps luma
+in alpha) and every pass unpacks the packed `2:10:10:10` words. How the result has to be written depends on the
+console: on a PS5 Pro it is written 8-bit and the driver converts on present (packing it ourselves double-converts:
+the hue-scrambling bug); on a base PS5 (4.51, 8.00) it has to be packed back to `2:10:10:10` (8-bit out gives an
+acid-wash picture there). `hdr_output = auto` picks by console; `packed` / `8bit` force one. mvfg is selected
+automatically in HDR; the LSFG 30 → 60 path cannot be used there (it blends the packed words as four bytes).
 
 **11.60 backports that keep PSSR** (the game check fails and the game uses PSSR's upscaler instead of the fallback
 the frame generation reads): apply the **"PSSR off"** patch first. Either the PS Patch System entry in
@@ -85,4 +92,4 @@ bash native/m2r/tests/run_hook_fw_test.sh
 It runs the original `reghook.c` (from the repo's first commit) and the current one against a simulated game and
 requires the 13.00 behaviour to stay byte-identical.
 
-Not included: Lossless.dll (a paid app - each user needs their own copy), builds, frame captures, working notes.
+Not included: Lossless.dll (a paid app - only the 30 -> 60 build needs it, each user brings their own copy), builds, frame captures, working notes.

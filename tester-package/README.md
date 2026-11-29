@@ -5,7 +5,7 @@ Two files, pick one per session:
 
 | File | What it does | Game setting |
 |---|---|---|
-| `ps5-fg-tester.elf` | **40 → 120.** Its own frame generation from the game's motion vectors and depth (like FSR 3 / DLSS frame generation). Made for the **PS5 Pro**. | the 40 fps patch loaded, 120 Hz output |
+| `ps5-fg-tester.elf` | **40 → 120.** Its own frame generation from the game's motion vectors and depth (like FSR 3 / DLSS frame generation). **PS5 Pro and base PS5 / Slim. No Lossless Scaling needed.** | the 40 fps patch loaded, 120 Hz output |
 | `ps5-fg-60-tester.elf` | **30 → 60** with Lossless Scaling's frame generation. | the game's normal 30 fps (no 40 fps patch) |
 
 It changes the running game's memory only. Nothing on the console is modified except its own files in `/data`
@@ -14,16 +14,17 @@ It changes the running game's memory only. Nothing on the console is modified ex
 ## What you need
 
 - A **jailbroken PS5**, with an ELF loader on port 9021 and an FTP server on port 2121.
-  Tested only on a **PS5 Pro on firmware 13.00** with the backport setup. **11.60** is supported but not yet
+  Tested on a **PS5 Pro on firmware 13.00** and a **base PS5 on 4.51**, with the backport setup. **11.60** is supported but not yet
   tested cleanly (frame generation runs; flicker and FPS drops are known, please report). On any other firmware the payload stops before touching the game.
 - **On 11.60** (backports that keep PSSR): the **"PSSR off"** patch, every launch: either its PS Patch System entry
   (`patches/PPSA38500.xml`) or `pssroff.elf` sent before the game. Without it the game check fails and the game uses
   an upscaler the frame generation can't read.
-- **Not together with** VI-Patch's Weather fix, Ultrawide, FOV or Unlock hidden settings (they use the same code
-  area), or a PS5 Pro preset patch.
+- **VI-Patch can stay loaded.** The payload's code goes in the gaps VI-Patch leaves; if something else already uses
+  them, the game check says so and stops. Not together with a PS5 Pro preset patch.
+- **Base PS5 / Slim:** lower the game's render resolution so it holds 40 fps (HSgod's FPS unlocker: `res_pct` 50-67).
 - **The target game's exact build (title PPSA38500, EUR) with the same backport.** The payload checks the
   game's code before it writes anything; on any other build it stops and tells you, without touching the game.
-- **Lossless Scaling 3.2.2.0** — your own copy from Steam. Its `Lossless.dll` is in the app's Steam folder
+- **For 30 → 60 only: Lossless Scaling 3.2.2.0** — your own copy from Steam. Its `Lossless.dll` is in the app's Steam folder
   (`steamapps/common/Lossless Scaling/Lossless.dll`). It is not included here: it is a paid app. Only version
   3.2.2.0 is accepted (both files need it).
 - A PC with **Python 3** on the same network as the console.
@@ -31,10 +32,11 @@ It changes the running game's memory only. Nothing on the console is modified ex
 ## One-time setup
 
 ```
-python tools/setup_console.py <console-ip> "<path to your Lossless.dll>"
+python tools/setup_console.py <console-ip> ["<path to your Lossless.dll>"]
 ```
 
-This checks the DLL version, copies it to `/data/ps5-lsfg/`, and sets the 40 → 120 build's settings.
+This puts the settings file in `/data/ps5-mvfg/config.ini` (an existing one is kept). With a DLL path (30 → 60 only)
+it also checks the DLL version and copies it to `/data/ps5-lsfg/`.
 
 ## Each time you play
 
@@ -63,7 +65,8 @@ Rules:
 
 ## Known limits
 
-- HUD, minimap and menus are handled by rules; a little ghosting can remain in places.
+- The HUD is found from the game's alpha channel (SDR). With HDR output that channel is the same everywhere, so only
+  the "unchanged between frames" rule keeps the HUD steady there.
 - Some smear can appear right behind fast-moving cars.
 - Water, smoke and particles have no motion vectors; how they look is not well tested yet.
 - Camera cuts show a real frame instead of a generated one (new, not much tested).
@@ -83,10 +86,13 @@ and whether the game was steady.
 
 ## Settings and removal
 
+Settings live in `/data/ps5-mvfg/config.ini` (`config.ini.example` lists every key). Edit it over FTP; most keys
+apply live, while you play. The old `/data/ps5-fg-*` folders still work when a key is not set.
+
 ```
-python tools/setup_console.py <console-ip> --flags list
-python tools/setup_console.py <console-ip> --flags clear mvfg      (40 → 120 build: use Lossless Scaling instead)
-python tools/setup_console.py <console-ip> --uninstall             (removes everything it put in /data)
+python tools/setup_console.py <console-ip> --config            (show the console's settings)
+python tools/setup_console.py <console-ip> --config reset      (back to config.ini.example)
+python tools/setup_console.py <console-ip> --uninstall         (removes everything it put in /data)
 ```
 
 ## Notes
