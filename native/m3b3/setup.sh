@@ -22,6 +22,7 @@ cp "$LSFG_REF"/*.h "$LSFG_REF"/*.cpp /tmp/lsfg-src/
 python3 "$M3/patch_backend.py"
 python3 "$M3/patch_chain.py"
 python3 "$M3/patch_common.py"
+python3 "$M3/patch_lsfg_lazy.py"   # LSFG pipelines compiled on first use (after patch_common.py)
 python3 "$M3/patch_mipmaps.py"
 
 # 2b. the game M3d: the frame images + output image become CPU-mapped (the module's frame loop)

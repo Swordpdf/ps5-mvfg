@@ -1906,7 +1906,16 @@ extern "C" __attribute__((visibility("default"))) int module_start(long argc, co
     /* label build: ON again, for 3 frames (counts 0-2) - the warm-up, including the ~5 s first
      * generation, has to happen here: once the hook replaces the game's flips, the game waits on
      * every frame the worker has not flipped yet */
+#if G6_MVFG
+    /* MVFG selected at load: its frames never use LSFG's passes, so this LSFG warm-up (and, with patch_lsfg_lazy.py,
+     * their ~76 pipeline compiles) is skipped - frame generation comes on seconds sooner */
+    struct stat wst;
+    const bool k_run_chain_test = stat("/data/ps5-fg-mvfg", &wst) != 0;
+    if (!k_run_chain_test)
+        flog("/data/ps5-chain.txt", "LSFG warm-up skipped: MVFG selected at load (/data/ps5-fg-mvfg)\n");
+#else
     static const bool k_run_chain_test = true;
+#endif
     if (k_run_chain_test)
     {
         const char *const CHAIN_LOG = "/data/ps5-chain.txt";
