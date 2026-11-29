@@ -1,11 +1,21 @@
 /* checks.inc (included by gta6fg.c) - the safety checks a build for other consoles needs (HANDOFF item 57).
  *  one_verify_game: called by m2inj (M2INJ_VERIFY) the moment the game is linked, BEFORE it writes anything: the
  *    game's code must hash to the build these addresses were made for (fingerprint.h from
- *    native/tools/eboot_fingerprint.py) and the code cave must still be empty. Read-only (mdbg), except for one
- *    known difference it repairs: a copy whose PSSR check is not stubbed gets the stub (see VA_PSSR_STUB).
+ *    native/tools/eboot_fingerprint.py) and the code cave must still be empty. Read-only (mdbg). It reports which
+ *    of the regions differs, so a mismatch says where. ONE_DIAG (build.sh DIAG=1, item 58) downgrades a fingerprint
+ *    mismatch to a WARNING and also prints the differing bytes - to learn what a tester's build differs in. It does
+ *    NOT loosen the per-write guards (m2inj's stub/GOT checks, m3b3c's SetFlip check, the world-wait apply-original
+ *    and cave-empty checks, mvview's apply-original check); those stay hard, so nothing is written to a wrong site.
+ *    The code cave must still be empty even under ONE_DIAG (a non-empty cave = a module already resident).
+ *    One known difference is repaired instead of refused: a copy whose console-mode ("PSSR") check is not stubbed
+ *    gets the stub (see VA_PSSR_STUB) - the same three bytes as the "PSSR off" patch (patches/PPSA38500.xml,
+ *    native/patch/pssroff.elf), written by this payload itself so nothing has to be sent or enabled first.
  *  tester_dll_ok (ONE_TESTER builds, which carry no Lossless.dll): the player's own Lossless.dll must be in
  *    /data/gta6-lsfg and be the version this was built and tested with. */
 #include "fingerprint.h"
+#ifdef ONE_DIAG
+#include "fingerprint_bytes.h" /* raw game bytes, git-ignored (eboot_fingerprint.py); diagnostic build only */
+#endif
 
 /* The import behind the PLT stub at VA_PSSR_STUB ("the PSSR availability check"; libkernel, 56 callers). The game
  * asks it once and keeps the answer (VA_PRO_FLAG); the upscaler choice and the render presets read that byte. The
@@ -41,28 +51,80 @@ static int wr_stopped(pid_t pid, uintptr_t at, const void *src, size_t n) {
     return r;
 }
 
+/* after the fingerprint matched: write the stub if the import is live, and clear the kept answer. 0 = could not */
+static int pro_mode_off(pid_t pid, uintptr_t base, int pssr_live) {
+    if (pssr_live) {
+        /* the one write before the launch hook's own: three bytes, checked by the caller to be the live import */
+        if (wr_stopped(pid, base + VA_PSSR_STUB, PSSR_OFF, sizeof(PSSR_LIVE)) != 0) {
+            out("game check: this copy has the PSSR check live and it could not be stubbed: not touching it\n");
+            return 0;
+        }
+        g_pssr_stubbed_here = 1;
+        out("game check: this copy has the PSSR check live (its backport does not stub it); stubbed it now (3 bytes at "
+            "%#x), so the game takes the fallback upscaler this build hooks\n", VA_PSSR_STUB);
+    }
+    /* The game asks that import once and keeps the answer: a function-local static, value byte at VA_PRO_FLAG (set to
+     * "returned non-zero"), its guard at VA_PRO_GUARD; 65 places read the byte, among them the upscaler choice and the
+     * render presets. If it was asked before this point the stub comes too late, so the kept answer is cleared too. */
+    uint8_t guard = 0xff, flag = 0xff;
+    (void)rd(pid, base + VA_PRO_GUARD, &guard, 1);
+    (void)rd(pid, base + VA_PRO_FLAG, &flag, 1);
+    out("game check: the kept answer of that check: guard %u (%s), value %u\n", guard,
+        guard ? "already asked before this hook" : "not asked yet", flag);
+    if (flag == 1) {
+        const uint8_t zero = 0;
+        const int w = wr_stopped(pid, base + VA_PRO_FLAG, &zero, 1);
+        out("game check: cleared the kept answer (write %s): whatever the game set up from it before now stays as it "
+            "was\n", w == 0 ? "ok" : "FAILED");
+    }
+    return 1;
+}
+
 int one_verify_game(int pid, uintptr_t base);
 int one_verify_game(int pid, uintptr_t base) {
     static uint8_t buf[0x1000];
+    const size_t NREG = sizeof(FP_REGIONS) / sizeof(FP_REGIONS[0]);
     uint64_t h = 0xcbf29ce484222325ull;
-    int pssr_live = 0;
-    for (size_t r = 0; r < sizeof(FP_REGIONS) / sizeof(FP_REGIONS[0]); r++)
-        for (uint32_t off = 0; off < FP_REGIONS[r].len; off += (uint32_t)sizeof(buf)) {
-            const uint32_t left = FP_REGIONS[r].len - off;
-            const uint32_t n = left < sizeof(buf) ? left : (uint32_t)sizeof(buf);
-            if (rd((pid_t)pid, base + FP_REGIONS[r].va + off, buf, n) != 0) {
-                out("game check: could not read the game's code at %#x\n", FP_REGIONS[r].va + off);
-                return 0;
-            }
-            if (FP_REGIONS[r].va == VA_PSSR_STUB && off == 0 && n >= sizeof(PSSR_OFF) &&
-                memcmp(buf, PSSR_LIVE, sizeof(PSSR_LIVE)) == 0 &&
-                memcmp(buf + sizeof(PSSR_LIVE), PSSR_OFF + sizeof(PSSR_LIVE), sizeof(PSSR_OFF) - sizeof(PSSR_LIVE)) == 0) {
-                pssr_live = 1; /* hash it as the stubbed form: everything else must still match */
-                memcpy(buf, PSSR_OFF, sizeof(PSSR_LIVE));
-            }
-            for (uint32_t i = 0; i < n; i++)
-                h = (h ^ buf[i]) * 0x100000001b3ull;
+    int mismatch = 0, pssr_live = 0;
+#ifdef ONE_DIAG
+    uint32_t cum = 0; /* offset into FP_BYTES */
+#endif
+    for (size_t r = 0; r < NREG; r++) {
+        const uint32_t n = FP_REGIONS[r].len; /* every region fits in one buf (<= 0xe00) */
+        if (n > sizeof(buf) || rd((pid_t)pid, base + FP_REGIONS[r].va, buf, n) != 0) {
+            out("game check: could not read the game's code at %#x\n", FP_REGIONS[r].va);
+            return 0;
         }
+        if (FP_REGIONS[r].va == VA_PSSR_STUB && n >= sizeof(PSSR_OFF) &&
+            memcmp(buf, PSSR_LIVE, sizeof(PSSR_LIVE)) == 0 &&
+            memcmp(buf + sizeof(PSSR_LIVE), PSSR_OFF + sizeof(PSSR_LIVE), sizeof(PSSR_OFF) - sizeof(PSSR_LIVE)) == 0) {
+            pssr_live = 1; /* hash it as the stubbed form: everything else must still match */
+            memcpy(buf, PSSR_OFF, sizeof(PSSR_LIVE));
+        }
+        uint64_t rh = 0xcbf29ce484222325ull;
+        for (uint32_t i = 0; i < n; i++) {
+            rh = (rh ^ buf[i]) * 0x100000001b3ull;
+            h = (h ^ buf[i]) * 0x100000001b3ull;
+        }
+        if (rh != FP_REGION_FNV[r]) {
+            mismatch++;
+            out("game check: region %u at %#x (+%#x) differs\n", (unsigned)r, FP_REGIONS[r].va, n);
+#ifdef ONE_DIAG
+            uint32_t d = 0;
+            while (d < n && buf[d] == FP_BYTES[cum + d])
+                d++;
+            char exp[49], act[49];
+            for (int k = 0; k < 16 && d + (uint32_t)k < n; k++) {
+                snprintf(exp + k * 3, 4, "%02x ", FP_BYTES[cum + d + k]);
+                snprintf(act + k * 3, 4, "%02x ", buf[d + k]);
+            }
+            out("  first differs at +%#x: expected %s| got %s\n", d, exp, act);
+#endif
+        }
+#ifdef ONE_DIAG
+        cum += n;
+#endif
+    }
     int cave_ok = 1, first = -1;
     for (uint32_t off = 0; off < FP_CAVE_LEN && cave_ok; off += (uint32_t)sizeof(buf)) {
         if (rd((pid_t)pid, base + FP_CAVE_VA + off, buf, sizeof(buf)) != 0) {
@@ -74,38 +136,28 @@ int one_verify_game(int pid, uintptr_t base) {
         for (size_t i = 0; i < sizeof(buf) && cave_ok; i++)
             cave_ok = buf[i] == (uint8_t)first;
     }
-    int ok = h == FP_HASH && cave_ok;
-    out("game check: code fingerprint %016lx (expected %016lx)%s, code cave %s -> %s\n", (unsigned long)h,
-        (unsigned long)FP_HASH, pssr_live ? " with the PSSR check counted as stubbed" : "",
-        cave_ok ? "empty" : "NOT EMPTY", ok ? "the build this was made for" : "A DIFFERENT BUILD: not touching it");
-    if (ok && pssr_live) {
-        /* the one write before the launch hook's own: three bytes, checked above to be the live import */
-        if (wr_stopped((pid_t)pid, base + VA_PSSR_STUB, PSSR_OFF, sizeof(PSSR_LIVE)) != 0) {
-            out("game check: this copy has the PSSR check live and it could not be stubbed: not touching it\n");
-            return 0;
-        }
-        g_pssr_stubbed_here = 1;
-        out("game check: this copy has the PSSR check live (its backport does not stub it); stubbed it now (3 bytes at "
-            "%#x), so the game takes the fallback upscaler this build hooks\n", VA_PSSR_STUB);
+    const int fp_ok = h == FP_HASH && mismatch == 0;
+    out("game check: code fingerprint %016lx (expected %016lx)%s, %d region(s) differ, code cave %s\n",
+        (unsigned long)h, (unsigned long)FP_HASH, pssr_live ? " with the PSSR check counted as stubbed" : "", mismatch,
+        cave_ok ? "empty" : "NOT EMPTY");
+    if (fp_ok && cave_ok && !pro_mode_off((pid_t)pid, base, pssr_live))
+        return 0;
+#ifdef ONE_DIAG
+    if (!cave_ok) {
+        out("game check: a module is already resident (cave not empty) -> refusing even in diagnostic mode\n");
+        return 0;
     }
-    if (ok) {
-        /* The game asks that import once and keeps the answer: a function-local static, value byte at VA_PRO_FLAG
-         * (set to "returned non-zero"), its guard at VA_PRO_GUARD; 65 places read the byte, among them the upscaler
-         * choice and the render presets (the community "PS5 preset on PS5 Pro" patches redirect those reads to a zero
-         * byte). If it was asked before this hook the stub comes too late, so the kept answer is cleared as well. */
-        uint8_t guard = 0xff, flag = 0xff;
-        (void)rd((pid_t)pid, base + VA_PRO_GUARD, &guard, 1);
-        (void)rd((pid_t)pid, base + VA_PRO_FLAG, &flag, 1);
-        out("game check: the kept answer of that check: guard %u (%s), value %u\n", guard,
-            guard ? "already asked before this hook" : "not asked yet", flag);
-        if (flag == 1) {
-            const uint8_t zero = 0;
-            const int w = wr_stopped((pid_t)pid, base + VA_PRO_FLAG, &zero, 1);
-            out("game check: cleared the kept answer (write %s): whatever the game set up from it before now stays as "
-                "it was\n", w == 0 ? "ok" : "FAILED");
-        }
-    }
+    if (!fp_ok)
+        out("game check: DIAGNOSTIC BUILD - the code differs from the build this was made for, but continuing anyway.\n"
+            "  The per-site guards still protect each write; the game may still crash on an unvalidated build.\n");
+    else
+        out("game check: the build this was made for\n");
+    return 1;
+#else
+    const int ok = fp_ok && cave_ok;
+    out("game check: %s\n", ok ? "the build this was made for" : "A DIFFERENT BUILD: not touching it");
     return ok;
+#endif
 }
 
 /* Called by m2inj on every poll (M2INJ_EARLY), from the first moment the game process exists: the game asks the
