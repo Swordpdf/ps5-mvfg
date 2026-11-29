@@ -40,6 +40,11 @@ static const struct fw_profile FW_PROFILES[] = {
      * buffers twice (fixed in reghook.c); frame generation then ran, with flicker and FPS drops still to solve, so
      * tested stays 0. */
     {0x11600000u, "11.60", 0, 0, 4, 12, 0},
+    /* a base PS5 on 11.40 (2026-11-29): the second allocator's GOT slot is already resolved at arm (0x800295610 every
+     * run), so no fallback; 4 buffers, type 12, no early region - the values every session there ran with. A full
+     * 30 -> 60 MVFG session at 1440p worked before the profiles existed (with "[Test] GPU arena -1 GiB": the base
+     * console has ~76 MiB spare after the game's 6236 MiB block). */
+    {0x11400000u, "11.40", 1, 0, 4, 12, 0},
 };
 static const struct fw_profile FW_GENERIC = {0, "unknown", 0, 0, 4, 12, 0};
 
