@@ -206,6 +206,10 @@ int main(void) {
     CHECK(fw_profile_for(0x13000012u) == &FW_PROFILES[0], "13.00 with a low-word revision");
     CHECK(fw_profile_for(0x11600000u) == &FW_PROFILES[1], "11.60 row");
     CHECK(fw_profile_for(0x11600005u) == &FW_PROFILES[1], "11.60 with a low-word revision");
+    CHECK(fw_profile_for(0x11400005u) == &FW_PROFILES[2], "11.40 row (a base PS5 reports 0x11400005)");
+    CHECK(FW_PROFILES[2].alloc2_fallback == 0 && FW_PROFILES[2].nbuf == 4 && FW_PROFILES[2].mod_mem_type == 12 &&
+              FW_PROFILES[2].want_mod_region == 0,
+          "11.40 row: no library fallback, NBUF 4, type 12, no early region");
     CHECK(fw_profile_for(0x12000000u) == 0, "12.00 must be refused (no row)");
     CHECK(fw_profile_for(0) == 0, "0 (version unreadable) must be refused");
     CHECK(FW_PROFILES[0].alloc2_fallback == UINT64_C(0x800299610) && FW_PROFILES[0].nbuf == 4 &&
