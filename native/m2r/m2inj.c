@@ -62,6 +62,22 @@ typedef struct app_info {
 } app_info_t;
 int sceKernelGetAppInfo(pid_t pid, app_info_t *info);
 
+/* on-screen notification (ps5-payload-sdk samples/hello_world, as fwprobe.c) */
+typedef struct notify_request {
+    char useless1[45];
+    char message[3075];
+} notify_request_t;
+int sceKernelSendNotificationRequest(int, notify_request_t *, size_t, int);
+static void notify(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+static void notify(const char *fmt, ...) {
+    notify_request_t req;
+    memset(&req, 0, sizeof(req));
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(req.message, sizeof(req.message), fmt, ap);
+    va_end(ap);
+    (void)sceKernelSendNotificationRequest(0, &req, sizeof(req), 0);
+}
 static void out(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 static void out(const char *fmt, ...) {
     char line[1024];
@@ -309,6 +325,7 @@ int main(void) {
         return 1;
     }
     out("firmware %#x -> profile %s%s\n", fw, g_fw->name, g_fw->tested ? "" : " (UNTESTED on this firmware)");
+    notify("Launch the game within %d seconds.", WAIT_LAUNCH_S);
     pid_t hooked = 0;
     uintptr_t data = 0;
     const int iters = WAIT_LAUNCH_S * 1000 / POLL_MS;
