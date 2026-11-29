@@ -845,8 +845,9 @@ static void worker_frame(const label_slot &f, uint64_t seq, bool first)
     /* run 230716: the first frame after arming goes out real-only, straight; LSFG starts its history over */
 #if G6_MVFG
     /* generated frames wait until the display buffers' format is known and, when this generator is the one wanted,
-     * until it is set up (else LSFG fills in for a few frames: wrong with HDR, and a second announcement) */
-    const bool format_known = g_fg_hdr_known && !(g_fg_wanted && !g_fg_init_done);
+     * until it is switched on - set up, then picked by the next live poll (else LSFG fills in for a few frames:
+     * wrong with HDR, and a second announcement); a setup that failed lets LSFG run */
+    const bool format_known = g_fg_hdr_known && !(g_fg_wanted && !g_fg_on && (!g_fg_init_done || g_fg_ready));
 #else
     const bool format_known = true;
 #endif

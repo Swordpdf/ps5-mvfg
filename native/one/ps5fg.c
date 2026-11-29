@@ -74,7 +74,7 @@ int m3b3c_main(void);
 #endif
 #define WORLD_SAMPLE_MS 500
 #define WORLD_MIN_CALLS 8   /* per sample: >= 16 calls/s (the game runs ~40) */
-#define WORLD_SAMPLES 10    /* in a row: 5 s of world */
+#define WORLD_SAMPLES 2     /* in a row: 1 s of world (5 s before: frame generation came on too late) */
 #define WORLD_MAX_S (30 * 60)
 
 _Static_assert(VA_REG_DATA + sizeof(struct reg_shared) <= VA_COUNT, "reg_shared overlaps the stub counter");
