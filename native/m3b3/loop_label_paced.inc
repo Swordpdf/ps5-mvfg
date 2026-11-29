@@ -150,6 +150,26 @@ static bool wait_label(uint32_t seq)
     }
 }
 
+/* with /data/ps5-fg-dump present, write ONE generated frame, the real frame and the game's source buffer, raw
+ * (display layout, decode like native/tools/detile_frames.py), once 30 frames have been generated. Read-only for the
+ * game; it is how the 10-bit (HDR) display buffers were found on a base PS5 (docs/base-ps5-11.40). */
+static bool g_dump_done = false;
+static void dump_raw(const char *path, const void *p, size_t bytes)
+{
+    const int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0777);
+    if (fd < 0)
+        return;
+    size_t off = 0;
+    while (off < bytes)
+    {
+        const ssize_t w = write(fd, (const char *)p + off, bytes - off);
+        if (w <= 0)
+            break;
+        off += (size_t)w;
+    }
+    close(fd);
+}
+
 static void do_frame(const label_slot &f, bool generate)
 {
     g_flips++;
@@ -232,6 +252,21 @@ static void do_frame(const label_slot &f, bool generate)
         {
             ps5vk_flush_cpu_cache(out, (size_t)g_buf_bytes);
             memcpy((void *)(uintptr_t)g_our_bufs[gen_index], out, (size_t)g_buf_bytes);
+            if (!g_dump_done && g_generated >= 30)
+            {
+                struct stat dst;
+                if (stat("/data/ps5-fg-dump", &dst) == 0)
+                {
+                    g_dump_done = true;
+                    dump_raw("/data/ps5-dump-gen.bin", out, (size_t)g_buf_bytes);
+                    if (frame)
+                        dump_raw("/data/ps5-dump-frame.bin", frame, (size_t)g_buf_bytes);
+                    if (src)
+                        dump_raw("/data/ps5-dump-src.bin", src, (size_t)g_buf_bytes);
+                    flog("/data/ps5-worker.txt", "dump: gen + frame + src written at generated frame %llu\n",
+                         (unsigned long long)g_generated);
+                }
+            }
             /* a generated frame is worth 2 vblanks of retrying, no more */
             g_last_rc = flip_retry((int32_t)f.handle, (int32_t)(g_our_start + gen_index), (int32_t)f.mode,
                                    (int64_t)f.arg, 2);
