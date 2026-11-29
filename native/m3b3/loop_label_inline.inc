@@ -893,9 +893,9 @@ static void worker_frame(const label_slot &f, uint64_t seq, bool first)
                 s.seq = seq;
                 s.words = n;
                 s.gens = has_gens ? gens : 0;
-                if (s.gens && g_fg_announced_arm != g_arms)
+                if (s.gens && !g_fg_announced)
                 {
-                    g_fg_announced_arm = g_arms;
+                    g_fg_announced = true;
                     char msg[96];
 #if G6_MVFG
                     const char *who = g_fg_on ? "motion vectors (MVFG)" : "Lossless Scaling";

@@ -375,7 +375,7 @@ static void fg_notify(const char *msg)
     strncpy(req.message, msg, sizeof(req.message) - 1);
     (void)sceKernelSendNotificationRequest(0, &req, sizeof(req), 0);
 }
-static uint64_t g_fg_announced_arm = 0; /* the arm whose first generated frame was announced */
+static bool g_fg_announced = false; /* once per game session: the loop pauses and re-arms by itself at the start */
 
 /* one command buffer, submitted alone and waited for (ps5vk's submission is synchronous) */
 static bool submit_wait(VkCommandBuffer cmd, const char *what)

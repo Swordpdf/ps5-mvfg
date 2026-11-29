@@ -334,9 +334,9 @@ static void do_frame(const label_slot &f, bool generate)
     if (made)
     {
         g_generated++;
-        if (g_fg_announced_arm != g_arms)
+        if (!g_fg_announced)
         {
-            g_fg_announced_arm = g_arms;
+            g_fg_announced = true;
             fg_notify(g_lsfg_hdr ? "Frame generation on: Lossless Scaling, 30 -> 60 (HDR)"
                                  : "Frame generation on: Lossless Scaling, 30 -> 60");
         }
