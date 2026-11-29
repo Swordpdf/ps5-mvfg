@@ -332,7 +332,15 @@ static void do_frame(const label_slot &f, bool generate)
         g_real_only++;
     const uint64_t t2 = tsc();
     if (made)
+    {
         g_generated++;
+        if (g_fg_announced_arm != g_arms)
+        {
+            g_fg_announced_arm = g_arms;
+            fg_notify(g_lsfg_hdr ? "Frame generation on: Lossless Scaling, 30 -> 60 (HDR)"
+                                 : "Frame generation on: Lossless Scaling, 30 -> 60");
+        }
+    }
 
     /* 3. present: generated then real, from one of two pairs of our display buffers (the pair a frame
      * uses was last on screen two frames ago). Both carry the game's flipArg (runs 223919+ flipped

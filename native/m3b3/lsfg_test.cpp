@@ -360,6 +360,22 @@ static void stop_loop(const char *why)
 }
 
 static void flog(const char *path, const char *fmt, ...); /* defined with the probes below */
+/* an on-screen system notification (ps5-payload-sdk samples/hello_world); weak, so a console without it skips it */
+extern "C" int sceKernelSendNotificationRequest(int, void *, size_t, int) __attribute__((weak));
+static void fg_notify(const char *msg)
+{
+    if (!sceKernelSendNotificationRequest)
+        return;
+    struct
+    {
+        char useless1[45];
+        char message[3075];
+    } req;
+    memset(&req, 0, sizeof(req));
+    strncpy(req.message, msg, sizeof(req.message) - 1);
+    (void)sceKernelSendNotificationRequest(0, &req, sizeof(req), 0);
+}
+static uint64_t g_fg_announced_arm = 0; /* the arm whose first generated frame was announced */
 
 /* one command buffer, submitted alone and waited for (ps5vk's submission is synchronous) */
 static bool submit_wait(VkCommandBuffer cmd, const char *what)

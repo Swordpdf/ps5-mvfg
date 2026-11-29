@@ -884,6 +884,18 @@ static void worker_frame(const label_slot &f, uint64_t seq, bool first)
                 s.seq = seq;
                 s.words = n;
                 s.gens = has_gens ? gens : 0;
+                if (s.gens && g_fg_announced_arm != g_arms)
+                {
+                    g_fg_announced_arm = g_arms;
+                    char msg[96];
+#if G6_MVFG
+                    const char *who = g_fg_on ? "motion vectors (MVFG)" : "Lossless Scaling";
+#else
+                    const char *who = "Lossless Scaling";
+#endif
+                    snprintf(msg, sizeof(msg), "Frame generation on: %s, %s", who, gens >= 2 ? "40 -> 120" : "30 -> 60");
+                    fg_notify(msg);
+                }
                 __atomic_store_n(&s.state, SLOT_READY, __ATOMIC_RELEASE);
                 built = true;
                 if (g_flips < 8)
