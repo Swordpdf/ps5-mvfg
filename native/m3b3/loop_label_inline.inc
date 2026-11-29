@@ -223,7 +223,7 @@ static void measure_refresh(int32_t handle)
     /* the owner can force one generated frame at 120 Hz (e.g. 60 fps base): the file's existence */
     {
         struct stat st;
-        if (stat("/data/ps5-fg-x2", &st) == 0)
+        if ((fgcfg_bool("x2", fgcfg_legacy("/data/ps5-fg-x2"))))
             gens = 1, g_period_ticks = g_vblank_ticks * 2;
     }
     g_gens = gens;
@@ -242,7 +242,8 @@ static void measure_refresh(int32_t handle)
 static bool fg_wanted(void)
 {
     struct stat st;
-    return stat(FG_OFF_FLAG, &st) != 0;
+    (void)st;
+    return fgcfg_bool("enabled", !fgcfg_legacy(FG_OFF_FLAG)); /* /data/ps5-mvfg/config.ini (fgcfg.h) */
 }
 
 /* the live switches, read with the toggle (twice a second): how many generated frames per real one
@@ -253,9 +254,9 @@ static void poll_live_switches(void)
 {
     struct stat st;
     uint32_t want = g_gens_auto;
-    if (stat("/data/ps5-fg-gens0", &st) == 0)
+    if (((fgcfg_int("gens", fgcfg_legacy("/data/ps5-fg-gens0") ? 0 : (fgcfg_legacy("/data/ps5-fg-gens1") ? 1 : -1)) == 0)))
         want = 0;
-    else if (stat("/data/ps5-fg-gens1", &st) == 0)
+    else if (((fgcfg_int("gens", fgcfg_legacy("/data/ps5-fg-gens0") ? 0 : (fgcfg_legacy("/data/ps5-fg-gens1") ? 1 : -1)) == 1)))
         want = 1;
     if (want != g_gens)
     {
@@ -272,8 +273,8 @@ static void poll_live_switches(void)
     /* the driver's two live switches (patch_driver_ps5flags.py): no suspend point per submission step, no
      * in-stream barrier per compute dispatch - A/B levers for the ~10 ms the game loses per frame (item 39) */
     {
-        const uint32_t flags = (stat("/data/ps5-fg-nosuspend", &st) == 0 ? 1u : 0u) |
-                               (stat("/data/ps5-fg-nobarrier", &st) == 0 ? 2u : 0u);
+        const uint32_t flags = ((!fgcfg_bool("suspend_points", !fgcfg_legacy("/data/ps5-fg-nosuspend"))) ? 1u : 0u) |
+                               ((!fgcfg_bool("compute_barrier", !fgcfg_legacy("/data/ps5-fg-nobarrier"))) ? 2u : 0u);
         if (flags != g_driver_flags && g_vkdevice)
         {
             ps5vk_ps5_set_flags(g_vkdevice, flags);
@@ -296,7 +297,7 @@ static void poll_live_switches(void)
         g_capture_flag_seen = cap;
     }
     {
-        const bool ring = stat("/data/ps5-fg-onecmd", &st) != 0;
+        const bool ring = !(fgcfg_bool("one_cmd", fgcfg_legacy("/data/ps5-fg-onecmd")));
         if (ring != g_cmd_ring_on)
         {
             g_cmd_ring_on = ring;
@@ -307,14 +308,14 @@ static void poll_live_switches(void)
         }
     }
     {
-        const bool hide = stat("/data/ps5-fg-hidegens", &st) == 0;
+        const bool hide = (fgcfg_bool("hide_generated", fgcfg_legacy("/data/ps5-fg-hidegens")));
         if (hide != g_hide_gens)
         {
             g_hide_gens = hide;
             flog("/data/ps5-worker.txt", "live: generated frames %s\n", hide ? "HIDDEN (chains still inline)" : "shown");
         }
     }
-    const bool gate = stat("/data/ps5-fg-gate", &st) == 0;
+    const bool gate = (fgcfg_bool("gate", fgcfg_legacy("/data/ps5-fg-gate")));
     if (gate != g_gate_wanted)
     {
         g_gate_wanted = gate;
@@ -542,6 +543,86 @@ static void inline_chain_into(void *cb, const uint32_t *label, uint64_t prev)
     g_inline_words += s.words;
 }
 
+/* on the game's render thread, right after the upscaler's apply recorded its work: copy the snapshot block of
+ * the frame being rendered (its flip will publish it as g_flip_seq + 1) into the game's command buffer, which is the
+ * render context (fs:[0] - 0x28) + 0x12610 - the same buffer the game hands sceAgcDcbSetFlip (eboot 0x852201b). */
+static volatile uint64_t g_flip_cb = 0;
+static uint64_t g_snap_ahead = 0; /* applies that ran a frame ahead of the flip (labelled one up) */
+static uint64_t g_snap_resyncs = 0; /* labels put back on the flip count (after a pause / a run of "ahead") */
+static uint32_t g_snap_ahead_run = 0; /* "ahead" labels in a row */
+/* the labels go back on the flip count. A frame the game flips itself (the loop paused: "worker too far
+ * behind") is never counted, so without this every later snapshot was labelled one frame up - the motion of the wrong
+ * frame pair, a lasting jitter until a menu (no upscaler calls) let the flips catch up. */
+static void mv_snap_resync(void)
+{
+#if G6_MVFG
+    g_snap_last_seq = __atomic_load_n(&g_flip_seq, __ATOMIC_ACQUIRE);
+    g_snap_ahead_run = 0;
+    g_snap_resyncs++;
+#endif
+}
+static void mv_apply_snap_insert(bool cut)
+{
+#if G6_MVFG
+    const int set = __atomic_load_n(&g_snap_set, __ATOMIC_ACQUIRE);
+    if (!g_fg_on || !g_snap_on || g_snap_user_off || set < 0 || !sceAgcCbNop || !g_fg_tags_cpu || g_stopped)
+        return;
+    uint64_t fsb = 0;
+    __asm__ volatile("mov %%fs:0, %0" : "=r"(fsb));
+    if (!mv_plausible(fsb))
+        return;
+    const uint64_t ctx = *(const volatile uint64_t *)(uintptr_t)(fsb - 0x28);
+    if (!mv_plausible(ctx))
+        return;
+    void *const cb = (void *)(uintptr_t)(ctx + 0x12610);
+    agc_cb_head *const c = (agc_cb_head *)cb;
+    if (c->bottom > c->up || c->up > c->down || !c->up)
+    {
+        g_snap_bad++;
+        return;
+    }
+    if ((uint64_t)(uintptr_t)cb == g_flip_cb)
+        g_snap_samecb++;
+    /* the frame being rendered: its flip will publish it as g_flip_seq + 1 - but the render thread can be a frame ahead of
+     * the flip (two applies between flips: 1 % of frames). Like FSR's frameID ("must increment by exactly one for each
+     * frame"), the label never repeats: max(g_flip_seq + 1, the last label + 1). */
+    uint64_t frame = __atomic_load_n(&g_flip_seq, __ATOMIC_ACQUIRE) + 1;
+    if (g_snap_last_seq != 0 && frame <= g_snap_last_seq)
+    {
+        /* a real "two applies between flips" is a one-off; several in a row is an offset, not the render thread being
+         * ahead: back on the flip count */
+        if (++g_snap_ahead_run >= 4)
+            mv_snap_resync();
+        else
+        {
+            frame = g_snap_last_seq + 1;
+            g_snap_ahead++;
+        }
+    }
+    else
+        g_snap_ahead_run = 0;
+    const uint32_t slot = (uint32_t)(frame % 3u);
+    fg_snap_blk &blk = g_snapblk[set][slot];
+    g_fg_tags_cpu[12 + slot] = (uint32_t)frame | (cut ? 0x40000000u : 0u);
+    ps5vk_flush_cpu_cache((const void *)(g_fg_tags_cpu + 12 + slot), 4);
+    uint32_t *const p = sceAgcCbNop(cb, blk.n);
+    const int64_t delta = p ? (int64_t)(c->up - p) : -1;
+    if (!p || (delta != (int64_t)blk.n && delta != (int64_t)blk.n + 1))
+    {
+        g_snap_on = false; /* not what this code expects: the NOP stays (harmless), back to the snapshot at the flip */
+        g_snap_bad++;
+        return;
+    }
+    memcpy(p, blk.buf, (size_t)blk.n * sizeof(uint32_t));
+    if (delta == (int64_t)blk.n + 1)
+        p[blk.n] = 0xffff1000u;
+    g_snap_last_seq = frame;
+    g_snap_inserted++;
+#else
+    (void)cut;
+#endif
+}
+
 static void inline_counters_append(void)
 {
     flog("/data/ps5-lsfg-run.txt",
@@ -564,6 +645,21 @@ static void inline_counters_append(void)
          (unsigned long long)g_fg_call_hist[2], (unsigned long long)g_fg_call_hist[3], g_fg_cut_on ? "on" : "OFF",
          (unsigned long long)g_mv_cuts, (unsigned long long)g_mv_cuts_flag, (unsigned long long)g_mv_cuts_fov,
          (unsigned long long)g_fg_cut_blocks);
+    flog("/data/ps5-lsfg-run.txt",
+         "mvfg snapshot: %s | at upscaler inserted %llu (ahead of the flip %llu, resyncs %llu, same cb as the flip %llu) bad %llu rebuilds %llu build_fails %llu set %d\n",
+         g_snap_on && !g_snap_user_off ? "at the game's upscaler" : "at the flip", (unsigned long long)g_snap_inserted,
+         (unsigned long long)g_snap_ahead, (unsigned long long)g_snap_resyncs,
+         (unsigned long long)g_snap_samecb, (unsigned long long)g_snap_bad, (unsigned long long)g_snap_rebuilds,
+         (unsigned long long)g_snap_build_fails, (int)g_snap_set);
+    flog("/data/ps5-lsfg-run.txt", "mvfg vector check: blocks checked %llu, invalid (>1%% NaN/absurd -> real frames) %llu, worst %u per mille\n",
+         (unsigned long long)g_fg_invalid_checked, (unsigned long long)g_fg_invalid_blocks, (unsigned)g_fg_invalid_max);
+    flog("/data/ps5-lsfg-run.txt",
+         "mvfg transitions: threshold %u per mille, blocks over it %llu, max %u | visible-in-neither per mille "
+         "<10:%llu 10-20:%llu 20-50:%llu 50-100:%llu 100-200:%llu 200-350:%llu 350-500:%llu >500:%llu | render %ux%u\n",
+         (unsigned)g_fg_trans, (unsigned long long)g_fg_trans_blocks, (unsigned)g_fg_trans_max,
+         (unsigned long long)g_fg_trans_hist[0], (unsigned long long)g_fg_trans_hist[1], (unsigned long long)g_fg_trans_hist[2],
+         (unsigned long long)g_fg_trans_hist[3], (unsigned long long)g_fg_trans_hist[4], (unsigned long long)g_fg_trans_hist[5],
+         (unsigned long long)g_fg_trans_hist[6], (unsigned long long)g_fg_trans_hist[7], (unsigned)g_fg_rw, (unsigned)g_fg_rh);
 #endif
 }
 
@@ -868,12 +964,11 @@ static void worker_frame(const label_slot &f, uint64_t seq, bool first)
     {
 #if G6_MVFG
         /* item 51: the motion-vector generator in place of LSFG's chain, on the same ring and output images.
-         * g_fg_copy: no trusted format yet or generation blocked - write the real frame through so our display
-         * buffers never hold an old generated frame (the game keeps presenting them). */
-        const bool has_gens = g_fg_ready && g_fg_copy
-                                  ? mvfg_record(cmd, seq, gens, target)
-                                  : (g_fg_on ? mvfg_record(cmd, seq, gens, target)
-                                             : g_backend->Record(cmd, gens, target));
+         * LSFG cannot read 10-bit (HDR) display buffers: with HDR output, or before the first look at the buffer has
+         * answered, its frames would be an acid-wash flash -> the real frames until mvfg takes over. */
+        const bool lsfg_ok = g_fg_hdr_known && !g_fg_hdr;
+        const bool has_gens = g_fg_on ? mvfg_record(cmd, seq, gens, target)
+                                      : (lsfg_ok && g_backend->Record(cmd, gens, target));
 #else
         const bool has_gens = g_backend->Record(cmd, gens, target);
 #endif
@@ -1065,6 +1160,7 @@ static uint64_t flip_hook(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64
             if (done)
             {
                 /* frame n-1's chain, inline in the game's DCB after frame n's label (item 42) */
+                g_flip_cb = a;
                 inline_chain_into((void *)a, done, g_flip_seq);
                 label_slot *const slot = &g_lslots[n % FLIP_RING];
                 slot->handle = b;
@@ -1081,6 +1177,7 @@ static uint64_t flip_hook(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64
             }
         }
         g_label_fallbacks++;
+        mv_snap_resync(); /* this frame goes out uncounted: its snapshot label is free again */
         if (n - g_worker_done >= FLIP_RING - 2)
             fg_pause("worker too far behind");
         else
@@ -1145,6 +1242,7 @@ static void *frame_worker(void *arg)
                 g_last_flip_tsc = 0;
                 g_loop_end_tsc = 0;
                 g_arms++;
+                mv_snap_resync(); /* the paused frames were flipped by the game itself, uncounted */
                 g_stopped = false;
                 idle_since = 0;
                 write_counters("armed (toggle on)");

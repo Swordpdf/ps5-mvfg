@@ -1,0 +1,35 @@
+# /data/ps5-mvfg/config.ini - the frame generation's settings (copy this file there and edit it).
+# Read again whenever it changes: most settings apply live, while you play.
+# A key left out keeps its default (or the old /data/ps5-fg-* switch, if you still have one).
+# Values: on/off (or yes/no, true/false, 1/0) or a number. Comments start with # or ;.
+
+# --- both builds ---
+enabled = on                # off: the game's own frames only (frame generation paused)
+flow = 0                    # Lossless Scaling's optical-flow scale in percent: 50, 75 or 100 (0 = the build's default)
+
+# --- memory (read once, at launch) ---
+# The game uses its whole memory range on a base PS5 / Slim, so frame generation takes its memory out of the game's
+# tile heap (texture streaming). Unset = automatic: 0 on a PS5 Pro, 1280 MiB for the motion-vector build, 640 MiB for
+# the Lossless Scaling build. Lower = more streaming memory for the game; too low and frame generation cannot start.
+# tile_reserve_mb = 1280
+
+# --- 40 -> 120 build ---
+hdr = auto                  # HDR output (10-bit display buffers): auto = found from the game's picture, or on / off.
+                            #   With HDR the motion-vector generator is used whatever mvfg says (LSFG cannot read them)
+mvfg = on                   # motion-vector frame generation; off = Lossless Scaling's
+suspend_points = off        # the driver's suspend point after each step (off is what the 40 -> 120 build was tuned with)
+gens = -1                   # generated frames per real frame: -1 = from the display (2 at 120 Hz), or 0, 1, 2
+snapshot_at_upscaler = on   # copy the game's motion vectors right after its upscaler reads them (off: at the flip;
+                            #   the vectors can already be overwritten there, e.g. at res_pct 50)
+hud_mask = on               # keep the HUD (found from the frame's alpha) from the nearer real frame, not interpolated
+                            #   (SDR only: with HDR output the alpha is the same everywhere; the static rule remains)
+zero_fallback = on          # shadows / spray / exhaust that move with the car: cross-fade in place, not along the road
+trails = on                 # fill the area a moving silhouette uncovers with the background's motion (FSR 3 style)
+blend_fallback = off        # a point visible in neither real frame: off = the nearer real frame, on = a 50/50 blend
+transition_permille = 120   # camera swings the game does not flag as a cut: above this share of points visible in
+                            #   neither frame (per mille), show real frames briefly. 0 = off
+crack_close = on            # close one-texel gaps in the moved field (mostly for res_pct 50)
+wide_splat = on             # a 3x3 footprint per moved texel when the game renders at half resolution or less
+stale_detect = on           # menus (the game's upscaler stops): show real frames
+cut_detect = on             # camera cuts the game flags: show the real frame
+debug_view = off            # colour each pixel by the rule that produced it (for development)
