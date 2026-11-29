@@ -169,13 +169,17 @@ static int wr(pid_t pid, uintptr_t addr, const void *src, size_t n) {
         return 0;
     return -1;
 }
-/* an 8-byte pointer the game reads (GOT / vtable slot): written with the game stopped, as m2inj's set_got */
-static int set_ptr(pid_t pid, uintptr_t at, uint64_t value) {
+/* 8-byte values the game reads (GOT / vtable slots, code immediates): written with the game stopped, as m2inj's
+ * set_got. Returns 0 when every write went in. */
+static int set_ptrs(pid_t pid, size_t n, const uintptr_t *at, const uint64_t *value) {
     const int stopped = (kill(pid, SIGSTOP) == 0);
     if (stopped)
         for (int i = 0; i < 50 && proc_stopped(pid) != 1; i++)
             sleep_ms(2);
-    const int r = wr(pid, at, &value, 8);
+    int r = 0;
+    for (size_t k = 0; k < n; k++)
+        if (wr(pid, at[k], &value[k], 8) != 0)
+            r = -1;
     if (stopped)
         for (int i = 0; i < 10; i++) {
             kill(pid, SIGCONT);
@@ -184,6 +188,9 @@ static int set_ptr(pid_t pid, uintptr_t at, uint64_t value) {
                 break;
         }
     return r;
+}
+static int set_ptr(pid_t pid, uintptr_t at, uint64_t value) {
+    return set_ptrs(pid, 1, &at, &value);
 }
 
 /* item 62: every display-buffer registration the game makes, logged as it appears (read-only, from outside the game).
@@ -348,8 +355,9 @@ int main(void) {
     }
     const int m2 = m2inj_main();
     if (m2 == 2) {
-        out("This is not the game build this was made for (see the game check above): nothing was written into the "
-            "game. It needs the PPSA38500 build with the same backport.\nps5-fg: done\n");
+        out("This is not the game build this was made for, or its code cave is in use (see the game check above): "
+            "nothing was written into the game. It needs the PPSA38500 build (stock, or with the same backport) with "
+            "no patch using the code cave.\nps5-fg: done\n");
         return 1;
     }
     if (m2 != 0) {
@@ -388,6 +396,12 @@ int main(void) {
     return 0;
 #else
     watch_registrations(pid, base, "before the module load");
+    if (rd(pid, base + VA_REG_DATA, &rs, sizeof(rs)) != 0 || !rs.expanded) {
+        out("the game re-registered its display buffers without ours (registrations %lu): frame generation cannot "
+            "show its frames. Close the game and send this again.\nps5-fg: done\n",
+            (unsigned long)rs.seen_calls);
+        return 1;
+    }
     const int r = m3b3c_main();
     watch_registrations(pid, base, "during the module load");
 #if !ONE_60 /* the 30->60 module has no apply hook to publish the inputs */
@@ -402,7 +416,8 @@ int main(void) {
     {
         struct reg_shared rs;
         if (rd(pid, base + VA_REG_DATA, &rs, sizeof(rs)) == 0 && rs.magic == REG_MAGIC)
-            out("registrations seen in total: %lu (ours were added to #1 only)\n", (unsigned long)rs.seen_calls);
+            out("registrations seen in total: %lu, ours appended to %lu of them\n", (unsigned long)rs.seen_calls,
+                (unsigned long)rs.expand_count);
     }
     out("module loader returned %d\nps5-fg: done\n", r);
     return r;

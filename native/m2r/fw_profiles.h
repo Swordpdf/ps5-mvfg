@@ -46,6 +46,11 @@ static const struct fw_profile FW_PROFILES[] = {
      * spare after the game's single 6236 MiB block, which is not enough for the display buffers. With that patch a full
      * session ran at 2560x1440, HDR auto-detected: 28.9 real + 28.6 generated fps (docs/base-ps5-11.40). */
     {0x11400000u, "11.40", 1, 0, 4, 12, 0},
+    /* PS5 Pro, 13.60, the game NATIVE (no backport, 2026-11-29). The game first-fits ~13.4 of its 13.65 GiB of
+     * direct memory, so the one payload shrinks its TileHeap and the reghook stacks buffers, module region and pool
+     * at the top at registration (want_mod_region; hook2 is not armed). The game caches its PSSR answer before any
+     * patch lands; the game check clears it. A 40 -> 120 LSFG session ran (~113 fps shown, 0 failed submissions). */
+    {0x13600000u, "13.60", 1, 0, 4, 12, 1},
 };
 static const struct fw_profile FW_GENERIC = {0, "unknown", 0, 0, 4, 12, 0};
 

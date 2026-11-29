@@ -126,6 +126,9 @@ static void arm(uint64_t fn_alloc2, uint64_t got_val, uint32_t mod_mem_type) {
     s->nbuf = 4;
     s->buf_bytes = 33423360ULL;
     s->mod_mem_type = mod_mem_type;
+    s->buf_mem_type = 12;                 /* m2inj: BUF_MEM_TYPE */
+    s->pool_mem_type = 12;                /* m2inj: MOD_POOL_TYPE */
+    s->tileheap_bytes = 0x185c00000;      /* m2inj: the live TileHeap immediate, unshrunk on the backports */
 }
 
 typedef uint64_t (*entry_t)(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);
@@ -207,6 +210,9 @@ int main(void) {
     CHECK(fw_profile_for(0x11600000u) == &FW_PROFILES[1], "11.60 row");
     CHECK(fw_profile_for(0x11600005u) == &FW_PROFILES[1], "11.60 with a low-word revision");
     CHECK(fw_profile_for(0x12000000u) == 0, "12.00 must be refused (no row)");
+    const struct fw_profile *p1360 = fw_profile_for(0x13600000u);
+    CHECK(p1360 && p1360->fw == 0x13600000u && p1360->want_mod_region == 1 && p1360->alloc2_fallback == 0,
+          "13.60 row: early placement, no library-address fallback");
     CHECK(fw_profile_for(0) == 0, "0 (version unreadable) must be refused");
     CHECK(FW_PROFILES[0].alloc2_fallback == UINT64_C(0x800299610) && FW_PROFILES[0].nbuf == 4 &&
               FW_PROFILES[0].mod_mem_type == 12 && FW_PROFILES[0].want_mod_region == 0,
