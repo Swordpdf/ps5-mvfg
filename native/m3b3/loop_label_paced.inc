@@ -170,6 +170,99 @@ static void dump_raw(const char *path, const void *p, size_t bytes)
     close(fd);
 }
 
+/* HDR output: the game's display buffers are 2:10:10:10 words, and LSFG's passes treat every frame as four bytes, so
+ * blending them gives coloured noise (green flashes). In HDR mode the copy into LSFG's frame image narrows each pixel
+ * to 8 bits a channel (the top 8 of each 10), the generated frame is widened back to opaque 2:10:10:10 on its way to
+ * the display buffer, and the real frame is shown from an untouched copy of the game's buffer (LSFG's input image
+ * holds the narrowed one). Per pixel, so the tiled layout does not matter. Found like mvfg.inc (the top byte of 4096
+ * pixels, three agreeing polls, every 30 frames); /data/ps5-fg-hdr and /data/ps5-fg-sdr force it. */
+#include <immintrin.h>
+static bool g_lsfg_hdr = false;
+static int g_lsfg_hdr_votes = 0;
+static void *g_hdr_stage = nullptr; /* the game's frame, 10-bit, for the real flip */
+static int lsfg_detect_hdr(const void *buf)
+{
+    const volatile uint8_t *b = (const volatile uint8_t *)buf;
+    const uint32_t npx = 3840u * 2176u, n = 4096u;
+    uint32_t ge_c0 = 0, ff = 0;
+    for (uint32_t i = 0; i < n; i++)
+    {
+        const uint32_t px = (uint32_t)(((uint64_t)i * 2654435761ull + 12345ull) % npx);
+        const uint8_t top = b[(size_t)px * 4u + 3u];
+        ge_c0 += top >= 0xc0u;
+        ff += top == 0xffu;
+    }
+    if (ge_c0 >= n * 19u / 20u && ff < n * 9u / 10u)
+        return 1;
+    if (ff >= n * 19u / 20u || ge_c0 < n / 2u)
+        return 0;
+    return -1;
+}
+static void lsfg_poll_hdr(const void *src)
+{
+    struct stat st;
+    bool hdr = g_lsfg_hdr;
+    const char *how = "found from the game's buffer";
+    if (stat("/data/ps5-fg-hdr", &st) == 0)
+        hdr = true, how = "forced by /data/ps5-fg-hdr";
+    else if (stat("/data/ps5-fg-sdr", &st) == 0)
+        hdr = false, how = "forced by /data/ps5-fg-sdr";
+    else
+    {
+        const int d = lsfg_detect_hdr(src);
+        if (d < 0 || (d == 1) == g_lsfg_hdr)
+            g_lsfg_hdr_votes = 0;
+        else if (++g_lsfg_hdr_votes >= 3)
+            hdr = d == 1, g_lsfg_hdr_votes = 0;
+    }
+    if (hdr && !g_hdr_stage)
+    {
+        g_hdr_stage = malloc((size_t)g_buf_bytes);
+        if (!g_hdr_stage)
+        {
+            flog("/data/ps5-worker.txt", "lsfg: HDR output, but no memory for the staging copy: frames stay 8-bit\n");
+            hdr = false;
+        }
+    }
+    if (hdr != g_lsfg_hdr)
+    {
+        g_lsfg_hdr = hdr;
+        flog("/data/ps5-worker.txt", "live: lsfg display buffers are %s (%s)\n",
+             hdr ? "10-bit (HDR output): narrowed for LSFG, widened on the way out" : "8-bit", how);
+    }
+}
+/* 2:10:10:10 -> R8G8B8A8 (the top 8 bits of each channel, alpha 255) */
+__attribute__((target("avx2"))) static void hdr_narrow(void *dst, const void *src, size_t bytes)
+{
+    const __m256i m = _mm256_set1_epi32(0xff), a = _mm256_set1_epi32((int)0xff000000u);
+    for (size_t i = 0; i + 32 <= bytes; i += 32)
+    {
+        const __m256i w = _mm256_loadu_si256((const __m256i *)((const char *)src + i));
+        const __m256i r = _mm256_and_si256(_mm256_srli_epi32(w, 2), m);
+        const __m256i g = _mm256_slli_epi32(_mm256_and_si256(_mm256_srli_epi32(w, 12), m), 8);
+        const __m256i b = _mm256_slli_epi32(_mm256_and_si256(_mm256_srli_epi32(w, 22), m), 16);
+        _mm256_storeu_si256((__m256i *)((char *)dst + i), _mm256_or_si256(_mm256_or_si256(r, g), _mm256_or_si256(b, a)));
+    }
+}
+/* R8G8B8A8 -> opaque 2:10:10:10 (each 8-bit channel c widened to (c << 2) | (c >> 6)) */
+__attribute__((target("avx2"))) static void hdr_widen(void *dst, const void *src, size_t bytes)
+{
+    const __m256i m = _mm256_set1_epi32(0xff), a = _mm256_set1_epi32((int)0xc0000000u);
+    for (size_t i = 0; i + 32 <= bytes; i += 32)
+    {
+        const __m256i x = _mm256_loadu_si256((const __m256i *)((const char *)src + i));
+        const __m256i r = _mm256_and_si256(x, m);
+        const __m256i g = _mm256_and_si256(_mm256_srli_epi32(x, 8), m);
+        const __m256i b = _mm256_and_si256(_mm256_srli_epi32(x, 16), m);
+        const __m256i r10 = _mm256_or_si256(_mm256_slli_epi32(r, 2), _mm256_srli_epi32(r, 6));
+        const __m256i g10 = _mm256_or_si256(_mm256_slli_epi32(g, 2), _mm256_srli_epi32(g, 6));
+        const __m256i b10 = _mm256_or_si256(_mm256_slli_epi32(b, 2), _mm256_srli_epi32(b, 6));
+        const __m256i w = _mm256_or_si256(_mm256_or_si256(r10, _mm256_slli_epi32(g10, 10)),
+                                          _mm256_or_si256(_mm256_slli_epi32(b10, 20), a));
+        _mm256_storeu_si256((__m256i *)((char *)dst + i), w);
+    }
+}
+
 static void do_frame(const label_slot &f, bool generate)
 {
     g_flips++;
@@ -191,7 +284,15 @@ static void do_frame(const label_slot &f, bool generate)
         generate = false;
     if (generate)
     {
-        memcpy(frame, src, (size_t)g_buf_bytes);
+        if ((g_flips % 30) == 1)
+            lsfg_poll_hdr(src);
+        if (g_lsfg_hdr)
+        {
+            memcpy(g_hdr_stage, src, (size_t)g_buf_bytes); /* one read of the game's buffer */
+            hdr_narrow(frame, g_hdr_stage, (size_t)g_buf_bytes);
+        }
+        else
+            memcpy(frame, src, (size_t)g_buf_bytes);
         ps5vk_flush_cpu_cache(frame, (size_t)g_buf_bytes);
     }
     const uint64_t t1 = tsc();
@@ -251,7 +352,10 @@ static void do_frame(const label_slot &f, bool generate)
         if (out)
         {
             ps5vk_flush_cpu_cache(out, (size_t)g_buf_bytes);
-            memcpy((void *)(uintptr_t)g_our_bufs[gen_index], out, (size_t)g_buf_bytes);
+            if (g_lsfg_hdr)
+                hdr_widen((void *)(uintptr_t)g_our_bufs[gen_index], out, (size_t)g_buf_bytes);
+            else
+                memcpy((void *)(uintptr_t)g_our_bufs[gen_index], out, (size_t)g_buf_bytes);
             if (!g_dump_done && g_generated >= 30)
             {
                 struct stat dst;
@@ -277,7 +381,7 @@ static void do_frame(const label_slot &f, bool generate)
     }
     /* the real frame: LSFG's copy of it when it ran (the game's buffer may already be in use again),
      * else the game's buffer itself */
-    const void *real = generate && frame ? frame : src;
+    const void *real = generate && frame ? (g_lsfg_hdr ? g_hdr_stage : frame) : src;
     if (real)
     {
         memcpy((void *)(uintptr_t)g_our_bufs[real_index], real, (size_t)g_buf_bytes);
