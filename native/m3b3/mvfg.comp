@@ -14,8 +14,7 @@
 #extension GL_EXT_samplerless_texture_functions : require
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 
-const uint RW = 2560u, RH = 1440u, RN = RW * RH;
-const float S = 1.5;
+const uint MAX_RW = 2560u, MAX_RH = 1440u, MAX_RN = MAX_RW * MAX_RH;
 const float NEAR = 0.05;
 
 layout(push_constant) uniform PC
@@ -43,18 +42,24 @@ const uint CUT = 0x40000000u;
 layout(set = 0, binding = 0) uniform texture2D motion_tex;
 layout(set = 0, binding = 1) uniform texture2D depth_tex;
 layout(std430, set = 0, binding = 2) writeonly buffer Snap { uvec2 px[]; } snap;
-layout(std430, set = 0, binding = 3) buffer Tags { uint tag[4]; } tags;
+layout(std430, set = 0, binding = 3) buffer Tags { uint tag[4]; uvec2 rsz[4]; } tags;
 void main()
 {
+    const ivec2 ms = textureSize(motion_tex, 0);
+    const uint rw = (ms.x > 0 && ms.x <= int(MAX_RW)) ? uint(ms.x) : MAX_RW;
+    const uint rh = (ms.y > 0 && ms.y <= int(MAX_RH)) ? uint(ms.y) : MAX_RH;
     const uvec2 o = gl_GlobalInvocationID.xy;
-    if (o.x >= RW || o.y >= RH)
+    if (o.x >= rw || o.y >= rh)
         return;
     const vec2 mv = texelFetch(motion_tex, ivec2(o), 0).xy;
     const float d = texelFetch(depth_tex, ivec2(o), 0).x;
     const uint slot = slot_of(pc.seq + 1u);
-    snap.px[slot * RN + o.y * RW + o.x] = uvec2(packHalf2x16(mv), floatBitsToUint(d));
+    snap.px[slot * MAX_RN + o.y * MAX_RW + o.x] = uvec2(packHalf2x16(mv), floatBitsToUint(d));
     if (o.x == 0u && o.y == 0u)
+    {
         tags.tag[slot] = (pc.seq + 1u) | ((pc.stale & 1u) != 0u ? STALE : ((pc.stale & 2u) != 0u ? CUT : 0u));
+        tags.rsz[slot] = uvec2(rw, rh);
+    }
 }
 #elif PASS == 1 // ---------------- prep: dilate frame j's motion by nearest depth; clear keys + level 0 ----------------
 layout(std430, set = 0, binding = 0) readonly buffer Snap { uvec2 px[]; } snap;
@@ -62,19 +67,33 @@ layout(set = 0, binding = 1, rgba16f) uniform writeonly image2D dil;
 layout(std430, set = 0, binding = 2) writeonly buffer Keys { uint k[]; } keys;
 layout(set = 0, binding = 3, rgba16f) uniform writeonly image2D lvl0a;
 layout(set = 0, binding = 4, rgba16f) uniform writeonly image2D lvl0b;
+layout(std430, set = 0, binding = 5) readonly buffer Tags { uint tag[4]; uvec2 rsz[4]; } tags;
 void main()
 {
     const ivec2 o = ivec2(gl_GlobalInvocationID.xy);
-    if (o.x >= int(RW) || o.y >= int(RH))
+    if (o.x >= int(MAX_RW) || o.y >= int(MAX_RH))
         return;
-    const uint base = slot_of(pc.seq) * RN;
+    const uint i = uint(o.y) * MAX_RW + uint(o.x);
+    keys.k[i] = 0u;
+    keys.k[MAX_RN + i] = 0u;
+    imageStore(lvl0a, o, vec4(0.0));
+    imageStore(lvl0b, o, vec4(0.0));
+    const uvec2 rsz = tags.rsz[slot_of(pc.seq)];
+    const uint rw = (rsz.x > 0u && rsz.x <= MAX_RW) ? rsz.x : MAX_RW;
+    const uint rh = (rsz.y > 0u && rsz.y <= MAX_RH) ? rsz.y : MAX_RH;
+    if (o.x >= int(rw) || o.y >= int(rh))
+    {
+        imageStore(dil, o, vec4(0.0));
+        return;
+    }
+    const uint base = slot_of(pc.seq) * MAX_RN;
     float bd = -1.0;
     vec2 bm = vec2(0.0);
     for (int dy = -1; dy <= 1; ++dy)
         for (int dx = -1; dx <= 1; ++dx)
         {
-            const ivec2 q = clamp(o + ivec2(dx, dy), ivec2(0), ivec2(RW - 1u, RH - 1u));
-            const uvec2 w = snap.px[base + uint(q.y) * RW + uint(q.x)];
+            const ivec2 q = clamp(o + ivec2(dx, dy), ivec2(0), ivec2(rw - 1u, rh - 1u));
+            const uvec2 w = snap.px[base + uint(q.y) * MAX_RW + uint(q.x)];
             const float d = uintBitsToFloat(w.y);
             if (d > bd)
             {
@@ -83,28 +102,26 @@ void main()
             }
         }
     imageStore(dil, o, vec4(bm, max(bd, 0.0), 1.0));
-    const uint i = uint(o.y) * RW + uint(o.x);
-    keys.k[i] = 0u;
-    keys.k[RN + i] = 0u;
-    imageStore(lvl0a, o, vec4(0.0));
-    imageStore(lvl0b, o, vec4(0.0));
 }
 #elif PASS == 2 || PASS == 3 // ---------------- scatter: B's texels to their place at time t ----------------
 layout(set = 0, binding = 0, rgba16f) uniform readonly image2D dil;
 layout(std430, set = 0, binding = 1) buffer Keys { uint k[]; } keys;
-#if PASS == 3
+#if PASS == 2
+layout(std430, set = 0, binding = 2) readonly buffer Tags { uint tag[4]; uvec2 rsz[4]; } tags;
+#elif PASS == 3
 layout(set = 0, binding = 2, rgba16f) uniform writeonly image2D lvl0a;
 layout(set = 0, binding = 3, rgba16f) uniform writeonly image2D lvl0b;
+layout(std430, set = 0, binding = 4) readonly buffer Tags { uint tag[4]; uvec2 rsz[4]; } tags;
 #endif
-void splat(uint which, vec2 pos, uint key, vec4 v)
+void splat(uint which, vec2 pos, uint key, vec4 v, uint rw, uint rh)
 {
     const ivec2 f = ivec2(floor(pos));
     for (int j = 0; j < 4; ++j)
     {
         const ivec2 q = f + ivec2(j & 1, j >> 1);
-        if (q.x < 0 || q.y < 0 || q.x >= int(RW) || q.y >= int(RH))
+        if (q.x < 0 || q.y < 0 || q.x >= int(rw) || q.y >= int(rh))
             continue;
-        const uint i = which * RN + uint(q.y) * RW + uint(q.x);
+        const uint i = which * MAX_RN + uint(q.y) * MAX_RW + uint(q.x);
 #if PASS == 2
         atomicMax(keys.k[i], key);
 #else
@@ -120,15 +137,20 @@ void splat(uint which, vec2 pos, uint key, vec4 v)
 }
 void main()
 {
+    const uvec2 rsz = tags.rsz[slot_of(pc.seq)];
+    const uint rw = (rsz.x > 0u && rsz.x <= MAX_RW) ? rsz.x : MAX_RW;
+    const uint rh = (rsz.y > 0u && rsz.y <= MAX_RH) ? rsz.y : MAX_RH;
     const ivec2 o = ivec2(gl_GlobalInvocationID.xy);
-    if (o.x >= int(RW) || o.y >= int(RH))
+    if (o.x >= int(rw) || o.y >= int(rh))
         return;
     const vec4 v = imageLoad(dil, o);
+    if (v.w < 0.5)
+        return;
     const uint key = floatBitsToUint(max(v.z, 0.0)) + 1u; // reversed-Z: larger = nearer; +1 so the sky (0) still counts
     const vec4 w = vec4(v.xy, v.z, 1.0);
-    splat(0u, vec2(o) + (1.0 - pc.t0) * v.xy, key, w);
+    splat(0u, vec2(o) + (1.0 - pc.t0) * v.xy, key, w, rw, rh);
     if (pc.ntimes > 1u)
-        splat(1u, vec2(o) + (1.0 - pc.t1) * v.xy, key, w);
+        splat(1u, vec2(o) + (1.0 - pc.t1) * v.xy, key, w, rw, rh);
 }
 #elif PASS == 4 // ---------------- pyramid down: each cell = its farthest valid child ----------------
 layout(set = 0, binding = 0, rgba16f) uniform readonly image2D src;
@@ -176,7 +198,7 @@ layout(set = 0, binding = 1) uniform sampler2D frameB; // frame j   (t = 1)
 layout(set = 0, binding = 2, rgba16f) uniform readonly image2D lvl0; // motion at time t, holes filled
 layout(std430, set = 0, binding = 3) readonly buffer Keys { uint k[]; } keys;
 layout(std430, set = 0, binding = 4) readonly buffer Snap { uvec2 px[]; } snap;
-layout(std430, set = 0, binding = 5) readonly buffer Tags { uint tag[4]; } tags;
+layout(std430, set = 0, binding = 5) readonly buffer Tags { uint tag[4]; uvec2 rsz[4]; } tags;
 layout(set = 0, binding = 6, rgba8) uniform writeonly image2D outImg;
 float metres(float d) { return d > 0.0 ? NEAR / d : 1e5; }
 /* HDR output: the game's display buffers are then 2:10:10:10 packed words, not four bytes. The frame images stay
@@ -238,10 +260,14 @@ void main()
         return;
     }
     const vec2 fsz = vec2(textureSize(frameA, 0));
-    const ivec2 r = clamp(ivec2(vec2(p) / S), ivec2(0), ivec2(RW - 1u, RH - 1u));
+    const uvec2 rsz = tags.rsz[slot_of(pc.seq)];
+    const uint rw = (rsz.x > 0u && rsz.x <= MAX_RW) ? rsz.x : MAX_RW;
+    const uint rh = (rsz.y > 0u && rsz.y <= MAX_RH) ? rsz.y : MAX_RH;
+    const vec2 sc = vec2(osz) / vec2(float(rw), float(rh));
+    const ivec2 r = clamp(ivec2(vec2(p) / sc), ivec2(0), ivec2(rw - 1u, rh - 1u));
     const vec4 v = imageLoad(lvl0, r);
-    const vec2 m = v.xy * S;
-    const bool hole = keys.k[pc.half_ * RN + uint(r.y) * RW + uint(r.x)] == 0u;
+    const vec2 m = v.xy * sc;
+    const bool hole = keys.k[pc.half_ * MAX_RN + uint(r.y) * MAX_RW + uint(r.x)] == 0u;
     const vec2 c = vec2(p) + 0.5;
     const vec2 qA = c + pc.t * m;
     const vec2 qB = c - (1.0 - pc.t) * m;
@@ -255,8 +281,12 @@ void main()
     if (visA && (tags.tag[slot_of(prev)] & ~CUT) == prev)
     {
         /* is the point hidden in A by something nearer? (frame j-1's depth, snapshotted two blocks ago) */
-        const ivec2 ra = clamp(ivec2(qA / S), ivec2(0), ivec2(RW - 1u, RH - 1u));
-        const float dA = uintBitsToFloat(snap.px[slot_of(prev) * RN + uint(ra.y) * RW + uint(ra.x)].y);
+        const uvec2 rszA = tags.rsz[slot_of(prev)];
+        const uint rwA = (rszA.x > 0u && rszA.x <= MAX_RW) ? rszA.x : MAX_RW;
+        const uint rhA = (rszA.y > 0u && rszA.y <= MAX_RH) ? rszA.y : MAX_RH;
+        const vec2 scA = vec2(osz) / vec2(float(rwA), float(rhA));
+        const ivec2 ra = clamp(ivec2(qA / scA), ivec2(0), ivec2(rwA - 1u, rhA - 1u));
+        const float dA = uintBitsToFloat(snap.px[slot_of(prev) * MAX_RN + uint(ra.y) * MAX_RW + uint(ra.x)].y);
         /* polish round 1 (HANDOFF item 52): tighter (a car's bumper is only ~7 % nearer than the road just behind
          * it: 0.9 / 0.15 m let it through) and two-sided (A showing something much FARTHER than the point there
          * means the point was not there). Offline: deck frame 2851 error 17.28 -> 16.70, driving unchanged. */
@@ -289,8 +319,9 @@ void main()
      * calib-20261128-182035: the minimap with its icons (bottom left) and the compass bar (top centre). */
     if ((pc.hud_mask & 1u) != 0u)
     {
-        const bool minimap = p.x >= 40 && p.x < 720 && p.y >= 1720 && p.y < 2150;
-        const bool compass = p.x >= 1320 && p.x < 2520 && p.y >= 30 && p.y < 170;
+        const ivec2 p4k = ivec2((uvec2(p) * uvec2(3840u, 2160u)) / uvec2(osz));
+        const bool minimap = p4k.x >= 40 && p4k.x < 720 && p4k.y >= 1720 && p4k.y < 2150;
+        const bool compass = p4k.x >= 1320 && p4k.x < 2520 && p4k.y >= 30 && p4k.y < 170;
         if (minimap || compass)
             o = pc.t < 0.5 ? a0 : b0;
     }

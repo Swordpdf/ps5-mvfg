@@ -7,6 +7,7 @@
  *
  * Owner flow: close the game, run this, then launch the game. One run does it.
  */
+#include <fcntl.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <stdint.h>
@@ -42,14 +43,28 @@
  * the reghook blob and by the shared struct's arrays. */
 /* NBUF / MOD_MEM_TYPE / REGHOOK_ALLOC: -D overrides of the firmware row (fw_profiles.h), for diagnostic builds */
 static const struct fw_profile *g_fw; /* picked in main() */
+#ifdef M2INJ_CONFIG
+uint32_t m2inj_cfg_nbuf(void);
+uint32_t m2inj_cfg_mod_mem_type(void);
+uint64_t m2inj_cfg_pool_bytes(void);
+uint64_t m2inj_cfg_min_pool_bytes(void);
+int m2inj_cfg_no_late_alloc(void);
+#endif
 static unsigned g_nbuf(void) {
+#ifdef M2INJ_CONFIG
+    const uint32_t cfg = m2inj_cfg_nbuf();
+    if (cfg <= 6)
+        return cfg;
+#endif
 #ifdef NBUF
     return NBUF;
 #else
     return g_fw ? g_fw->nbuf : 4;
 #endif
 }
+#ifndef POLL_MS
 #define POLL_MS 30
+#endif
 #define WAIT_LAUNCH_S 120
 #define WAIT_REG_S 90
 
@@ -72,6 +87,15 @@ static void out(const char *fmt, ...) {
     fputs(line, stdout);
     fflush(stdout);
     klog_printf("m2inj: %s", line);
+#ifdef M2INJ_LOG_PATH
+    {
+        const int lfd = open(M2INJ_LOG_PATH, O_WRONLY | O_CREAT | O_APPEND, 0777);
+        if (lfd >= 0) {
+            (void)write(lfd, line, strlen(line));
+            close(lfd);
+        }
+    }
+#endif
 }
 static void sleep_ms(long ms) {
     struct timespec ts = {ms / 1000, (ms % 1000) * 1000000L};
@@ -178,6 +202,9 @@ static uintptr_t lib_sym(pid_t pid, const char *const *libs, int nlibs, const ch
     return 0;
 }
 
+#ifdef M2INJ_EARLY
+void M2INJ_EARLY(int pid);
+#endif
 #ifdef M2INJ_VERIFY
 /* the one payload (native/one) defines this: 1 = the game's code is the build these addresses are for */
 int M2INJ_VERIFY(int pid, uintptr_t base);
@@ -283,13 +310,19 @@ static int try_install(pid_t pid, uintptr_t *data_out) {
      * shim the module's code ran ~15x slow from it (76 compiles ~3 min vs ~11 s on 11.40, run
      * fg60-run4). Under the shim type 12 keeps the picture (bp_helper protects scan-out); natively
      * any early direct alloc black-screened 13.00. Build -DMOD_MEM_TYPE=N to try another. */
-#ifdef MOD_MEM_TYPE
+#ifdef M2INJ_CONFIG
+    s.mod_mem_type = m2inj_cfg_mod_mem_type();
+    s.want_pool_bytes = m2inj_cfg_pool_bytes();
+    s.min_pool_bytes = m2inj_cfg_min_pool_bytes();
+    if (m2inj_cfg_no_late_alloc())
+        s.late_done = 1;
+#elif defined(MOD_MEM_TYPE)
     s.mod_mem_type = MOD_MEM_TYPE;
 #else
     s.mod_mem_type = g_fw->mod_mem_type;
 #endif
 #ifdef NO_LATE_ALLOC
-    s.late_done = 1; /* control build: hook2 only logs the game's requests, it allocates nothing of ours */
+    s.late_done = 1;
 #endif
     if (wr(pid, data, &s, sizeof(s)) != 0 || wr(pid, cave, blob, reghook_blob_len) != 0)
         return 0;
@@ -314,6 +347,10 @@ int main(void) {
     const int iters = WAIT_LAUNCH_S * 1000 / POLL_MS;
     for (int i = 0; i < iters && !hooked; i++) {
         pid_t pid = find_game();
+#ifdef M2INJ_EARLY
+        if (pid > 0)
+            M2INJ_EARLY((int)pid);
+#endif
         const int t = pid > 0 ? try_install(pid, &data) : 0;
         if (t < 0) {
             out("this game is not the build these addresses were made for: nothing written\nm2inj: done\n");

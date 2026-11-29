@@ -47,7 +47,7 @@ static int mvfg_detect_hdr(void)
     const volatile uint8_t *b = (const volatile uint8_t *)(uintptr_t)g_game_bufs[0];
     if (!b)
         return -1;
-    const uint32_t npx = 3840u * 2176u, n = 4096u;
+    const uint32_t npx = g_buf_bytes >= 4u ? (uint32_t)(g_buf_bytes / 4u) : 3840u * 2176u, n = 4096u;
     uint32_t ge_c0 = 0, ff = 0;
     for (uint32_t i = 0; i < n; i++)
     {
@@ -228,11 +228,11 @@ static void mvfg_init(VkDevice device, VmaAllocator allocator)
     }
     const VkDescriptorType SI = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, SB = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
                            ST = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, CS = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    const VkDescriptorType t0[] = {SI, SI, SB, SB}, t1[] = {SB, ST, SB, ST, ST}, t2[] = {ST, SB}, t3[] = {ST, SB, ST, ST},
-                           t4[] = {ST, ST}, t6[] = {CS, CS, ST, SB, SB, SB, ST};
+    const VkDescriptorType t0[] = {SI, SI, SB, SB}, t1[] = {SB, ST, SB, ST, ST, SB}, t2[] = {ST, SB, SB},
+                           t3[] = {ST, SB, ST, ST, SB}, t4[] = {ST, ST}, t6[] = {CS, CS, ST, SB, SB, SB, ST};
     const uint64_t c0 = tsc();
-    const bool ok = fg_pass(device, 0, t0, 4) && fg_pass(device, 1, t1, 5) && fg_pass(device, 2, t2, 2) &&
-                    fg_pass(device, 3, t3, 4) && fg_pass(device, 4, t4, 2) && fg_pass(device, 5, t4, 2) &&
+    const bool ok = fg_pass(device, 0, t0, 4) && fg_pass(device, 1, t1, 6) && fg_pass(device, 2, t2, 3) &&
+                    fg_pass(device, 3, t3, 5) && fg_pass(device, 4, t4, 2) && fg_pass(device, 5, t4, 2) &&
                     fg_pass(device, 6, t6, 7);
     flog(L, "mvfg: 7 pipelines -> %s (%llu ms)\n", ok ? "ok" : "FAILED", (unsigned long long)(TSC_NS(c0, tsc()) / 1000000ull));
     if (!ok)
@@ -259,6 +259,12 @@ static void mvfg_init(VkDevice device, VmaAllocator allocator)
     if (tags_mapped)
     {
         memset(tags_mapped, 0xff, 64); /* no frame has a snapshot yet */
+        uint32_t *rsz = (uint32_t *)tags_mapped + 4;
+        for (int i = 0; i < 4; i++)
+        {
+            rsz[2 * i] = FG_RW;
+            rsz[2 * i + 1] = FG_RH;
+        }
         ps5vk_flush_cpu_cache(tags_mapped, 64);
     }
     VkSamplerCreateInfo sci = {VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
@@ -311,11 +317,13 @@ static void mvfg_init(VkDevice device, VmaAllocator allocator)
     w.buffer(g_fg_keys, keys_bytes);
     w.image(ST, g_fg_lvl[0][0]);
     w.image(ST, g_fg_lvl[1][0]);
+    w.buffer(g_fg_tags, 64);
     w.commit(device);
     g_fg_set_scatter = alloc_set(2);
     w.begin(g_fg_set_scatter);
     w.image(ST, g_fg_dil);
     w.buffer(g_fg_keys, keys_bytes);
+    w.buffer(g_fg_tags, 64);
     w.commit(device);
     g_fg_set_scatter2 = alloc_set(3);
     w.begin(g_fg_set_scatter2);
@@ -323,6 +331,7 @@ static void mvfg_init(VkDevice device, VmaAllocator allocator)
     w.buffer(g_fg_keys, keys_bytes);
     w.image(ST, g_fg_lvl[0][0]);
     w.image(ST, g_fg_lvl[1][0]);
+    w.buffer(g_fg_tags, 64);
     w.commit(device);
     sets = g_fg_set_snap && g_fg_set_prep && g_fg_set_scatter && g_fg_set_scatter2;
     for (int h = 0; h < 2; h++)
@@ -367,6 +376,11 @@ static void mvfg_init(VkDevice device, VmaAllocator allocator)
     g_fg_ready = sets;
     flog(L, "mvfg: descriptor sets -> %s; %s (mkdir /data/ps5-fg-mvfg to switch from LSFG)\n", sets ? "ok" : "FAILED",
          sets ? "READY" : "not available");
+    if (g_backend && g_backend->IsMvfgOnly())
+    {
+        g_fg_on = g_fg_ready;
+        flog(L, "mvfg: standalone MVFG-only mode active (g_fg_on=%d)\n", (int)g_fg_on);
+    }
 }
 
 /* with the live switches (the worker thread) */
@@ -418,7 +432,7 @@ static void mvfg_poll(void)
              cut_on ? "show the nearer real frame" : "are interpolated like the rest");
     }
     /* with 10-bit buffers LSFG's picture is garbage, so HDR output selects this generator by itself */
-    const bool want = g_fg_ready && (stat("/data/ps5-fg-mvfg", &st) == 0 || g_fg_hdr);
+    const bool want = g_fg_ready && ((g_backend && g_backend->IsMvfgOnly()) || stat("/data/ps5-fg-mvfg", &st) == 0 || g_fg_hdr);
     if (want == g_fg_on)
         return;
     g_fg_on = want;

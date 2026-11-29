@@ -614,6 +614,23 @@ int main(void) {
         out("  (4, 12, 0 = 13.00's buffers / memory type / no early region, copied: set tested = 1 only after a full "
             "session works)\n");
     }
+    {
+        static const uint32_t pool_rvas[10] = {
+            0x0c7a3e1u, 0x0c7a627u, 0x148f3b7u, 0x64a230eu, 0x67a2cf2u,
+            0x8480de4u, 0x84811d7u, 0x85443a4u, 0x8b032ecu, 0x8b03968u,
+        };
+        int match_orig = 0, match_other = 0;
+        for (int i = 0; i < 10; i++) {
+            uint64_t val = 0;
+            if (rd(pid, base + pool_rvas[i], &val, 8) == 0) {
+                if (val == UINT64_C(0x185c00000))
+                    match_orig++;
+                else
+                    match_other++;
+            }
+        }
+        out("arena pool sites (10 RVAs): %d/10 hold 0x185c00000 (6236 MiB), %d/10 differ\n", match_orig, match_other);
+    }
     out("results: %s (and %s)\nfwprobe: done\n", g_run_path, LOG_PATH);
     notify("fwprobe: done.\nfirmware %s, game check %s, upscaler %s, allocator slot %s.\nSaved %s",
            p ? p->name : "UNKNOWN", gc ? "PASS" : "FAIL",

@@ -178,7 +178,7 @@ reg_entry(uint64_t handle, uint64_t set_index, uint64_t start_index, uint64_t bu
 typedef int32_t (*h2_alloc_t)(int64_t, int64_t, uint64_t, uint64_t, int32_t, int64_t *);
 typedef int32_t (*h2_avail_t)(int64_t, int64_t, uint64_t, uint64_t *, int64_t *);
 
-__attribute__((section(".hook2text"), used, noinline)) uint64_t
+__attribute__((section(".hook2text"), used, noinline, minsize)) uint64_t
 hook2(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
     struct reg_shared *s = sp();
     const int32_t rc = ((h2_alloc_t)s->fn_alloc2)((int64_t)a, (int64_t)b, c, d, (int32_t)e, (int64_t *)(uintptr_t)f);
@@ -210,14 +210,12 @@ hook2(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
      * direct-memory allocation works (the flip thread gets ENOMEM even with GiB free). Take the
      * module region + a conservative pool now, below the big block's run, and let the game's later
      * type-11 blocks use the rest. */
-    if (rc == 0 && c == UINT64_C(0x185c00000) && !s->late_done) {
+    if (rc == 0 && e == 1 && c >= UINT64_C(0x100000000) && !s->late_done) {
         s->late_done = 1;
         typedef int32_t (*alloc_t)(int64_t, int64_t, uint64_t, uint64_t, int32_t, int64_t *);
         typedef int32_t (*map_t)(void **, uint64_t, int32_t, int32_t, int64_t, uint64_t);
         const int64_t search_end = s->dms ? (int64_t)s->dms : (int64_t)0x380000000LL;
         if (s->fn_alloc && s->fn_map) {
-            /* Backport shim active (11.40 environment): direct allocations no longer kill scan-out.
-             * Take the module region + a conservative pool right after the game's big block. */
             int64_t rphys = 0;
             s->mod_alloc_rc = ((alloc_t)s->fn_alloc)(0, search_end, MOD_REGION_BYTES, 0x20000,
                                                      (int32_t)s->mod_mem_type, &rphys);
@@ -229,17 +227,24 @@ hook2(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
                     s->mod_region_bytes = MOD_REGION_BYTES;
                 }
             }
-            int64_t pphys = 0;
-            s->pool_alloc_rc = ((alloc_t)s->fn_alloc)(0, search_end, (uint64_t)0x40000000 /* 1 GiB */, 0x200000,
-                                                      MOD_POOL_TYPE, &pphys);
-            if (s->pool_alloc_rc == 0) {
-                void *v = (void *)(uintptr_t)UINT64_C(0x8002000000);
-                s->pool_map_rc = ((map_t)s->fn_map)(&v, 0x40000000, 0x33, 0, pphys, 0x200000);
-                if (s->pool_map_rc == 0) {
-                    s->pool_base = (uint64_t)(uintptr_t)v;
-                    s->pool_bytes = 0x40000000;
-                    s->pool_phys = (uint64_t)pphys;
+            const uint64_t pwant = s->want_pool_bytes ? s->want_pool_bytes : UINT64_C(0x40000000);
+            const uint64_t pmin = s->min_pool_bytes ? s->min_pool_bytes : UINT64_C(0x20000000);
+            const uint64_t pstep = UINT64_C(0x08000000); /* 128 MiB */
+            for (uint64_t sz = pwant; sz >= pmin; sz -= pstep) {
+                int64_t pphys = 0;
+                s->pool_alloc_rc = ((alloc_t)s->fn_alloc)(0, search_end, sz, 0x200000, MOD_POOL_TYPE, &pphys);
+                if (s->pool_alloc_rc == 0) {
+                    void *v = (void *)(uintptr_t)UINT64_C(0x8002000000);
+                    s->pool_map_rc = ((map_t)s->fn_map)(&v, sz, 0x33, 0, pphys, 0x200000);
+                    if (s->pool_map_rc == 0) {
+                        s->pool_base = (uint64_t)(uintptr_t)v;
+                        s->pool_bytes = sz;
+                        s->pool_phys = (uint64_t)pphys;
+                    }
+                    break;
                 }
+                if (sz < pstep + pmin)
+                    break;
             }
         }
     }

@@ -29,6 +29,9 @@ struct fw_profile {
 static const struct fw_profile FW_PROFILES[] = {
     /* the author's console: PS5 Pro, 13.00, backport shim - the values the original code had */
     {0x13000000u, "13.00", 1, UINT64_C(0x800299610), 4, 12, 0},
+    /* base PS5 on 13.60 (0x13600007): verified end-to-end session; second allocator GOT 0xa7eb400 resolves to
+     * 0x800299610 at arm time; 4 display buffers, mem_type 12, late allocation after shrunk GPU arena. */
+    {0x13600000u, "13.60", 1, UINT64_C(0x800299610), 4, 12, 0},
     /* 13.00's library address does not apply, the rest is 13.00's recipe (which its comments say behaves "exactly
      * like 11.40" under the backport shim). fwprobe on a PS5 Pro, 11.60 (2026-11-29, 2 runs): the allocator slot is
      * already resolved when m2inj arms (0x8003146c0 both runs), so no fallback is needed; 0x800299610 is mapped but

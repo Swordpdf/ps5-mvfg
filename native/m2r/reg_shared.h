@@ -146,6 +146,8 @@ struct reg_shared {
     uint64_t attr0[8];
     uint64_t attr1[8];
     uint64_t first_attr_seen;
+    uint64_t want_pool_bytes;
+    uint64_t min_pool_bytes;
     struct h2_ent {
         uint64_t size, start, end, phys;
         int32_t type;
@@ -155,3 +157,4 @@ struct reg_shared {
         int64_t avail_phys;
     } h2[64];
 };
+_Static_assert(__builtin_offsetof(struct reg_shared, h2) < REG_SHARED_PAGE, "reg_shared header exceeds page");
