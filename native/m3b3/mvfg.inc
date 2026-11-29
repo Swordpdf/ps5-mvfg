@@ -64,6 +64,7 @@ static uint32_t g_fg_rw = 0, g_fg_rh = 0;
 static uint64_t g_fg_res_changes = 0, g_fg_res_bad = 0;
 /* the fixed HUD rectangles (minimap, compass) shown from the nearer real frame; /data/ps5-fg-nohudmask turns it off */
 static volatile bool g_fg_hud_mask = true;
+static volatile bool g_fg_hud_rects = false; /* config hud_rects: the fixed minimap / compass rectangles too */
 /* HDR output (after Swordpdf/ps5-mvfg PR #8): the game's display buffers are 2:10:10:10 words instead of four bytes,
  * and the shaders unpack them (mvfg.comp px()). config hdr = auto (default: found from the game's buffer), on, off.
  * LSFG's passes do not know the layout, so with HDR output only the motion-vector generator gives a correct picture. */
@@ -432,8 +433,14 @@ static void mvfg_poll(void)
     if (mask != g_fg_hud_mask)
     {
         g_fg_hud_mask = mask;
-        flog("/data/ps5-worker.txt", "live: mvfg HUD rectangles (minimap, compass) %s\n",
+        flog("/data/ps5-worker.txt", "live: mvfg HUD from the alpha channel %s\n",
              mask ? "shown from the nearer real frame" : "interpolated like the rest");
+    }
+    const bool rects = fgcfg_bool("hud_rects", 0);
+    if (rects != g_fg_hud_rects)
+    {
+        g_fg_hud_rects = rects;
+        flog("/data/ps5-worker.txt", "live: mvfg fixed minimap / compass rectangles %s\n", rects ? "on" : "off");
     }
     {
         const bool dv = (fgcfg_bool("debug_view", fgcfg_legacy("/data/ps5-fg-debugview")));
@@ -625,7 +632,8 @@ static bool mvfg_record(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, uint32
     pc.ntimes = gens;
     pc.t0 = gens == 2 ? 1.0f / 3.0f : 0.5f;
     pc.t1 = 2.0f / 3.0f;
-    pc.hud_mask = (g_fg_hud_mask ? 1u : 0u) | (g_fg_blend_fallback ? 2u : 0u) | (g_fg_nozero ? 4u : 0u) | (g_fg_notrail ? 8u : 0u) | (g_fg_debugview ? 16u : 0u) | (g_fg_nocrack ? 32u : 0u) | (g_fg_nowide ? 64u : 0u) | (g_fg_hdr ? 512u : 0u);
+    pc.hud_mask = (g_fg_hud_mask ? 1u : 0u) | (g_fg_blend_fallback ? 2u : 0u) | (g_fg_nozero ? 4u : 0u) | (g_fg_notrail ? 8u : 0u) | (g_fg_debugview ? 16u : 0u) | (g_fg_nocrack ? 32u : 0u) | (g_fg_nowide ? 64u : 0u) | (g_fg_hdr ? 512u : 0u) |
+                  (g_fg_hud_rects ? 1024u : 0u);
     /* did the game run its upscaler (new motion) since the last block? */
     const uint64_t calls = g_mv_calls;
     const uint64_t new_calls = calls - g_fg_calls_seen;

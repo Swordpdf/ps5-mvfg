@@ -21,6 +21,8 @@ suspend_points = off        # the driver's suspend point after each step (off is
 gens = -1                   # generated frames per real frame: -1 = from the display (2 at 120 Hz), or 0, 1, 2
 snapshot_at_upscaler = on   # copy the game's motion vectors right after its upscaler reads them (off: at the flip;
                             #   the vectors can already be overwritten there, e.g. at res_pct 50)
+hud_rects = off             # also keep the fixed minimap + compass rectangles from the nearer real frame (if the alpha
+                            #   rule misses part of the minimap on your console, or with HDR)
 hud_mask = on               # keep the HUD (found from the frame's alpha) from the nearer real frame, not interpolated
                             #   (SDR only: with HDR output the alpha is the same everywhere; the static rule remains)
 zero_fallback = on          # shadows / spray / exhaust that move with the car: cross-fade in place, not along the road

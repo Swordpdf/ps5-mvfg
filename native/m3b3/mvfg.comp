@@ -589,6 +589,18 @@ void main()
             dbg = 3;
         }
     }
+    /* config hud_rects (hud_mask bit 1024): the fixed minimap and compass rectangles at 4K as well, from the nearer
+     * real frame - for consoles where the alpha rule misses part of the minimap, and for HDR (no alpha rule there) */
+    if ((pc.hud_mask & 1024u) != 0u)
+    {
+        const bool minimap = p.x >= 40 && p.x < 720 && p.y >= 1720 && p.y < 2150;
+        const bool compass = p.x >= 1320 && p.x < 2520 && p.y >= 30 && p.y < 170;
+        if (minimap || compass)
+        {
+            o = pc.t < 0.5 ? a0 : b0;
+            dbg = 3;
+        }
+    }
     /* /data/ps5-fg-debugview (hud_mask bit 4): a colour per branch, the picture's luma underneath. Grey = both
      * frames, red = A only, green = B only, dark blue = neither; on top: cyan static rule, magenta zero-motion
      * fallback, white HUD; a yellow tint = a trail (secondary) vector, a blue tint = a hole, a green tint = a crack;
