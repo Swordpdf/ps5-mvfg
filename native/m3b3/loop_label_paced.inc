@@ -178,6 +178,7 @@ static void dump_raw(const char *path, const void *p, size_t bytes)
  * pixels, three agreeing polls, every 30 frames); /data/ps5-fg-hdr and /data/ps5-fg-sdr force it. */
 #include <immintrin.h>
 static bool g_lsfg_hdr = false;
+static bool g_lsfg_hdr_known = false; /* the first confident reading decides at once (no green frames at the start) */
 static int g_lsfg_hdr_votes = 0;
 static void *g_hdr_stage = nullptr; /* the game's frame, 10-bit, for the real flip */
 static int lsfg_detect_hdr(const void *buf)
@@ -210,11 +211,18 @@ static void lsfg_poll_hdr(const void *src)
     else
     {
         const int d = lsfg_detect_hdr(src);
-        if (d < 0 || (d == 1) == g_lsfg_hdr)
+        if (!g_lsfg_hdr_known)
+        {
+            if (d < 0)
+                return; /* cannot tell yet: the caller shows real frames only */
+            hdr = d == 1;
+        }
+        else if (d < 0 || (d == 1) == g_lsfg_hdr)
             g_lsfg_hdr_votes = 0;
-        else if (++g_lsfg_hdr_votes >= 3)
+        else if (++g_lsfg_hdr_votes >= 3) /* a later change (HDR switched in game): three agreeing polls */
             hdr = d == 1, g_lsfg_hdr_votes = 0;
     }
+    g_lsfg_hdr_known = true;
     if (hdr && !g_hdr_stage)
     {
         g_hdr_stage = malloc((size_t)g_buf_bytes);
@@ -284,9 +292,11 @@ static void do_frame(const label_slot &f, bool generate)
         generate = false;
     if (generate)
     {
-        if ((g_flips % 30) == 1)
+        if (!g_lsfg_hdr_known || (g_flips % 30) == 1)
             lsfg_poll_hdr(src);
-        if (g_lsfg_hdr)
+        if (!g_lsfg_hdr_known)
+            generate = false; /* the buffer format is not known yet: real frames only */
+        else if (g_lsfg_hdr)
         {
             memcpy(g_hdr_stage, src, (size_t)g_buf_bytes); /* one read of the game's buffer */
             hdr_narrow(frame, g_hdr_stage, (size_t)g_buf_bytes);
