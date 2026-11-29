@@ -1,4 +1,4 @@
-/* peekeboot.c - read the RUNNING GTA VI process's own code and compare it with the PC dump.
+/* peekeboot.c - read the RUNNING the game process's own code and compare it with the PC dump.
  *
  * The Desktop dump is a backport copy, so it may not be the build the console mounts. This payload
  * reads the live process (base = kernel_dynlib_mapbase_addr + the vaddrs we disassembled) and prints
@@ -84,8 +84,8 @@ int main(void) {
     klog_printf("peekeboot: start");
     const pid_t pid = find_game();
     if (pid <= 0) {
-        printf("peekeboot: no GTA VI process\n");
-        klog_printf("peekeboot: no GTA VI process");
+        printf("peekeboot: no the game process\n");
+        klog_printf("peekeboot: no the game process");
         return 1;
     }
     const uintptr_t base = (uintptr_t)kernel_dynlib_mapbase_addr(pid, 0);

@@ -1,13 +1,13 @@
 /* pssroff.c - the "PSSR off" patch as a resident payload (the same patch as patches/PPSA38500.xml "PSSR off"), for
  * consoles without PS Patch System, or to keep it out of the XML.
  *
- * GTA VI 01.002.001 (PPSA38500): the PSSR availability check's import stub at eboot+0x8f67550 becomes
+ * the game 01.002.001 (PPSA38500): the PSSR availability check's import stub at eboot+0x8f67550 becomes
  * "xor eax,eax; ret" (31 c0 c3), what the 13.00 backport writes (found with native/tools/fp_solve.c from that
  * backport's fingerprint). The game then uses its fallback upscaler - the one the frame generation reads its motion
  * vectors from - and the frame generation's game check passes on backports that leave PSSR alone (11.60).
  *
  * Owner flow: send pssroff.elf once (payload manager or port 9021) before starting the game. It stays running and
- * patches every GTA VI launch, like the VI-Patch payload; it can run next to VI-Patch (they touch different bytes)
+ * patches every the game launch, like the VI-Patch payload; it can run next to VI-Patch (they touch different bytes)
  * and next to the frame generation payload (send both before starting the game, in any order).
  *
  * Safety: it writes only these 3 bytes, only when all 16 bytes of the stub are exactly 01.002.001's original (any
@@ -186,12 +186,12 @@ int main(void) {
     }
     (void)unlink(LOG_PATH);
     raise_rights();
-    out("pssroff: PSSR off for GTA VI 01.002.001 (eboot+%#x -> 31 c0 c3), firmware %#x\n", VA_PSSR_STUB,
+    out("pssroff: PSSR off for the game 01.002.001 (eboot+%#x -> 31 c0 c3), firmware %#x\n", VA_PSSR_STUB,
         kernel_get_fw_version());
     if (find_game() > 0)
-        notify("PSSR off: close GTA VI and start it again (it is patched at launch).");
+        notify("PSSR off: close the game and start it again (it is patched at launch).");
     else
-        notify("PSSR off: ready. Start GTA VI now.");
+        notify("PSSR off: ready. Start the game now.");
 
     pid_t done = find_game(); /* an instance already running when we start is not patched (too late) */
     for (;;) {

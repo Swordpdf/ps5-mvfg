@@ -4,7 +4,7 @@
 // SPDX-FileCopyrightText: Copyright 2025 lsfg-vk
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// GTA VI quality (2026-11-28, AI-assisted): the LSFG 3.1 quality gamma pass (lsfg_gamma.h says what differs).
+// the game quality (2026-11-28, AI-assisted): the LSFG 3.1 quality gamma pass (lsfg_gamma.h says what differs).
 
 #include <vector>
 

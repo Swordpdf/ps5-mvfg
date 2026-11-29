@@ -1,4 +1,4 @@
-// replica_a.comp - GTA VI M3d bisect: the LSFG mipmaps pass's SHAPE and its LDS + barrier,
+// replica_a.comp - the game M3d bisect: the LSFG mipmaps pass's SHAPE and its LDS + barrier,
 // with plain outputs. 32x32 workgroup (the hung dispatch's), a 4 KiB shared tile (its LDS
 // size), one barrier, a bilinear sample of a 4K source, two rgba8 storage outputs.
 // Dispatched as 60x34x1 groups like the mipmaps pass.

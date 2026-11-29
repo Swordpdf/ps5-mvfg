@@ -15,7 +15,7 @@ typedef int (*close_t)(int);
 
 /* a pointer to a string literal -> R_X86_64_RELATIVE in .data.
  * `volatile` so the compiler cannot constant-fold note[0]; it must load the pointer at runtime. */
-static const char *volatile note = "M3b2b: loaded a real PIE inside GTA VI\n";
+static const char *volatile note = "M3b2b: loaded a real PIE inside the game\n";
 
 unsigned long test_entry(struct alloc_shared *s) {
     if (!s || !s->fn_open)

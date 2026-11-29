@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""patch_driver_gta6inline.py - GTA VI (2026-11-28, HANDOFF item 42): a recorded chain as words to copy INTO THE GAME'S
+"""patch_driver_gta6inline.py - the game (2026-11-28, HANDOFF item 42): a recorded chain as words to copy INTO THE GAME'S
 OWN command buffer.
 
 ps5vk can keep one submission in flight, and each LSFG chain waited ~30 ms behind the game's next frame (item 41).
@@ -29,7 +29,7 @@ import sys
 
 path = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser("~/ps5hb-vk120/driver/ps5vk_queue.c")
 text = open(path).read()
-TAG = "GTA VI (the chain inline in the game's DCB)"
+TAG = "the game (the chain inline in the game's DCB)"
 if TAG in text:
     print(f"{path}: already patched")
     sys.exit(0)

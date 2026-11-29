@@ -569,7 +569,7 @@
 <118>[SceShellCore] FMEM   0.4/  16.1  53.4/ 112.5 NPXS40087 SceNKNetworkProcess
 <118>[SceShellCore] FMEM   2.9/  41.7 166.8/ 333.5 NPXS40093 SceCdlgApp
 <207> EXEC /system/vsh/app/NPXS40112/eboot.bin [unspecified], vm#0, dmem#0 abi=native category=unknown <3223913 msec>
-<118>[payload.elf] m3b2c: m3b2c: load a real SCE module (with imports) into GTA VI and resolve its imports
+<118>[payload.elf] m3b2c: m3b2c: load a real SCE module (with imports) into the game and resolve its imports
 <118>[payload.elf] m3b2c: wrote /data/gta6-lsfg/Lossless.dll (7521280 bytes)
 <118>[payload.elf] m3b2c:   PT_LOAD: off 0x4000 vaddr 0 filesz 0x5ddfa5 memsz 0x5ddfa5 flg 0x1
 <118>[payload.elf] m3b2c:   PT_LOAD: off 0x5e4000 vaddr 0x5e0000 filesz 0xd4982f memsz 0xd4982f flg 0x4
@@ -951,9 +951,9 @@
 <118>[payload.elf] m3b2c:   mprotect whole region 0x2080e0000..0x209520000 RWX -> 0
 <118>[payload.elf] m3b2c:   pre-call: GOT open=0xff8548287f8b4809 write=0x840f01c5f641e675 close=0xe9ce014d00000272 | entry[0x10]=0x56415741e5894855
 <118>[payload.elf] m3b2c: called 1 call_result 0 (module_start returns 0)
-<118>[payload.elf] m3b2c: marker file exists: "LSFG backend initialized inside GTA VI
+<118>[payload.elf] m3b2c: marker file exists: "LSFG backend initialized inside the game
 "
-<118>[payload.elf] m3b2c: SUCCESS: a real SCE module (with resolved imports) loaded and ran inside GTA VI. M3b-2c done.
+<118>[payload.elf] m3b2c: SUCCESS: a real SCE module (with resolved imports) loaded and ran inside the game. M3b-2c done.
 <118>[payload.elf] m3b2c: GOT left to the module's frame loop (its hook restores it when done)
 m3b2c: done
 # process pid=207, payload.elf calls exit() exit_value=0.

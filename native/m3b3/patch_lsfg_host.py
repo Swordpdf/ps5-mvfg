@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Patch /tmp/lsfg-src so the backend's frame images and output image are CPU-mapped
-(host-visible VMA allocations), so GTA VI's module can CPU-copy the game's just-flipped
+(host-visible VMA allocations), so the game's module can CPU-copy the game's just-flipped
 4K buffer in and the generated frame out. Everything else stays GPU-only.
 Anchors must match exactly once. Run AFTER the marker patches."""
 import sys
@@ -26,7 +26,7 @@ patch("/tmp/lsfg-src/lsfg_vk.h", [
 # ---- lsfg_vk.cpp: implement CreateHostImage (before CreateUploadBuffer) ----
 patch("/tmp/lsfg-src/lsfg_vk.cpp", [
     ("Buffer CreateUploadBuffer(const Device& device, VkDeviceSize size, VkBufferUsageFlags usage)",
-     "/* GTA VI (M3d): an image in host-visible memory with its mapping returned, so the module\n"
+     "/* the game (M3d): an image in host-visible memory with its mapping returned, so the module\n"
      " * can CPU-copy the game's buffers in and the generated frame out. */\n"
      "Image CreateHostImage(const Device& device, const VkImageCreateInfo& info, void** mapped)\n"
      "{\n"
@@ -87,10 +87,10 @@ patch("/tmp/lsfg-src/lsfg_common.h", [
      "\t\tVkImageUsageFlags usage = LSFG_DEFAULT_USAGE, bool host_visible = false);"),
     ("\tvoid SetLayout(VkImageLayout new_layout) { layout = new_layout; }",
      "\tvoid SetLayout(VkImageLayout new_layout) { layout = new_layout; }\n"
-     "\t[[nodiscard]] void* Mapped() const { return host_mapped; } /* GTA VI: host-visible patch */"),
+     "\t[[nodiscard]] void* Mapped() const { return host_mapped; } /* the game: host-visible patch */"),
     ("\tVkImageLayout layout{VK_IMAGE_LAYOUT_UNDEFINED};",
      "\tVkImageLayout layout{VK_IMAGE_LAYOUT_UNDEFINED};\n"
-     "\tvoid* host_mapped = nullptr; /* GTA VI: host-visible patch */"),
+     "\tvoid* host_mapped = nullptr; /* the game: host-visible patch */"),
 ])
 
 # ---- lsfg_chain.cpp: the input frames become host-visible ----
@@ -101,7 +101,7 @@ patch("/tmp/lsfg-src/lsfg_chain.cpp", [
      "        image = LsfgImage(device, extent, format,\n"
      "                          VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |\n"
      "                              VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,\n"
-     "                          /* GTA VI: host-visible, the module CPU-copies the game's frames in */ true);"),
+     "                          /* the game: host-visible, the module CPU-copies the game's frames in */ true);"),
 ])
 
 # ---- lsfg_backend.cpp/h: the output image becomes host-visible + mapped accessors ----
@@ -110,7 +110,7 @@ patch("/tmp/lsfg-src/lsfg_backend.cpp", [
      "\t\tVK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT);",
      "\tm_output = std::make_unique<LsfgImage>(m_device, extent, kOutputFormat,\n"
      "\t\tVK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,\n"
-     "\t\t/* GTA VI: host-visible, the module CPU-copies the generated frame out */ true);"),
+     "\t\t/* the game: host-visible, the module CPU-copies the generated frame out */ true);"),
     ("VkImage Backend::OutputImage() const\n"
      "{\n"
      "\treturn m_output ? m_output->Handle() : VK_NULL_HANDLE;\n"
@@ -119,7 +119,7 @@ patch("/tmp/lsfg-src/lsfg_backend.cpp", [
      "{\n"
      "\treturn m_output ? m_output->Handle() : VK_NULL_HANDLE;\n"
      "}\n\n"
-     "/* GTA VI (M3d): the CPU-mapped memory of the current frame image and of the output image */\n"
+     "/* the game (M3d): the CPU-mapped memory of the current frame image and of the output image */\n"
      "void* Backend::FrameMapped() const\n"
      "{\n"
      "\treturn m_chain ? m_chain->Input(m_count).Mapped() : nullptr;\n"
@@ -132,8 +132,8 @@ patch("/tmp/lsfg-src/lsfg_backend.cpp", [
 patch("/tmp/lsfg-src/lsfg_backend.h", [
     ("\tVkImage OutputImage() const;",
      "\tVkImage OutputImage() const;\n"
-     "\tvoid* FrameMapped() const;  /* GTA VI: the current frame image's CPU mapping */\n"
-     "\tvoid* OutputMapped() const; /* GTA VI: the output image's CPU mapping */"),
+     "\tvoid* FrameMapped() const;  /* the game: the current frame image's CPU mapping */\n"
+     "\tvoid* OutputMapped() const; /* the game: the output image's CPU mapping */"),
 ])
 
 print("host-visible patches applied: frames + output CPU-mapped, accessors added")

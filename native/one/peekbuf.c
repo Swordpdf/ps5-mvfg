@@ -1,5 +1,5 @@
 /* peekbuf.c - read-only diagnostic: what is in the game's display buffers (pixel layout, HDR or not).
- * Send while GTA VI is running with frame generation loaded. It reads (mdbg) the two game buffers and our first one
+ * Send while the game is running with frame generation loaded. It reads (mdbg) the two game buffers and our first one
  * from the addresses in the launch hook's reg_shared and writes /data/gta6-peek.bin:
  *   for each of the three buffers: 1 MiB from its start, 1 MiB from its middle (6 MiB in all),
  * and prints the top-byte statistics the module's HDR detection uses. Nothing in the game is written. */
@@ -72,7 +72,7 @@ int main(void) {
     }
     const pid_t pid = find_game();
     if (pid <= 0) {
-        printf("peekbuf: GTA VI is not running\n");
+        printf("peekbuf: the game is not running\n");
         return 1;
     }
     const uintptr_t base = (uintptr_t)kernel_dynlib_mapbase_addr(pid, 0);

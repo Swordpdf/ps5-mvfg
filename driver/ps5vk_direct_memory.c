@@ -30,7 +30,7 @@ ps5vk_wide_memory(void)
    static int wide = -1;
    if (wide < 0) {
       const char *const value = getenv("PS5VK_WIDE_MEMORY");
-      /* GTA VI (13.00 wide-memory default): the title ignores setenv and the 4 GiB window can't hold LSFG's
+      /* the game (13.00 wide-memory default): the title ignores setenv and the 4 GiB window can't hold LSFG's
        * images on 13.00, so wide memory is ON unless PS5VK_WIDE_MEMORY=0. */
       wide = value == NULL || value[0] == '\0' || strcmp(value, "0") != 0;
    }
@@ -97,7 +97,7 @@ ps5vk_region_give(struct ps5vk_direct_mapping *mapping)
    mapping->granules = 0;
 }
 
-/* GTA VI (13.00 pool): device memory is bump-allocated from a pool the reghook maps early (our injected
+/* the game (13.00 pool): device memory is bump-allocated from a pool the reghook maps early (our injected
  * thread EAGAINs on late direct maps). A sub-range is start=-2: destroy leaves it to the pool. */
 static void *g_gta6_pool_base;
 static uint64_t g_gta6_pool_bytes;
@@ -123,7 +123,7 @@ static bool ps5vk_gta6_pool_take(struct ps5vk_direct_mapping *mapping, size_t by
       pthread_mutex_unlock(&g_gta6_pool_lock);
       return false; /* pool exhausted: fall back to the kernel */
    }
-   /* GTA VI (13.00 pool v2: window allocations only from an in-window pool): shaders reach window memory through 32-bit
+   /* the game (13.00 pool v2: window allocations only from an in-window pool): shaders reach window memory through 32-bit
     * pointers with high word PS5VK_ADDRESS_HIGH_WORD, so a sub-range outside the window is no use
     * there (the pool is mapped at 0x80'0200'0000): leave the pool untouched, the kernel maps it. */
    if (window &&
@@ -220,7 +220,7 @@ ps5vk_direct_mapping_create_device(struct ps5vk_direct_mapping *mapping, size_t 
 void
 ps5vk_direct_mapping_destroy(struct ps5vk_direct_mapping *mapping)
 {
-   if (mapping->start == -2) { /* GTA VI (13.00 pool): borrowed from the pool */
+   if (mapping->start == -2) { /* the game (13.00 pool): borrowed from the pool */
       mapping->address = NULL;
       mapping->start = -1;
       return;

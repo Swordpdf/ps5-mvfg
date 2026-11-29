@@ -4,7 +4,7 @@
 // SPDX-FileCopyrightText: Copyright 2025 lsfg-vk
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// GTA VI quality (2026-11-28, AI-assisted): the LSFG 3.1 QUALITY alpha pass (lsfg-vk v1.0.0 framegen/v3.1_src/shaders/
+// the game quality (2026-11-28, AI-assisted): the LSFG 3.1 QUALITY alpha pass (lsfg-vk v1.0.0 framegen/v3.1_src/shaders/
 // alpha.cpp) in the port's form (lsfg_alpha.h of the performance set: shared passes, staged dispatch across the levels).
 // What differs from the performance pass: two images per half-size temp, four quarter-size temps, and four outputs per
 // history slot (LsfgImageHistory is four wide with G6_LSFG_QUALITY=1, patch_lsfg_quality.py).

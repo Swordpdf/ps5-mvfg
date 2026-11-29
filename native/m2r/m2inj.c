@@ -1,11 +1,11 @@
 /* m2inj.c - launch-time injector for the RegisterBuffers2 ride-along (2026-11-26, AI-assisted).
  *
  * The game restarts (new pid) on rest/wake and on display changes, so we cannot arm an already-running instance before it
- * registers. Instead: run this first. It polls fast for a GTA VI process, and the instant one appears with its dynamic
+ * registers. Instead: run this first. It polls fast for the game process, and the instant one appears with its dynamic
  * link ready, it installs the ride-along hook - aiming to beat the game's own startup RegisterBuffers2. Then it waits for
  * that registration, reports whether our buffers appended, and restores.
  *
- * Owner flow: close GTA VI, run this, then launch GTA VI. One run does it.
+ * Owner flow: close the game, run this, then launch the game. One run does it.
  */
 #include <signal.h>
 #include <stdarg.h>
@@ -300,7 +300,7 @@ static int try_install(pid_t pid, uintptr_t *data_out) {
 }
 
 int main(void) {
-    out("m2inj: launch-time injector. Close GTA VI, then launch it now. Waiting up to %d s...\n", WAIT_LAUNCH_S);
+    out("m2inj: launch-time injector. Close the game, then launch it now. Waiting up to %d s...\n", WAIT_LAUNCH_S);
     raise_rights();
     const uint32_t fw = kernel_get_fw_version();
     g_fw = fw_profile_for(fw);
@@ -316,7 +316,7 @@ int main(void) {
         pid_t pid = find_game();
         const int t = pid > 0 ? try_install(pid, &data) : 0;
         if (t < 0) {
-            out("this GTA VI is not the build these addresses were made for: nothing written\nm2inj: done\n");
+            out("this game is not the build these addresses were made for: nothing written\nm2inj: done\n");
             return 2;
         }
         if (t > 0)
@@ -324,10 +324,10 @@ int main(void) {
         else
             sleep_ms(POLL_MS);
         if (i % (8000 / POLL_MS) == (8000 / POLL_MS) - 1)
-            out("...still watching for a fresh GTA VI launch (%ds)\n", (i + 1) * POLL_MS / 1000);
+            out("...still watching for a fresh the game launch (%ds)\n", (i + 1) * POLL_MS / 1000);
     }
     if (!hooked) {
-        out("no GTA VI process became hookable in time\nm2inj: done\n");
+        out("no the game process became hookable in time\nm2inj: done\n");
         return 1;
     }
     out("waiting for the game's startup registration (up to %d s)...\n", WAIT_REG_S);

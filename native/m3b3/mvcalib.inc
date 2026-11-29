@@ -1,4 +1,4 @@
-/* mvcalib.inc - GTA VI motion-vector CALIBRATION capture (MVFG-DESIGN.md phase 1, HANDOFF item 48; 2026-11-28,
+/* mvcalib.inc - the game motion-vector CALIBRATION capture (MVFG-DESIGN.md phase 1, HANDOFF item 48; 2026-11-28,
  * AI-assisted). Included by mvview.inc (G6_MVVIEW=1).
  *
  * `mkdir /data/gta6-mv-calib` -> CAL_N consecutive frames, each with:

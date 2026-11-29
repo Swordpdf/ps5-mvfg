@@ -1,4 +1,4 @@
-/* testvk.c - M3b-3 step 1: bring up ps5vk (Vulkan instance + device) inside GTA VI's process. No rendering.
+/* testvk.c - M3b-3 step 1: bring up ps5vk (Vulkan instance + device) inside the game's process. No rendering.
  *
  * module_start runs the minimal Vulkan bring-up (the doc's M3b-1): load the global entry points through the driver's
  * vk_icdGetInstanceProcAddr, create an instance, pick a physical device with a graphics queue, create the device,
@@ -43,7 +43,7 @@ __attribute__((visibility("default"))) int module_start(long argc, const void *a
 
     /* 2. create the instance */
     VkApplicationInfo ai = {VK_STRUCTURE_TYPE_APPLICATION_INFO};
-    ai.pApplicationName = "GTA VI LSFG";
+    ai.pApplicationName = "the game LSFG";
     ai.apiVersion = VK_API_VERSION_1_1;
     VkInstanceCreateInfo ici = {VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
     ici.pApplicationInfo = &ai;
@@ -104,7 +104,7 @@ __attribute__((visibility("default"))) int module_start(long argc, const void *a
         return 8;
 
     /* 5. report success */
-    if (write_marker("ps5vk initialized inside GTA VI (instance + device)\n") != 0)
+    if (write_marker("ps5vk initialized inside the game (instance + device)\n") != 0)
         return 9;
     return 0;
 }

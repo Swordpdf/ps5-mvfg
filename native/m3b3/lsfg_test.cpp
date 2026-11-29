@@ -1,4 +1,4 @@
-/* lsfg_test.cpp - M3c step 1: stand up the full LSFG backend inside GTA VI (device + VMA + Lossless.dll shaders +
+/* lsfg_test.cpp - M3c step 1: stand up the full LSFG backend inside the game (device + VMA + Lossless.dll shaders +
  * Backend::Create). Uses the VKLoader function pointers (the driver's vk* are dynamic via vk_icdGetInstanceProcAddr).
  * Writes /data/gta6-lsfg-ok.txt on success. frame_format R8G8B8A8 (the game's buffers are 32bpp, see M2a); 3840x2160.
  */
@@ -1864,7 +1864,7 @@ extern "C" __attribute__((visibility("default"))) int module_start(long argc, co
 #endif
     mark(7);
 
-    if (write_marker("LSFG backend initialized inside GTA VI\n") != 0)
+    if (write_marker("LSFG backend initialized inside the game\n") != 0)
         return 11;
 
 #if G6_BRINGUP_ONLY

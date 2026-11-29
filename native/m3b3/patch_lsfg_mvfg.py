@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""patch_lsfg_mvfg.py - GTA VI motion-vector frame generation (2026-11-28, MVFG-DESIGN.md phase 3, HANDOFF item 51).
+"""patch_lsfg_mvfg.py - the game motion-vector frame generation (2026-11-28, MVFG-DESIGN.md phase 3, HANDOFF item 51).
 
 The motion-vector generator (mvfg.inc) records its own passes in place of LSFG's chain but keeps everything around it:
 the frame ring the worker copies the game's frames into, and the output images the present thread shows. It needs
@@ -12,7 +12,7 @@ Run on the /tmp work copy after patch_lsfg_multigen.py (setup.sh, G6_MVFG=1). An
 """
 import sys
 
-TAG = "GTA VI MVFG"
+TAG = "the game MVFG"
 S = "/tmp/lsfg-src/"
 
 

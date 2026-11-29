@@ -1,4 +1,4 @@
-/* m3b2c.c - M3b-2c: load a real SCE module (with imports) into GTA VI and resolve its imports (2026-11-27).
+/* m3b2c.c - M3b-2c: load a real SCE module (with imports) into the game and resolve its imports (2026-11-27).
  *
  * Generalizes m3b2b to a real PS5 module shape: no section headers, so everything is found through PT_DYNAMIC.
  * Loads an embedded module (testmod_blob.h = the raw SCE ELF from build-testmod.sh: module_start entry + 3 imports
@@ -311,11 +311,11 @@ static int decode_id(const char *s) {
 
 int main(void) {
     signal(SIGPIPE, SIG_IGN); /* a dropped 9021 client must not kill the loader mid-run */
-    out("m3b2c: load a real SCE module (with imports) into GTA VI and resolve its imports\n");
+    out("m3b2c: load a real SCE module (with imports) into the game and resolve its imports\n");
     raise_rights();
     const pid_t pid = find_game();
     if (pid <= 0) {
-        out("GTA VI not running\nm3b2c: done\n");
+        out("the game not running\nm3b2c: done\n");
         return 1;
     }
     (void)unlink(MARKER_PATH);
@@ -908,7 +908,7 @@ dyn_done:
         int fd = open(MARKER_PATH, O_RDONLY);
         if (fd >= 0) {
             close(fd);
-            out("SUCCESS: a real SCE module (with resolved imports) loaded and ran inside GTA VI. M3b-2c done.\n");
+            out("SUCCESS: a real SCE module (with resolved imports) loaded and ran inside the game. M3b-2c done.\n");
         } else {
             out("module_start returned but the marker was not written (an import may have been mis-resolved).\n");
         }

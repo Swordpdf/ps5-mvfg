@@ -65,7 +65,7 @@ _Static_assert(PS5VK_SPLIT_KIND_COUNT == 14, "ps5vk_queue_profile.split_kinds ho
 #include <fcntl.h>
 #include <unistd.h>
 
-/* GTA VI bring-up (M3d): the reason a queue step failed, fd-level - Mesa's log does not
+/* the game bring-up (M3d): the reason a queue step failed, fd-level - Mesa's log does not
  * reach the console klog inside the title, so vk_queue_set_lost's message is invisible. */
 static void ps5vk_queue_dbg(const char *what, unsigned value)
 {
@@ -85,7 +85,7 @@ static void ps5vk_queue_dbg(const char *what, unsigned value)
 #include "util/os_time.h"
 #include "util/u_atomic.h"
 
-/* GTA VI bring-up (M3d): every queue-lost site reports itself fd-level (stderr is
+/* the game bring-up (M3d): every queue-lost site reports itself fd-level (stderr is
  * unreachable inside the title). */
 static void ps5vk_lost_dbg(const char *file, int line)
 {
@@ -291,7 +291,7 @@ ps5vk_queue_dump_hang(struct ps5vk_queue *queue, const struct ps5vk_queue_batch 
                       const uint32_t *words, uint32_t word_count, uint32_t value)
 {
    const char *prefix = getenv("PS5VK_HANG_DUMP");
-   /* GTA VI bring-up (M3d): the title's environ cannot be extended, so the dump is
+   /* the game bring-up (M3d): the title's environ cannot be extended, so the dump is
     * always on in this build with a fixed prefix. */
    if (prefix == NULL || prefix[0] == '\0')
       prefix = "/data/gta6-hang";
@@ -3403,7 +3403,7 @@ ps5vk_debug_compute_barrier(VkDevice _device)
           device->gpu_fence.address != NULL && !device->compute_barrier_off;
 }
 
-/* GTA VI (live device switches): the title ignores PS5VK_* environment variables and the live flag files, so the
+/* the game (live device switches): the title ignores PS5VK_* environment variables and the live flag files, so the
  * module sets these itself (patch_driver_gta6flags.py): bit 0 = no suspend point after each submission
  * step, bit 1 = no in-stream barrier after each compute dispatch (dispatches recorded from now on). */
 void
@@ -3416,7 +3416,7 @@ ps5vk_gta6_set_flags(VkDevice _device, uint32_t flags)
    device->compute_barrier_off = (flags & 2u) != 0;
 }
 
-/* GTA VI (the chain inline in the game's DCB): frame n's chain is copied into the game's own DCB of frame n+1 by
+/* the game (the chain inline in the game's DCB): frame n's chain is copied into the game's own DCB of frame n+1 by
  * the module's SetFlip hook (patch_driver_gta6inline.py): a wait for the module's copy of the game's frame, the
  * recorded words, and the queue's end packets with the caller's marker. 0 when the recording needs CPU work between
  * steps (copies, splits) or has colour targets, or does not fit. */

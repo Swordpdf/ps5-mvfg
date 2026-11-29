@@ -1,4 +1,4 @@
-/* alloc_shared.h - M3b-2a: prove we can allocate fresh executable memory in GTA VI and run code from it.
+/* alloc_shared.h - M3b-2a: prove we can allocate fresh executable memory in the game and run code from it.
  * A one-shot SetFlip hook spawns a thread that mmaps RW memory; the payload copies a small code blob into it and lifts it
  * to R+X (kernel_mprotect); the thread then calls it. The blob writes a marker file via function pointers from this struct. */
 #pragma once

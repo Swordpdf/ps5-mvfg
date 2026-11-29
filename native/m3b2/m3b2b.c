@@ -1,4 +1,4 @@
-/* m3b2b.c - M3b-2b: load a real PIE ELF into GTA VI with the in-process loader and run its entry (2026-11-27).
+/* m3b2b.c - M3b-2b: load a real PIE ELF into the game with the in-process loader and run its entry (2026-11-27).
  *
  * Builds on M3b-2a (fresh exec memory proven). Now, instead of a flat marker blob, we load a real ET_DYN ELF
  * (embedded testpie[], see testpie.c / build-testpie.sh):
@@ -12,7 +12,7 @@
  *      only if the relocation was applied (it dereferences a relocated string pointer);
  *   7. report and restore.
  *
- * Success = call_result 42 + the marker file, i.e. "a real PIE with relocations loads and runs inside GTA VI".
+ * Success = call_result 42 + the marker file, i.e. "a real PIE with relocations loads and runs inside the game".
  */
 #include <errno.h>
 #include <fcntl.h>
@@ -226,11 +226,11 @@ static uintptr_t lib_sym(pid_t pid, const char *const *libs, int nlibs, const ch
 }
 
 int main(void) {
-    out("m3b2b: load a real PIE into GTA VI and run its entry\n");
+    out("m3b2b: load a real PIE into the game and run its entry\n");
     raise_rights();
     const pid_t pid = find_game();
     if (pid <= 0) {
-        out("GTA VI not running\nm3b2b: done\n");
+        out("the game not running\nm3b2b: done\n");
         return 1;
     }
     (void)unlink(MARKER_PATH);
@@ -494,7 +494,7 @@ int main(void) {
     }
 
     if (s.called && s.call_result == 42)
-        out("SUCCESS: a real PIE (with relocations) loaded and ran inside GTA VI. M3b-2b done.\n");
+        out("SUCCESS: a real PIE (with relocations) loaded and ran inside the game. M3b-2b done.\n");
     else if (s.called)
         out("the entry ran but returned %ld (relocation likely wrong - note[0] was not 'M').\n", (long)s.call_result);
     else

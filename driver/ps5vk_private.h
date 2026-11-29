@@ -110,7 +110,7 @@ int ps5vk_fflush(FILE *stream);
 
 /* GPU-visible direct memory as the test runner allocates it: type 12, mapped
  * for CPU and GPU read and write (protection 0x33), in pages of 16 KiB. */
-#define PS5VK_DIRECT_MEMORY_TYPE 0  /* GTA VI 13.00: type 12 is the display pool (EAGAINs + black-screens); 0 = WB_ONION general host-visible */
+#define PS5VK_DIRECT_MEMORY_TYPE 0  /* the game 13.00: type 12 is the display pool (EAGAINs + black-screens); 0 = WB_ONION general host-visible */
 #define PS5VK_MAP_PROTECTION 0x33
 #define PS5VK_DIRECT_PAGE_BYTES UINT64_C(0x4000)
 
@@ -199,7 +199,7 @@ ps5vk_direct_mapping_create(struct ps5vk_direct_mapping *mapping, size_t bytes, 
 /* Unmaps and releases whatever of mapping exists. */
 void
 ps5vk_direct_mapping_destroy(struct ps5vk_direct_mapping *mapping);
-/* GTA VI 13.00: hand the driver a pre-mapped pool to bump-allocate device memory from. */
+/* the game 13.00: hand the driver a pre-mapped pool to bump-allocate device memory from. */
 void ps5vk_gta6_set_pool(void *base, uint64_t bytes);
 
 /* Evicts the CPU cache lines of a range: before the GPU reads what the CPU

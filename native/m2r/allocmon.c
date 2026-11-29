@@ -1,6 +1,6 @@
 /* allocmon.c - launch-time monitor for the game's own sceKernelAllocateDirectMemory (2026-11-28).
  *
- * Runs like m2inj: close GTA VI, run this, launch GTA VI. It catches the game at startup, resolves
+ * Runs like m2inj: close the game, run this, launch the game. It catches the game at startup, resolves
  * sceKernelAllocateDirectMemory, finds its GOT slot (scan for the resolved address near the known
  * import GOT), and installs a ride-along hook that logs every call (size, align, type, rc, phys) into
  * a ring in the game's .bss. After ~60 s it dumps the log: how much direct memory the game reserves,
@@ -173,7 +173,7 @@ static int patch_blob(uint8_t *dst, uint64_t data, uint64_t orig, uint64_t src) 
 }
 
 int main(void) {
-    out("allocmon: log the game's sceKernelAllocateDirectMemory calls. Close GTA VI, then launch it.\n");
+    out("allocmon: log the game's sceKernelAllocateDirectMemory calls. Close the game, then launch it.\n");
     raise_rights();
 
     pid_t pid = 0;
@@ -204,7 +204,7 @@ int main(void) {
             }
         }
         if ((t % (1000 / POLL_MS)) == 0 && t > 0)
-            out("...waiting for GTA VI + its AllocateDirectMemory GOT (%ds)\n", (t * POLL_MS) / 1000);
+            out("...waiting for the game + its AllocateDirectMemory GOT (%ds)\n", (t * POLL_MS) / 1000);
         sleep_ms(POLL_MS);
     }
     if (!pid || ngot == 0) {

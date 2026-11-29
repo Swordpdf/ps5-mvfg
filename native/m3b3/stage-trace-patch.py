@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Patch only the compiler work copy; preserve the pinned SDK source tree.
 
-GTA VI bring-up (M3c): the title process refuses dup2, so the compiler's
+the game bring-up (M3c): the title process refuses dup2, so the compiler's
 debug_stage trace (env-gated, printf to stderr) is unreachable inside the game.
 This patch makes debug_stage append its label to /data/gta6-lsfg-dbg.txt with
 open/write/close as well -- fd-level writes work everywhere in the title's
@@ -25,7 +25,7 @@ old_fn = """static void debug_stage(const char* label) {
 }"""
 
 new_fn = """static void debug_stage(const char* label) {
-    /* GTA VI bring-up: fd-level trace into /data (the title's stderr is
+    /* the game bring-up: fd-level trace into /data (the title's stderr is
      * unreachable -- its process refuses dup2), so a compiler crash is
      * localised to a stage in one run without any env var. */
     int fd = open("/data/gta6-lsfg-dbg.txt", O_WRONLY | O_CREAT | O_APPEND, 0777);

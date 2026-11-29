@@ -4,7 +4,7 @@
  *       heap.cpp -o /tmp/heap.o
  *   g++ -O1 -std=c++17 tests/heap_reuse_test.cpp /tmp/heap.o -o /tmp/heap_reuse_test && /tmp/heap_reuse_test */
 // The console's direct-memory calls are stubbed with mmap; the "system allocator" is a counting stub
-// that refuses big requests, like GTA VI's tight libc heap.
+// that refuses big requests, like the game's tight libc heap.
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>

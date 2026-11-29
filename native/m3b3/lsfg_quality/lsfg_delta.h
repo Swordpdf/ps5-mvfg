@@ -4,7 +4,7 @@
 // SPDX-FileCopyrightText: Copyright 2025 lsfg-vk
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// GTA VI quality (2026-11-28, AI-assisted): the LSFG 3.1 QUALITY delta pass (lsfg-vk v1.0.0 framegen/v3.1_src/shaders/
+// the game quality (2026-11-28, AI-assisted): the LSFG 3.1 QUALITY delta pass (lsfg-vk v1.0.0 framegen/v3.1_src/shaders/
 // delta.cpp) in the port's form (lsfg_delta.h of the performance set). What differs from the performance pass:
 // four-wide alpha inputs, four images in each of the two temps, and the second half (passes 6-9) runs on two of them.
 

@@ -11,7 +11,7 @@ old = '''   const char *const prefix = getenv("PS5VK_HANG_DUMP");
    if (prefix == NULL || prefix[0] == '\\0')
       return;'''
 new = '''   const char *prefix = getenv("PS5VK_HANG_DUMP");
-   /* GTA VI bring-up (M3d): the title's environ cannot be extended, so the dump is
+   /* the game bring-up (M3d): the title's environ cannot be extended, so the dump is
     * always on in this build with a fixed prefix. */
    if (prefix == NULL || prefix[0] == '\\0')
       prefix = "/data/gta6-hang";'''

@@ -1,4 +1,4 @@
-/* reg_shared.h - shared between the RegisterBuffers2 hook (inside GTA VI) and the arm/read payload.
+/* reg_shared.h - shared between the RegisterBuffers2 hook (inside the game) and the arm/read payload.
  * Lives in the unused tail of the game's .bss. The hook rides along with the game's own buffer registration: it lets the
  * game's call run, then registers our extra buffers in the same instant using the game's own attribute pointer. */
 #pragma once

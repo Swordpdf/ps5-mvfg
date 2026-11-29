@@ -1,9 +1,9 @@
 /* gta6fg.c - the one payload (2026-11-29, AI-assisted; HANDOFF item 54): m2inj + wait for the world + m3b3c.
  *
- * Owner flow: close GTA VI, send gta6-fg.elf, launch GTA VI, play. Frame generation comes on by itself once the game
+ * Owner flow: close the game, send gta6-fg.elf, launch the game, play. Frame generation comes on by itself once the game
  * draws its world (~5 s of it), the same moment the two-payload flow used ("in scene, send the module").
  *
- *   1. refuse if GTA VI is already running: m2inj must catch the launch, and one module per launch (a second module
+ *   1. refuse if the game is already running: m2inj must catch the launch, and one module per launch (a second module
  *      wedges the console, HANDOFF operational rules);
  *   2. m2inj_main (part_m2inj.c = m2inj.c unchanged): hook the launch, append our 4 display buffers;
  *   3. check the combined registration succeeded (reg_shared.expanded) - else stop, nothing loaded;
@@ -342,13 +342,13 @@ int main(void) {
     }
 #endif
     if (find_game() > 0) {
-        out("GTA VI is already running. Close it first, send this again, then launch it (the extra display buffers can "
+        out("the game is already running. Close it first, send this again, then launch it (the extra display buffers can "
             "only be added at launch). Nothing done.\ngta6-fg: done\n");
         return 1;
     }
     const int m2 = m2inj_main();
     if (m2 == 2) {
-        out("This is not the GTA VI build this was made for (see the game check above): nothing was written into the "
+        out("This is not the game build this was made for (see the game check above): nothing was written into the "
             "game. It needs the PPSA38500 build with the same backport.\ngta6-fg: done\n");
         return 1;
     }

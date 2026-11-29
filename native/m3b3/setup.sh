@@ -24,7 +24,7 @@ python3 "$M3/patch_chain.py"
 python3 "$M3/patch_common.py"
 python3 "$M3/patch_mipmaps.py"
 
-# 2b. GTA VI M3d: the frame images + output image become CPU-mapped (the module's frame loop)
+# 2b. the game M3d: the frame images + output image become CPU-mapped (the module's frame loop)
 python3 "$M3/patch_lsfg_host.py"
 # 2b2. the output image tiled (the display layout), so the copy-out is a plain memcpy;
 #      G6_OUTPUT_LINEAR=1 keeps it linear (the module then tiles it through its present image)

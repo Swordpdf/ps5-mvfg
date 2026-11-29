@@ -1,4 +1,4 @@
-/* reghook.c - rides along with GTA VI's own sceVideoOutRegisterBuffers2 (2026-11-26, AI-assisted).
+/* reghook.c - rides along with the game's own sceVideoOutRegisterBuffers2 (2026-11-26, AI-assisted).
  *
  * Flat, position-independent blob (reghook.ld), entry at offset 0, execute-only safe (no data reads of its own; the
  * shared-struct address is a movabs immediate the payload patches). The game's RegisterBuffers2 GOT slot points here.

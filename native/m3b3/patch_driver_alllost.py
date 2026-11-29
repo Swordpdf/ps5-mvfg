@@ -13,7 +13,7 @@ FILES = [
 ]
 
 HELPER = '''
-/* GTA VI bring-up (M3d): every queue-lost site reports itself fd-level (stderr is
+/* the game bring-up (M3d): every queue-lost site reports itself fd-level (stderr is
  * unreachable inside the title). */
 static void ps5vk_lost_dbg(const char *file, int line)
 {

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""patch_lsfg_quality.py - GTA VI (2026-11-28): LSFG 3.1's QUALITY shader set in place of the performance set.
+"""patch_lsfg_quality.py - the game (2026-11-28): LSFG 3.1's QUALITY shader set in place of the performance set.
 
 The performance set (what the port ran so far) keeps two channels where the quality set keeps four, through alpha,
 beta, gamma and delta; mipmaps and generate are the same shaders in both (lsfg-vk v1.0.0, framegen/v3.1_src vs
@@ -16,7 +16,7 @@ import os
 import shutil
 import sys
 
-TAG = "GTA VI quality"
+TAG = "the game quality"
 S = "/tmp/lsfg-src/"
 HERE = os.path.dirname(os.path.abspath(__file__))
 

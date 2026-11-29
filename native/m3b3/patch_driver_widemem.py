@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""patch_driver_widemem.py - GTA VI 13.00: make PS5VK_WIDE_MEMORY default ON.
+"""patch_driver_widemem.py - the game 13.00: make PS5VK_WIDE_MEMORY default ON.
 
 Backend::Create failed on 13.00 with VK_ERROR_OUT_OF_DEVICE_MEMORY on the first host-visible 4K image
 (gta6-lsfg-err.txt). With wide memory OFF the driver's device memory must fit a 4 GiB window, which the
@@ -14,7 +14,7 @@ import sys
 
 path = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser("~/ps5hb-vk120/driver/ps5vk_direct_memory.c")
 text = open(path).read()
-TAG = "GTA VI (13.00 wide-memory default)"
+TAG = "the game (13.00 wide-memory default)"
 if TAG in text:
     print(f"{path}: already patched")
     sys.exit(0)

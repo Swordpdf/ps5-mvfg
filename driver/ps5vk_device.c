@@ -130,7 +130,7 @@ ps5vk_CreateDevice(VkPhysicalDevice physicalDevice, const VkDeviceCreateInfo *pC
     * (ps5vk_private.h, PS5VK_GPU_BARRIER_*). The fence mapping exists whenever
     * either can turn the barrier on; one that fails leaves the barrier off. */
    const char *const gpu_wait = getenv("PS5VK_GPU_WAIT");
-   /* GTA VI bring-up (M3d gpu-wait default): the title ignores setenv, so the in-stream barrier
+   /* the game bring-up (M3d gpu-wait default): the title ignores setenv, so the in-stream barrier
     * (and with it the compute passes' cache wait, 8238634) is on unless PS5VK_GPU_WAIT=0. */
    const bool gpu_wait_asked = gpu_wait == NULL || gpu_wait[0] == '\0' || strcmp(gpu_wait, "0") != 0;
    const char *const live_dir = getenv("PS5VK_LIVE_DIR");

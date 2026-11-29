@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""patch_lsfg_output_tiled.py - GTA VI M3d: give LSFG's output image COLOR_ATTACHMENT usage, so
+"""patch_lsfg_output_tiled.py - the game M3d: give LSFG's output image COLOR_ATTACHMENT usage, so
 ps5vk stores it tiled (ps5vk_image_storage: tiled iff COLOR_ATTACHMENT or depth usage) - the same
 64KB_R_X layout the frame images take the game's frames in and our display buffers carry. The
 generate pass's imageStore then writes the display layout directly (ps5vk's storage descriptor
@@ -13,10 +13,10 @@ import sys
 
 path = "/tmp/lsfg-src/lsfg_backend.cpp"
 old = ("\t\tVK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,\n"
-       "\t\t/* GTA VI: host-visible, the module CPU-copies the generated frame out */ true);")
+       "\t\t/* the game: host-visible, the module CPU-copies the generated frame out */ true);")
 new = ("\t\tVK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |\n"
-       "\t\t\tVK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT /* GTA VI: tiled, the display buffers' layout */,\n"
-       "\t\t/* GTA VI: host-visible, the module CPU-copies the generated frame out */ true);")
+       "\t\t\tVK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT /* the game: tiled, the display buffers' layout */,\n"
+       "\t\t/* the game: host-visible, the module CPU-copies the generated frame out */ true);")
 text = open(path).read()
 n = text.count(old)
 if n != 1:

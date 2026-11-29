@@ -1903,7 +1903,7 @@ ps5vk_write_image_descriptor(uint32_t *descriptor, const struct ps5vk_sampled_im
    descriptor[11] = sampled->border_word;
 }
 
-/* GTA VI (raw image views): views whose image descriptor is the caller's 8 words (patch_driver_gta6rawview.py) - the
+/* the game (raw image views): views whose image descriptor is the caller's 8 words (patch_driver_gta6rawview.py) - the
  * module samples the game's compressed render targets through the game's own descriptors. */
 #define PS5VK_GTA6_RAW_VIEWS 8
 static struct {
@@ -2302,7 +2302,7 @@ ps5vk_cmd_buffer_shader_resources(struct ps5vk_cmd_buffer *cmd_buffer,
                   uint32_t image_descriptor[PS5VK_COMBINED_IMAGE_SAMPLER_DESCRIPTOR_BYTES / 4];
                   ps5vk_write_image_descriptor(image_descriptor, &sampled);
                   memcpy(descriptor, image_descriptor, PS5VK_STORAGE_IMAGE_DESCRIPTOR_BYTES);
-                  { /* GTA VI (raw image views) */
+                  { /* the game (raw image views) */
                      const uint32_t *raw = ps5vk_gta6_raw_words(written->view);
                      if (raw)
                         memcpy(descriptor, raw, 32);
@@ -2326,7 +2326,7 @@ ps5vk_cmd_buffer_shader_resources(struct ps5vk_cmd_buffer *cmd_buffer,
                      continue;
                   }
                   ps5vk_write_image_descriptor(descriptor, &sampled);
-                  { /* GTA VI (raw image views): the image half only; the sampler words 8-11 stay ps5vk's */
+                  { /* the game (raw image views): the image half only; the sampler words 8-11 stay ps5vk's */
                      const uint32_t *raw = ps5vk_gta6_raw_words(written->view);
                      if (raw)
                         memcpy(descriptor, raw, 32);

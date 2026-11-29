@@ -202,7 +202,7 @@ int main(void) {
     raise_rights();
     const pid_t pid = find_game();
     if (pid <= 0) {
-        out("GTA VI (%s) is not running\nm2r: done\n", TITLE_ID);
+        out("the game (%s) is not running\nm2r: done\n", TITLE_ID);
         return 1;
     }
     const uintptr_t base = (uintptr_t)kernel_dynlib_mapbase_addr(pid, 0);

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""patch_driver_gta6rawview.py - GTA VI motion-vector view (2026-11-28): sample the GAME's own textures.
+"""patch_driver_gta6rawview.py - the game motion-vector view (2026-11-28): sample the GAME's own textures.
 
 The game's motion vectors and depth (HANDOFF item 44) are DCC- / HTILE-compressed render targets; only a read through
 the game's own 32-byte image descriptor (which carries the compression metadata address) gives their values. ps5vk
@@ -18,7 +18,7 @@ import sys
 
 path = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser("~/ps5hb-vk120/driver/ps5vk_draw.c")
 text = open(path).read()
-TAG = "GTA VI (raw image views)"
+TAG = "the game (raw image views)"
 if TAG in text:
     print(f"{path}: already patched")
     sys.exit(0)

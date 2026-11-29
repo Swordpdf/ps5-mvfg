@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""patch_lsfg_multigen.py - GTA VI 40->120 (2026-11-28): TWO generated frames per real frame, in TWO output sets.
+"""patch_lsfg_multigen.py - the game 40->120 (2026-11-28): TWO generated frames per real frame, in TWO output sets.
 
 The chain already supports up to 3 generations per frame (lsfg_common.h LSFG_MAX_GENERATIONS, a slot per
 (generation_count, generation), timestamp (g+1)/(count+1)) and several targets per slot (LSFG_MAX_TARGETS, the
@@ -19,7 +19,7 @@ import sys
 
 H = "/tmp/lsfg-src/lsfg_backend.h"
 C = "/tmp/lsfg-src/lsfg_backend.cpp"
-TAG = "GTA VI 40->120"
+TAG = "the game 40->120"
 OUT_ARGS = ("m_device, extent, kOutputFormat,\n"
             "\t\t\tVK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |\n"
             "\t\t\t\tVK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, true")
@@ -41,11 +41,11 @@ def patch(path, subs):
 
 patch(H, [
     ("\tVkImage OutputImage() const;\n"
-     "\tvoid* FrameMapped() const;  /* GTA VI: the current frame image's CPU mapping */\n"
-     "\tvoid* OutputMapped() const; /* GTA VI: the output image's CPU mapping */",
+     "\tvoid* FrameMapped() const;  /* the game: the current frame image's CPU mapping */\n"
+     "\tvoid* OutputMapped() const; /* the game: the output image's CPU mapping */",
      "\tVkImage OutputImage() const;\n"
-     "\tvoid* FrameMapped() const;  /* GTA VI: the current frame image's CPU mapping */\n"
-     "\tvoid* OutputMapped() const; /* GTA VI: the output image's CPU mapping */\n"
+     "\tvoid* FrameMapped() const;  /* the game: the current frame image's CPU mapping */\n"
+     "\tvoid* OutputMapped() const; /* the game: the output image's CPU mapping */\n"
      "\t/* " + TAG + ": generation g's output (0 or 1) in output set `target` (0 or 1), and its CPU mapping */\n"
      "\tVkImage OutputImage(u32 g, u32 target = 0) const;\n"
      "\tvoid* OutputMapped(u32 g, u32 target = 0) const;"),

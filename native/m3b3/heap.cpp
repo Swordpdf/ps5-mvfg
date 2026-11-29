@@ -1,6 +1,6 @@
 /* heap.cpp - M3c: override the module allocator so LARGE allocations (the driver's
  * 32 MB shader-compiler stack, ps5vk_pipeline.c PS5VK_COMPILE_STACK_BYTES) come
- * from GPU direct memory instead of the anonymous-mmap heap. In GTA VI the
+ * from GPU direct memory instead of the anonymous-mmap heap. In the game the
  * anonymous heap is tight (a 20 MB anonymous mmap fails) but direct memory has
  * >1 GiB free, and the driver already uses it for every GPU buffer. Without this
  * the compiler's pthread stack falls back to the small caller stack and the

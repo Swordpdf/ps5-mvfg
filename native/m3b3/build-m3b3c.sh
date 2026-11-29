@@ -1,6 +1,6 @@
 #!/bin/bash
 # Build m3b3c.elf: the loader payload that embeds the ps5vk module (mod-native.elf) as a raw binary and
-# loads it into GTA VI, resolving its ~297 imports. Reuses m3b2's threadblob + alloc_shared.
+# loads it into the game, resolving its ~297 imports. Reuses m3b2's threadblob + alloc_shared.
 set -euo pipefail
 SDK=${PS5_PAYLOAD_SDK:-$HOME/rps5/toolchain/ps5-payload-sdk}
 LLVM_BIN=${LLVM_BIN:-$HOME/rps5/toolchain/LLVM-22.1.8-Linux-X64/bin}

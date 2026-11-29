@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""patch_driver_gpuwait.py - GTA VI M3d: the driver's in-stream barrier ON by default
+"""patch_driver_gpuwait.py - the game M3d: the driver's in-stream barrier ON by default
 (driver/ps5vk_device.c). It is what makes each compute dispatch end with a cache barrier
 (commit 8238634: RELEASE_MEM event 45 with GLV_INV | GL1_INV, then the fence wait) - without it
 a later LSFG pass samples stale L1 lines of an image an earlier pass stored, and the generated
@@ -14,7 +14,7 @@ import sys
 
 path = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser("~/ps5hb-vk120/driver/ps5vk_device.c")
 text = open(path).read()
-TAG = "GTA VI bring-up (M3d gpu-wait default)"
+TAG = "the game bring-up (M3d gpu-wait default)"
 if TAG in text:
     print(f"{path}: already patched")
     sys.exit(0)

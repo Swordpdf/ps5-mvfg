@@ -1,4 +1,4 @@
-/* m3b2a.c - M3b-2a: prove we can allocate fresh executable memory inside GTA VI and run code from it (2026-11-27).
+/* m3b2a.c - M3b-2a: prove we can allocate fresh executable memory inside the game and run code from it (2026-11-27).
  *
  * This is the driving payload for the in-process-loader path. It reuses the proven one-shot SetFlip hook pattern (M3b-1a):
  *   1. swap the sceAgcDcbSetFlip GOT slot -> our threadblob cave;
@@ -8,7 +8,7 @@
  *   4. the thread CALLS the region; the marker writes a file via resolved fn_open/fn_write/fn_close and returns 42;
  *   5. we report the result and restore (stop the thread, put the GOT back).
  *
- * A non-zero call_result proves fresh executable memory runs inside GTA VI -> the in-process ELF loader core is viable.
+ * A non-zero call_result proves fresh executable memory runs inside the game -> the in-process ELF loader core is viable.
  * Nothing persists afterwards except the (unused) blob + struct already resident in the game's own cave/.bss tail.
  */
 #include <errno.h>
@@ -162,11 +162,11 @@ static uintptr_t lib_sym(pid_t pid, const char *const *libs, int nlibs, const ch
 }
 
 int main(void) {
-    out("m3b2a: allocate fresh executable memory in GTA VI and run code from it\n");
+    out("m3b2a: allocate fresh executable memory in the game and run code from it\n");
     raise_rights();
     const pid_t pid = find_game();
     if (pid <= 0) {
-        out("GTA VI not running\nm3b2a: done\n");
+        out("the game not running\nm3b2a: done\n");
         return 1;
     }
     (void)unlink(MARKER_PATH); /* clean slate so the file check is meaningful */
@@ -328,7 +328,7 @@ int main(void) {
     }
 
     if (s.called && s.call_result == 42)
-        out("SUCCESS: fresh executable memory runs inside GTA VI. The in-process loader core is proven.\n");
+        out("SUCCESS: fresh executable memory runs inside the game. The in-process loader core is proven.\n");
     else if (s.called)
         out("the call returned %ld (ran, but the marker write path failed - see the file check).\n", (long)s.call_result);
     else

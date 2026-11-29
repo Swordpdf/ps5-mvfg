@@ -6,8 +6,8 @@
  * when the game check fails, gta6-fwprobe-regions.txt (the checked code bytes, for native/tools/fp_solve.c).
  * It works on any firmware - also one fw_profiles.h has no row for - and ends with a row to paste there.
  *
- * Standalone: no PC needed. Close GTA VI, run fwprobe.elf from your payload manager (or send it to port 9021),
- * launch GTA VI within 5 minutes when the notification says so, and wait for the "fwprobe: done" notification
+ * Standalone: no PC needed. Close the game, run fwprobe.elf from your payload manager (or send it to port 9021),
+ * launch the game within 5 minutes when the notification says so, and wait for the "fwprobe: done" notification
  * (about 4 minutes after the launch: load your save into the world meanwhile). The game runs normally; nothing is added to it. Results stay on the console:
  *   /data/gta6-fwprobe-<date>-<time>.txt  this run (one file per run, kept)
  *   /data/gta6-fwprobe.txt                a copy of the latest run
@@ -393,7 +393,7 @@ int main(void) {
         snprintf(g_run_path, sizeof(g_run_path), "/data/gta6-fwprobe-%04d%02d%02d-%02d%02d%02d.txt",
                  tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec);
     }
-    out("fwprobe: read-only firmware probe for GTA VI frame generation (writes nothing into the game)\n");
+    out("fwprobe: read-only firmware probe for the game frame generation (writes nothing into the game)\n");
     raise_rights();
 
     /* 1. firmware */
@@ -408,8 +408,8 @@ int main(void) {
         if (running > 0)
             return attached((pid_t)running);
     }
-    out("close GTA VI if it is open, then launch it now (waiting up to %d s)...\n", WAIT_LAUNCH_S);
-    notify("fwprobe (read-only) is ready.\nLaunch GTA VI now (within %d minutes).", WAIT_LAUNCH_S / 60);
+    out("close the game if it is open, then launch it now (waiting up to %d s)...\n", WAIT_LAUNCH_S);
+    notify("fwprobe (read-only) is ready.\nLaunch the game now (within %d minutes).", WAIT_LAUNCH_S / 60);
 
     /* wait for the launch and for the moment m2inj would arm: RegisterBuffers2's GOT linked */
     pid_t pid = 0;
@@ -441,9 +441,9 @@ int main(void) {
         sleep_ms(POLL_MS);
     }
     if (!t_arm) {
-        out("%s within %d s\nfwprobe: done\n", pid ? "the game never linked RegisterBuffers2" : "no GTA VI launch",
+        out("%s within %d s\nfwprobe: done\n", pid ? "the game never linked RegisterBuffers2" : "no the game launch",
             WAIT_LAUNCH_S);
-        notify("fwprobe: %s. Run it again.", pid ? "the game did not finish starting" : "GTA VI was not launched in time");
+        notify("fwprobe: %s. Run it again.", pid ? "the game did not finish starting" : "the game was not launched in time");
         return 1;
     }
     out("game pid %d, eboot base %#lx; RegisterBuffers2 linked %ld ms after the process appeared (= m2inj's arm "

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""patch_driver_devmemlog.py - GTA VI 13.00: log WHY device-memory allocation fails.
+"""patch_driver_devmemlog.py - the game 13.00: log WHY device-memory allocation fails.
 
 Backend::Create fails with VK_ERROR_OUT_OF_DEVICE_MEMORY on the first host-visible 4K image, even with
 wide memory on. The driver's reason code goes to vk_errorf (no visible sink in the game). This adds a
@@ -13,7 +13,7 @@ import sys
 
 path = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser("~/ps5hb-vk120/driver/ps5vk_memory.c")
 text = open(path).read()
-TAG = "GTA VI (13.00 devmem log)"
+TAG = "the game (13.00 devmem log)"
 if TAG in text:
     print(f"{path}: already patched")
     sys.exit(0)

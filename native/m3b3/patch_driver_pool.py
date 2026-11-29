@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""patch_driver_pool.py - GTA VI 13.00: bump-allocate device memory from a pool the reghook maps early.
+"""patch_driver_pool.py - the game 13.00: bump-allocate device memory from a pool the reghook maps early.
 
 On 13.00 our injected spawned thread can only map ~32 MB of direct memory late (sceKernelMapDirectMemory
 EAGAIN), while the reghook maps big regions early with no trouble. So the reghook pre-maps a large pool
@@ -24,8 +24,8 @@ import sys
 
 path = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser("~/ps5hb-vk120/driver/ps5vk_direct_memory.c")
 text = open(path).read()
-TAG = "GTA VI (13.00 pool)"
-TAG2 = "GTA VI (13.00 pool v2: window allocations only from an in-window pool)"
+TAG = "the game (13.00 pool)"
+TAG2 = "the game (13.00 pool v2: window allocations only from an in-window pool)"
 
 V1_TAKE_SIG = "static bool ps5vk_gta6_pool_take(struct ps5vk_direct_mapping *mapping, size_t bytes, size_t alignment)\n{\n"
 V2_TAKE_SIG = ("static bool ps5vk_gta6_pool_take(struct ps5vk_direct_mapping *mapping, size_t bytes, size_t alignment,\n"

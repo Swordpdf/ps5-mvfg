@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Patch the ps5vk driver's recording-refusal logger to ALSO write the message fd-level to
-/data/gta6-lsfg-agc.txt (its stderr goes nowhere inside GTA VI). The refusal names the Vulkan
+/data/gta6-lsfg-agc.txt (its stderr goes nowhere inside the game). The refusal names the Vulkan
 command and the reason - what the frame loop's DEVICE_LOST has been hiding."""
 import os
 import sys
@@ -31,7 +31,7 @@ new_logger = '''   va_start(args, format);
    vfprintf(stderr, format, args);
    fputc('\\n', stderr);
    va_end(args);
-   /* GTA VI bring-up (M3d): the title's stderr is unreachable (its dup2 is refused),
+   /* the game bring-up (M3d): the title's stderr is unreachable (its dup2 is refused),
     * so the refusal also goes fd-level where the frame loop can read it. */
    {
       char msg[512];

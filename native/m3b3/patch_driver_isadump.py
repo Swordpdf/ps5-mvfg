@@ -25,7 +25,7 @@ if "#include <fcntl.h>" not in text:
 sub('''   const uint64_t code_address = (uint64_t)(uintptr_t)pipeline->compute.code.address;
    const uint32_t start[3] = {0, 0, 0};''',
     '''   const uint64_t code_address = (uint64_t)(uintptr_t)pipeline->compute.code.address;
-   /* GTA VI bring-up (M3d): dump the first dispatch's ISA once - the hang analysis
+   /* the game bring-up (M3d): dump the first dispatch's ISA once - the hang analysis
     * needs to know the GPU fetches real code at the PGM address. */
    {
       static bool dumped = false;

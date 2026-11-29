@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""patch_driver_memory_at.py - GTA VI M3d zero-copy: a C entry point (the driver is linked into the
+"""patch_driver_memory_at.py - the game M3d zero-copy: a C entry point (the driver is linked into the
 module, so no Vulkan extension plumbing is needed) that wraps an EXISTING direct-memory mapping
 - already mapped for the CPU and the GPU by its owner, e.g. a display buffer the m2r injector
 registered - as a VkDeviceMemory:
@@ -18,7 +18,7 @@ import sys
 
 path = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser("~/ps5hb-vk120/driver/ps5vk_memory.c")
 text = open(path).read()
-TAG = "GTA VI bring-up (M3d zero-copy)"
+TAG = "the game bring-up (M3d zero-copy)"
 if TAG in text:
     print(f"{path}: already patched")
     sys.exit(0)
@@ -34,7 +34,7 @@ if text.count(release_old) != 1:
 text = text.replace(release_old, release_new)
 
 text += r'''
-/* GTA VI bring-up (M3d zero-copy): a VkDeviceMemory that IS an existing direct-memory mapping
+/* the game bring-up (M3d zero-copy): a VkDeviceMemory that IS an existing direct-memory mapping
  * (mapped for the CPU and the GPU by its owner, e.g. a registered display buffer). An image bound
  * to it at offset 0 lives at that address. Borrowed: ps5vk_device_memory_release leaves it alone. */
 VkResult

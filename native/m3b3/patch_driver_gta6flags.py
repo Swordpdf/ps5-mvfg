@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""patch_driver_gta6flags.py - GTA VI 40->120 (2026-11-28): two device switches the module can flip live.
+"""patch_driver_gta6flags.py - the game 40->120 (2026-11-28): two device switches the module can flip live.
 
-GTA VI's process ignores setenv/getenv, so ps5vk's PS5VK_* switches and its live flag files (PS5VK_LIVE_DIR)
+the game's process ignores setenv/getenv, so ps5vk's PS5VK_* switches and its live flag files (PS5VK_LIVE_DIR)
 are out of reach. This adds one exported function, next to ps5vk_debug_compute_barrier:
     void ps5vk_gta6_set_flags(VkDevice device, uint32_t flags)
   bit 0: step_suspend_off - no sceAgcSuspendPoint after each submission step (ps5vk_private.h: PCSX2 found it
-         held submissions until the next flip on the Pro; GTA VI's own frames pass suspend points, and our
+         held submissions until the next flip on the Pro; the game's own frames pass suspend points, and our
          per-step ones run inside the game's process - the A/B is the point);
   bit 1: compute_barrier_off - no in-stream barrier after each compute dispatch (affects dispatches recorded
          from then on; item 13: it is what keeps the generated frames from warping where things move).
@@ -18,7 +18,7 @@ import sys
 
 path = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser("~/ps5hb-vk120/driver/ps5vk_queue.c")
 text = open(path).read()
-TAG = "GTA VI (live device switches)"
+TAG = "the game (live device switches)"
 if TAG in text:
     print(f"{path}: already patched")
     sys.exit(0)

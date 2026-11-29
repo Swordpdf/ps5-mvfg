@@ -1,4 +1,4 @@
-/* mvview.inc - GTA VI motion-vector view (G6_MVVIEW=1, inline loop only; 2026-11-28, AI-assisted; HANDOFF item 45).
+/* mvview.inc - the game motion-vector view (G6_MVVIEW=1, inline loop only; 2026-11-28, AI-assisted; HANDOFF item 45).
  *
  * Proves the game's motion vectors (item 44) move with the camera, by reading them on the GPU the way a motion-vector
  * frame generator would:

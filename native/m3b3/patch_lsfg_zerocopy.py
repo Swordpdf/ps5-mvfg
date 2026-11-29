@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""patch_lsfg_zerocopy.py - GTA VI M3d zero-copy: LSFG's two frame images and two output images can
+"""patch_lsfg_zerocopy.py - the game M3d zero-copy: LSFG's two frame images and two output images can
 live IN our registered display buffers (memory from the driver's ps5vk_gta6_memory_at, handed over
 in lsfg::g_bind_frames / g_bind_outputs before Backend::Create):
   - frames[i] bound to the real-frame buffer of pair i: the module's copy-in writes the game's frame
@@ -28,9 +28,9 @@ S = "/tmp/lsfg-src/"
 patch(S + "lsfg_vk.h", [
     ("Image CreateHostImage(const Device& device, const VkImageCreateInfo& info, void** mapped);",
      "Image CreateHostImage(const Device& device, const VkImageCreateInfo& info, void** mapped);\n"
-     "/* GTA VI zero-copy: an image bound at offset 0 to memory someone else owns (a display buffer) */\n"
+     "/* the game zero-copy: an image bound at offset 0 to memory someone else owns (a display buffer) */\n"
      "Image CreateBoundImage(const Device& device, const VkImageCreateInfo& info, VkDeviceMemory memory);\n"
-     "/* GTA VI zero-copy: set by the module before Backend::Create; VK_NULL_HANDLE = the old image */\n"
+     "/* the game zero-copy: set by the module before Backend::Create; VK_NULL_HANDLE = the old image */\n"
      "extern VkDeviceMemory g_bind_frames[2];\n"
      "extern VkDeviceMemory g_bind_outputs[2];"),
 ])
@@ -38,7 +38,7 @@ patch(S + "lsfg_vk.h", [
 patch(S + "lsfg_vk.cpp", [
     # a bound image has no VMA allocation and lives for the process: nothing to free
     ("\tif (image != VK_NULL_HANDLE)\n\t\tvmaDestroyImage(allocator, image, allocation);",
-     "\tif (image != VK_NULL_HANDLE && allocation != VK_NULL_HANDLE) /* GTA VI: bound images are kept */\n"
+     "\tif (image != VK_NULL_HANDLE && allocation != VK_NULL_HANDLE) /* the game: bound images are kept */\n"
      "\t\tvmaDestroyImage(allocator, image, allocation);"),
     ("Buffer CreateUploadBuffer(const Device& device, VkDeviceSize size, VkBufferUsageFlags usage)",
      "VkDeviceMemory g_bind_frames[2] = {VK_NULL_HANDLE, VK_NULL_HANDLE};\n"
@@ -67,7 +67,7 @@ patch(S + "lsfg_common.cpp", [
     ("\t                       void** mapped = nullptr)\n\t{",
      "\t                       void** mapped = nullptr, VkDeviceMemory bind = VK_NULL_HANDLE)\n\t{"),
     ("\t\treturn mapped ? CreateHostImage(device, image_ci, mapped) : CreateImage(device, image_ci);",
-     "\t\tif (bind != VK_NULL_HANDLE) /* GTA VI zero-copy */\n"
+     "\t\tif (bind != VK_NULL_HANDLE) /* the game zero-copy */\n"
      "\t\t\treturn CreateBoundImage(device, image_ci, bind);\n"
      "\t\treturn mapped ? CreateHostImage(device, image_ci, mapped) : CreateImage(device, image_ci);"),
     ("LsfgImage::LsfgImage(const Device& device, VkExtent2D extent_, VkFormat format_, VkImageUsageFlags usage,\n"
@@ -84,28 +84,28 @@ patch(S + "lsfg_common.cpp", [
 patch(S + "lsfg_common.h", [
     ("\t\tVkImageUsageFlags usage = LSFG_DEFAULT_USAGE, bool host_visible = false);",
      "\t\tVkImageUsageFlags usage = LSFG_DEFAULT_USAGE, bool host_visible = false,\n"
-     "\t\tVkDeviceMemory bind = VK_NULL_HANDLE /* GTA VI zero-copy */);"),
+     "\t\tVkDeviceMemory bind = VK_NULL_HANDLE /* the game zero-copy */);"),
 ])
 
 patch(S + "lsfg_chain.cpp", [
     ("    for (auto& image : frames) {\n        image = LsfgImage(device, extent, format,",
      "    for (size_t fi = 0; fi < frames.size(); ++fi) {\n        auto& image = frames[fi];\n"
      "        image = LsfgImage(device, extent, format,"),
-    ("/* GTA VI: host-visible, the module CPU-copies the game's frames in */ true);",
-     "/* GTA VI: host-visible, the module CPU-copies the game's frames in */ true,\n"
-     "                          /* GTA VI zero-copy */ fi < 2 ? g_bind_frames[fi] : VK_NULL_HANDLE);"),
+    ("/* the game: host-visible, the module CPU-copies the game's frames in */ true);",
+     "/* the game: host-visible, the module CPU-copies the game's frames in */ true,\n"
+     "                          /* the game zero-copy */ fi < 2 ? g_bind_frames[fi] : VK_NULL_HANDLE);"),
 ])
 
 USAGE = ("\t\tVK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |\n"
-         "\t\t\tVK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT /* GTA VI: tiled, the display buffers' layout */,\n")
+         "\t\t\tVK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT /* the game: tiled, the display buffers' layout */,\n")
 patch(S + "lsfg_backend.cpp", [
-    ("\t\t/* GTA VI: host-visible, the module CPU-copies the generated frame out */ true);\n"
+    ("\t\t/* the game: host-visible, the module CPU-copies the generated frame out */ true);\n"
      "\tif (m_device.Ok())\n"
      "\t\tm_chain->SetTarget(m_device, 1, 0, 0, m_output->View());",
-     "\t\t/* GTA VI: host-visible, the module CPU-copies the generated frame out */ true, g_bind_outputs[0]);\n"
+     "\t\t/* the game: host-visible, the module CPU-copies the generated frame out */ true, g_bind_outputs[0]);\n"
      "\tif (m_device.Ok())\n"
      "\t\tm_chain->SetTarget(m_device, 1, 0, 0, m_output->View());\n"
-     "\t/* GTA VI zero-copy: a second output (target 1) in the other generated-frame display buffer */\n"
+     "\t/* the game zero-copy: a second output (target 1) in the other generated-frame display buffer */\n"
      "\tif (m_device.Ok() && g_bind_outputs[1] != VK_NULL_HANDLE)\n"
      "\t{\n"
      "\t\tm_output2 = std::make_unique<LsfgImage>(m_device, extent, kOutputFormat,\n" + USAGE +
@@ -115,7 +115,7 @@ patch(S + "lsfg_backend.cpp", [
      "\t}"),
     ("\tm_chain->DispatchGeneration(cmdbuf, count, 1, 0, 0, m_output->Handle(), m_output->Extent());\n"
      "\tm_output->SetLayout(VK_IMAGE_LAYOUT_GENERAL);",
-     "\t/* GTA VI zero-copy: frame `count` generates into target count & 1 - the display buffer pair it\n"
+     "\t/* the game zero-copy: frame `count` generates into target count & 1 - the display buffer pair it\n"
      "\t * shares with Input(count) */\n"
      "\tconst bool second = m_output2 && (count & 1);\n"
      "\tLsfgImage& out = second ? *m_output2 : *m_output;\n"
@@ -127,10 +127,10 @@ patch(S + "lsfg_backend.cpp", [
 patch(S + "lsfg_backend.h", [
     ("\tstd::unique_ptr<LsfgImage> m_output;",
      "\tstd::unique_ptr<LsfgImage> m_output;\n"
-     "\tstd::unique_ptr<LsfgImage> m_output2; /* GTA VI zero-copy: target 1 */"),
-    ("\tvoid* FrameMapped() const;  /* GTA VI: the current frame image's CPU mapping */",
-     "\tvoid* FrameMapped() const;  /* GTA VI: the current frame image's CPU mapping */\n"
-     "\tu64 FrameCount() const { return m_count; } /* GTA VI zero-copy: the next Record's count */\n"
-     "\tbool TwoTargets() const { return m_output2 != nullptr; } /* GTA VI zero-copy */"),
+     "\tstd::unique_ptr<LsfgImage> m_output2; /* the game zero-copy: target 1 */"),
+    ("\tvoid* FrameMapped() const;  /* the game: the current frame image's CPU mapping */",
+     "\tvoid* FrameMapped() const;  /* the game: the current frame image's CPU mapping */\n"
+     "\tu64 FrameCount() const { return m_count; } /* the game zero-copy: the next Record's count */\n"
+     "\tbool TwoTargets() const { return m_output2 != nullptr; } /* the game zero-copy */"),
 ])
 print("zero-copy patches applied")

@@ -434,7 +434,7 @@ ps5vk_dispatch(struct ps5vk_cmd_buffer *cmd_buffer, uint32_t groupCountX, uint32
    ps5vk_cmd_buffer_note_draw_samples(cmd_buffer);
 
    const uint64_t code_address = (uint64_t)(uintptr_t)pipeline->compute.code.address;
-   /* GTA VI bring-up (M3d): dump the first dispatch's ISA once - the hang analysis
+   /* the game bring-up (M3d): dump the first dispatch's ISA once - the hang analysis
     * needs to know the GPU fetches real code at the PGM address. */
    {
       static bool dumped = false;
@@ -459,7 +459,7 @@ ps5vk_dispatch(struct ps5vk_cmd_buffer *cmd_buffer, uint32_t groupCountX, uint32
          }
       }
    }
-   /* GTA VI bring-up (M3d isa-all): every pipeline's first dispatch -> its RSRC words, shape
+   /* the game bring-up (M3d isa-all): every pipeline's first dispatch -> its RSRC words, shape
     * and complete ISA appended to /data/gta6-isa-all.txt (the module truncates it per run). */
    {
       static const void *isa_seen[256];

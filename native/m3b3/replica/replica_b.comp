@@ -1,4 +1,4 @@
-// replica_b.comp - GTA VI M3d bisect: the LSFG mipmaps pass's full ingredient list, as the
+// replica_b.comp - the game M3d bisect: the LSFG mipmaps pass's full ingredient list, as the
 // hang dump shows its table: a uniform buffer, a sampler + the 4K source, and five R32F
 // storage outputs 3840x2160 .. 240x135, reduced level by level through a 4 KiB shared tile
 // with a barrier per level. 32x32 workgroup, dispatched 60x34x1 (each thread covers a 2x2

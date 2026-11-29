@@ -37,7 +37,7 @@ ps5vk_cmd_buffer_error(struct ps5vk_cmd_buffer *cmd_buffer, VkResult result,
    vfprintf(stderr, format, args);
    fputc('\n', stderr);
    va_end(args);
-   /* GTA VI bring-up (M3d): the title's stderr is unreachable (its dup2 is refused),
+   /* the game bring-up (M3d): the title's stderr is unreachable (its dup2 is refused),
     * so the refusal also goes fd-level where the frame loop can read it. */
    {
       char msg[512];

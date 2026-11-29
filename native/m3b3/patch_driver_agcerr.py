@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Patch the ps5vk driver's queue-lost sites to write the failing call + rc fd-level to
-/data/gta6-lsfg-agc.txt (Mesa's log does not reach the console klog inside GTA VI, so the
+/data/gta6-lsfg-agc.txt (Mesa's log does not reach the console klog inside the game, so the
 lost reason is otherwise invisible). Anchors must match exactly once."""
 import os
 import sys
@@ -12,7 +12,7 @@ HELPER = '''
 #include <fcntl.h>
 #include <unistd.h>
 
-/* GTA VI bring-up (M3d): the reason a queue step failed, fd-level - Mesa's log does not
+/* the game bring-up (M3d): the reason a queue step failed, fd-level - Mesa's log does not
  * reach the console klog inside the title, so vk_queue_set_lost's message is invisible. */
 static void ps5vk_queue_dbg(const char *what, unsigned value)
 {

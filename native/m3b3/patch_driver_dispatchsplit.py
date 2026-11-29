@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""patch_driver_dispatchsplit.py - GTA VI M3d bisect: end a submission step after EVERY compute
+"""patch_driver_dispatchsplit.py - the game M3d bisect: end a submission step after EVERY compute
 dispatch (driver/ps5vk_compute.c, ps5vk_dispatch), so the queue runs each dispatch as its own
 step with its own completion marker. The LSFG chain's 34 dispatches then become 34 steps, and
 a hang dump's "hung step: index N" names the one dispatch that never completes; its table
@@ -18,7 +18,7 @@ import sys
 args = [a for a in sys.argv[1:] if a != "--revert"]
 path = args[0] if args else os.path.expanduser("~/ps5hb-vk120/driver/ps5vk_compute.c")
 text = open(path).read()
-TAG = "GTA VI bring-up (M3d bisect)"
+TAG = "the game bring-up (M3d bisect)"
 BLOCK = (
     "   /* " + TAG + ": every dispatch ends its own step, so a hang\n"
     "    * dump's \"hung step: index N\" names the one dispatch that never completes. The\n"

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""patch_lsfg_ring3.py - GTA VI 40->120 (2026-11-28): LSFG's input frames become a ring of THREE images.
+"""patch_lsfg_ring3.py - the game 40->120 (2026-11-28): LSFG's input frames become a ring of THREE images.
 
 The chain kept the game's frames in a pair (frames[count % 2]): frame n's chain samples n-1 and n, so frame n+1 could
 only be copied in once chain n had finished - and chain n runs behind the game's next frame, so the module's worker
@@ -15,7 +15,7 @@ Run on the /tmp work copy after the other LSFG patches (setup.sh, G6_MULTIGEN=1)
 """
 import sys
 
-TAG = "GTA VI ring3"
+TAG = "the game ring3"
 S = "/tmp/lsfg-src/"
 
 

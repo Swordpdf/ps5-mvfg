@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""patch_driver_isaall.py - GTA VI M3d bisect: at the FIRST dispatch of EVERY compute pipeline,
+"""patch_driver_isaall.py - the game M3d bisect: at the FIRST dispatch of EVERY compute pipeline,
 append its RSRC1/2/3, wave size, workgroup, grid and its complete ISA to /data/gta6-isa-all.txt
 (driver/ps5vk_compute.c, ps5vk_dispatch, next to the existing one-shot /data/gta6-isa.txt dump,
 which stays as it was). Shows whether each replica compiled in CU mode like the real mipmaps
@@ -13,7 +13,7 @@ import sys
 
 path = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser("~/ps5hb-vk120/driver/ps5vk_compute.c")
 text = open(path).read()
-TAG = "GTA VI bring-up (M3d isa-all)"
+TAG = "the game bring-up (M3d isa-all)"
 if TAG in text:
     print(f"{path}: already patched")
     sys.exit(0)
@@ -22,7 +22,7 @@ anchor = "   const uint32_t start[3] = {0, 0, 0};\n   const uint32_t threads[3] 
 n = text.count(anchor)
 if n != 1:
     sys.exit(f"FAIL {path}: anchor matched {n}x")
-block = r'''   /* GTA VI bring-up (M3d isa-all): every pipeline's first dispatch -> its RSRC words, shape
+block = r'''   /* the game bring-up (M3d isa-all): every pipeline's first dispatch -> its RSRC words, shape
     * and complete ISA appended to /data/gta6-isa-all.txt (the module truncates it per run). */
    {
       static const void *isa_seen[256];

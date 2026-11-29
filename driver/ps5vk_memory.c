@@ -36,7 +36,7 @@ static void
 ps5vk_device_memory_release(struct ps5vk_device *device, struct ps5vk_device_memory *memory,
                             const VkAllocationCallbacks *allocator)
 {
-   /* GTA VI bring-up (M3d zero-copy): a borrowed mapping (start -1 with an address, ps5vk_gta6_memory_at)
+   /* the game bring-up (M3d zero-copy): a borrowed mapping (start -1 with an address, ps5vk_gta6_memory_at)
     * belongs to someone else - nothing to unmap or release */
    if (!(memory->direct.start < 0 && memory->direct.address != NULL))
       ps5vk_direct_mapping_destroy(&memory->direct);
@@ -75,7 +75,7 @@ ps5vk_AllocateMemory(VkDevice _device, const VkMemoryAllocateInfo *pAllocateInfo
 
    const int32_t result =
       ps5vk_direct_mapping_create_device(&memory->direct, (size_t)bytes, (size_t)alignment);
-   { /* GTA VI (13.00 devmem log) */
+   { /* the game (13.00 devmem log) */
       static int g_dm_log;
       if (g_dm_log < 24) {
          g_dm_log++;
@@ -162,7 +162,7 @@ ps5vk_InvalidateMappedMemoryRanges(VkDevice _device, uint32_t memoryRangeCount,
    return VK_SUCCESS;
 }
 
-/* GTA VI bring-up (M3d zero-copy): a VkDeviceMemory that IS an existing direct-memory mapping
+/* the game bring-up (M3d zero-copy): a VkDeviceMemory that IS an existing direct-memory mapping
  * (mapped for the CPU and the GPU by its owner, e.g. a registered display buffer). An image bound
  * to it at offset 0 lives at that address. Borrowed: ps5vk_device_memory_release leaves it alone. */
 VkResult
