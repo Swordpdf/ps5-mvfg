@@ -146,6 +146,7 @@ struct reg_shared {
     uint64_t attr0[8];
     uint64_t attr1[8];
     uint64_t first_attr_seen;
+    uint64_t buf_reserve;   /* base PS5: the tile-heap reserve (bytes); non-zero = our display buffers at the top */
     struct h2_ent {
         uint64_t size, start, end, phys;
         int32_t type;

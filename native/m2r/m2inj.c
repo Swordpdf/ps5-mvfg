@@ -25,13 +25,17 @@
 #include "reghook_blob.h"
 #include "reg_shared.h"
 #include "fw_profiles.h"
+#include "../m3b3/fgcfg.h" /* /data/ps5-mvfg/config.ini */
+#ifndef ONE_60
+#define ONE_60 0 /* the one payload sets it: 1 = the Lossless Scaling build, 0 = the motion-vector build */
+#endif
 
 #define TITLE_ID "PPSA38500"
 #define AUTHID_DEBUGGER UINT64_C(0x4800000000010003)
 #define VA_REG_STUB 0x8f678e0u
 #define VA_REG_GOT 0xa3eaa28u
-#define VA_CAVE 0x8f6a000u
-#define VA_CAVE_END 0x8f6c000u
+#define VA_CAVE 0x8f6a600u      /* moved: vi-patch uses parts of 0x8f692e0..0x8f6c000 */
+#define VA_CAVE_END 0x8f6b580u /* cave + 0xf80: one-payload's world-wait stub follows (vi-patch's next block is at 0x8f6b880) */
 #define VA_DATA 0xe7c6000u
 #define VA_EBOOT_END 0xe7c8000u
 #define BUF_BYTES 33423360ULL
@@ -72,6 +76,8 @@ static void out(const char *fmt, ...) {
     fputs(line, stdout);
     fflush(stdout);
     klog_printf("m2inj: %s", line);
+    FILE *lf = fopen("/data/ps5-fg-m2inj.txt", "a");
+    if (lf) { fputs(line, lf); fclose(lf); }
 }
 static void sleep_ms(long ms) {
     struct timespec ts = {ms / 1000, (ms % 1000) * 1000000L};
@@ -176,6 +182,73 @@ static uintptr_t lib_sym(pid_t pid, const char *const *libs, int nlibs, const ch
         }
     }
     return 0;
+}
+
+/* base PS5 / Slim: the game takes its whole direct-memory range - startup heaps, a burst of 64 KiB chunks,
+ * then one contiguous tile heap - so the frame generation's memory has to come out of the tile heap (tile_shrink below).
+ * A PS5 Pro has room to spare. /data/ps5-mvfg/config.ini: tile_reserve_mb = N (MiB, 0 = off). Unset: 0 on a Pro, else
+ * 1280 for the motion-vector build (its ring, snapshots and LSFG fallback) or 640 for the Lossless Scaling build. */
+static int console_is_pro(void) {
+    static int cached = -1;
+    if (cached >= 0)
+        return cached;
+    cached = 0; /* not found (firmware without the Pro API): a base console */
+    static const char *const libs[] = {"libkernel.sprx", "libkernel_sys.sprx", "libkernel_web.sprx"};
+    const uintptr_t f = lib_sym(getpid(), libs, 3, "sceKernelHasTrinityMode");
+    if (f)
+        cached = ((int (*)(void))f)() ? 1 : 0;
+    return cached;
+}
+static uint64_t reserve_mib(void) {
+    int def = console_is_pro() ? 0 : (ONE_60 ? 640 : 1280);
+    def = fgcfg_legacy_int("/data/ps5-fg-reserve-mb.txt", def);
+    const int v = fgcfg_int("tile_reserve_mb", def);
+    return v < 0 ? 0u : (uint64_t)v;
+}
+
+/* base PS5 (2026-11-29): the game fills its whole direct range; the one adjustable piece is the tile heap, whose size
+ * sits at these 10 eboot sites (the same table gtavi-unlockfps patches for base_highres). After unlockfps has run,
+ * all 10 are set to (their common value - reserve), leaving that much free at the top for our buffers + module + pool. */
+static const uint32_t TILE_SITES[10] = {0xc7a3e1u, 0xc7a627u, 0x148f3b7u, 0x64a230eu, 0x67a2cf2u,
+                                        0x8480de4u, 0x84811d7u, 0x85443a4u, 0x8b032ecu, 0x8b03968u};
+static int tile_shrink(pid_t pid, uintptr_t base) {
+    const uint64_t mib = reserve_mib();
+    if (mib == 0) {
+        out("tile heap: unchanged (reserve 0: %s)\n", console_is_pro() ? "a PS5 Pro has room" : "tile_reserve_mb = 0");
+        return 1;
+    }
+    uint64_t v[10];
+    for (int i = 0; i < 10; i++)
+        if (rd(pid, base + TILE_SITES[i], &v[i], 8) != 0) {
+            out("tile heap: could not read site %#x\n", TILE_SITES[i]);
+            return 0;
+        }
+    for (int i = 1; i < 10; i++)
+        if (v[i] != v[0]) {
+            out("tile heap: sites disagree (%#llx at %#x vs %#llx): not touching them\n", (unsigned long long)v[i],
+                TILE_SITES[i], (unsigned long long)v[0]);
+            return 0;
+        }
+    /* already lowered by a game patch (patches/PPSA38500.xml "GPU memory -1 GiB": 6236 -> 5212 MiB): the room is there,
+     * shrinking again would only take streaming memory from the game. Stock is 6236 MiB, 5812 with a higher base
+     * resolution; anything under 5300 MiB has been changed by something else. */
+    if (v[0] < UINT64_C(0x14b400000)) {
+        out("tile heap: already %llu MiB (lowered by a game patch): not touching it\n", (unsigned long long)(v[0] >> 20));
+        return 1;
+    }
+    const uint64_t r = mib << 20;
+    if (v[0] < UINT64_C(0x100000000) || v[0] > UINT64_C(0x200000000) || v[0] - r < UINT64_C(0xc0000000)) {
+        out("tile heap: unexpected size %#llx: not touching it\n", (unsigned long long)v[0]);
+        return 0;
+    }
+    const uint64_t nv = (v[0] - r) & ~UINT64_C(0x1fffff);
+    int ok = 1;
+    for (int i = 0; i < 10 && ok; i++)
+        ok = set_got(pid, base + TILE_SITES[i], nv) == 0;
+    out("tile heap: %llu -> %llu MiB at all 10 sites (%s); %llu MiB left free for frame generation\n",
+        (unsigned long long)(v[0] >> 20), (unsigned long long)(nv >> 20), ok ? "ok" : "WRITE FAILED",
+        (unsigned long long)mib);
+    return ok;
 }
 
 #ifdef M2INJ_VERIFY
@@ -291,11 +364,13 @@ static int try_install(pid_t pid, uintptr_t *data_out) {
 #ifdef NO_LATE_ALLOC
     s.late_done = 1; /* control build: hook2 only logs the game's requests, it allocates nothing of ours */
 #endif
+    s.buf_reserve = reserve_mib() << 20;
     if (wr(pid, data, &s, sizeof(s)) != 0 || wr(pid, cave, blob, reghook_blob_len) != 0)
         return 0;
     if (set_got(pid, got, cave) != 0)
         return 0;
     out("hooked pid %d (installed before/at startup)\n", pid);
+    (void)fdms;
     return 1;
 }
 
@@ -333,12 +408,17 @@ int main(void) {
     out("waiting for the game's startup registration (up to %d s)...\n", WAIT_REG_S);
     struct reg_shared s;
     const int riters = WAIT_REG_S * 1000 / POLL_MS;
+    int tile_done = 0;
     for (int i = 0; i < riters; i++) {
         if (!proc_alive(hooked)) {
             out("the game process ended before registering\nm2inj: done\n");
             return 1;
         }
         rd(hooked, data, &s, sizeof(s));
+        if (!tile_done && i * POLL_MS >= 3000) { /* after gtavi-unlockfps (it patches within ~0.2 s of launch) */
+            tile_done = 1;
+            (void)tile_shrink(hooked, data - VA_DATA);
+        }
         if (s.seen_calls > 0)
             break;
         sleep_ms(POLL_MS);

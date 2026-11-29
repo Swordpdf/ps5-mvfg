@@ -46,6 +46,11 @@ static const struct fw_profile FW_PROFILES[] = {
      * spare after the game's single 6236 MiB block, which is not enough for the display buffers. With that patch a full
      * session ran at 2560x1440, HDR auto-detected: 28.9 real + 28.6 generated fps (docs/base-ps5-11.40). */
     {0x11400000u, "11.40", 1, 0, 4, 12, 0},
+    /* base PS5 on 4.51 with the 4.xx backport (2026-11-29): the second allocator's slot is already resolved
+     * when m2inj arms (it forwards to 0x800209600), so no fallback; 4 buffers of type 12 and no early module region, as
+     * every session there ran. Many full 40 -> 120 motion-vector sessions (SDR and HDR, res_pct 50 and 67), with the
+     * tile-heap reserve (m2inj tile_shrink) that a base PS5 needs to fit frame generation at all. */
+    {0x04510000u, "4.51", 1, 0, 4, 12, 0},
 };
 static const struct fw_profile FW_GENERIC = {0, "unknown", 0, 0, 4, 12, 0};
 

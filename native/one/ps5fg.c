@@ -40,14 +40,17 @@ int m3b3c_main(void);
 #define VA_REG_DATA 0xe7c6000u            /* m2inj's reg_shared */
 #define VA_APPLY_SLOT (0xa34c4e0u + 13u * 8u) /* the fallback upscaler's vtable, slot 13 = apply (mvview.inc) */
 #define VA_APPLY_ORIG 0x62eae60u
-#define VA_STUB 0x8f6af80u                /* the cave's gap after the reghook blob (0x8f6a000 + 3877 bytes; m2r/build.sh checks it ends before here) */
-#define VA_STUB_END 0x8f6b000u            /* m3b3c's threadblob starts here */
+#define VA_STUB 0x8f6b580u                /* the cave's gap after the reghook blob (cave 0x8f6a600 + 0xf80; m2r/build.sh checks the blob ends before here) */
+#define VA_STUB_END 0x8f6b880u            /* vi-patch's next block starts here (m3b3c's threadblob is at 0x8f6b8d0) */
 #define VA_ALLOC_DATA 0xe7c7000u          /* m3b3c's alloc_shared */
 #define VA_EBOOT_END 0xe7c8000u
 #define VA_COUNT (VA_EBOOT_END - 8u)      /* the stub's call counter: the image's last 8 bytes, past both structs */
 #define LOG_PATH "/data/ps5-fg-loader.txt"
 #ifndef ONE_60
 #define ONE_60 0 /* build.sh VARIANT=60: the 30->60 Lossless Scaling module (m3b3c.elf 9ee710a7) */
+#endif
+#ifndef ONE_NO_LSFG
+#define ONE_NO_LSFG 0 /* build.sh NO_LSFG=1: the motion-vector module without Lossless Scaling (no Lossless.dll needed) */
 #endif
 #ifndef ONE_TESTER
 #define ONE_TESTER 0 /* build.sh TESTER=1: no Lossless.dll inside (the player brings their own) */
@@ -60,7 +63,11 @@ int m3b3c_main(void);
 #if ONE_60
 #define ONE_NAME_V "30->60, Lossless Scaling (the module of m3b3c.elf 9ee710a7)"
 #else
+#if ONE_NO_LSFG
+#define ONE_NAME_V "40->120, motion-vector frame generation (no Lossless Scaling needed)"
+#else
 #define ONE_NAME_V "40->120, motion-vector frame generation"
+#endif
 #endif
 #if ONE_TESTER
 #define ONE_NAME_T ONE_NAME_V ", tester build"
@@ -335,7 +342,7 @@ int main(void) {
     (void)unlink(LOG_PATH);
     out("ps5-fg: one payload (" ONE_NAME ") - catch the launch, wait for the game world, load frame generation\n");
     raise_rights();
-#if ONE_TESTER
+#if ONE_TESTER && !ONE_NO_LSFG
     if (!tester_dll_ok()) {
         out("ps5-fg: done\n");
         return 1;
