@@ -952,8 +952,19 @@ static void worker_frame(const label_slot &f, uint64_t seq, bool first)
 }
 
 typedef uint64_t (*fn6)(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);
+static uint64_t g_hook_entries = 0; /* every call into the hook, whatever it then does */
 static uint64_t flip_hook(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f)
 {
+    /* the worker rewrites the counters only every 120 frames it handles, so a loop that never publishes a frame
+     * left "armed, hook=0" in the file however often the game flipped (base PS5: a missing sceAgcCbNop stub). This
+     * rewrites them every 300 entries with the loop's state. */
+    if ((++g_hook_entries % 300) == 1)
+    {
+        char why[96];
+        snprintf(why, sizeof(why), "hook entries %llu ready %d stopped %d fatal %d",
+                 (unsigned long long)g_hook_entries, g_loop_ready ? 1 : 0, g_stopped ? 1 : 0, g_fatal ? 1 : 0);
+        write_counters(why);
+    }
     if (g_loop_ready && !g_stopped)
     {
         /* our base-rate lock (the handle's flip rate is every vblank while the loop runs) */
