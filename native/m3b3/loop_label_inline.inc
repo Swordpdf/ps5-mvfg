@@ -843,7 +843,13 @@ static void worker_frame(const label_slot &f, uint64_t seq, bool first)
     const uint32_t gens = g_gens;
     const void *src = (const void *)(uintptr_t)g_game_bufs[f.buf & 1];
     /* run 230716: the first frame after arming goes out real-only, straight; LSFG starts its history over */
-    if (first || gens == 0 || !g_inline_on || !sceAgcCbNop || !src || !g_backend->FrameMapped() || !g_copy_flag)
+#if G6_MVFG
+    const bool format_known = g_fg_hdr_known; /* 8- or 10-bit display buffers: generated frames wait for it */
+#else
+    const bool format_known = true;
+#endif
+    if (first || gens == 0 || !format_known || !g_inline_on || !sceAgcCbNop || !src || !g_backend->FrameMapped() ||
+        !g_copy_flag)
     {
         g_slots[seq % 3].state = SLOT_NONE;
         direct_frame(f, seq);

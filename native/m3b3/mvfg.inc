@@ -36,6 +36,7 @@ static volatile bool g_fg_hud_mask = true;
  * (mvfg_detect_hdr); /data/ps5-fg-hdr and /data/ps5-fg-sdr force it either way. LSFG's passes do not know the
  * layout: with HDR output only the motion-vector generator shows a correct picture. */
 static volatile bool g_fg_hdr = false;
+static volatile bool g_fg_hdr_known = false; /* the first confident reading decides at once: no green start */
 static int g_fg_hdr_votes = 0;
 
 /* 1 = 10-bit, 0 = 8-bit, -1 = cannot tell. The top byte of a pixel: 8-bit buffers carry alpha there (0xff, or 0x00,
@@ -384,14 +385,21 @@ static void mvfg_poll(void)
         bool hdr = g_fg_hdr;
         const char *how = "found from the game's buffer";
         if (stat("/data/ps5-fg-hdr", &st) == 0)
-            hdr = true, how = "forced by /data/ps5-fg-hdr";
+            hdr = true, how = "forced by /data/ps5-fg-hdr", g_fg_hdr_known = true;
         else if (stat("/data/ps5-fg-sdr", &st) == 0)
-            hdr = false, how = "forced by /data/ps5-fg-sdr";
+            hdr = false, how = "forced by /data/ps5-fg-sdr", g_fg_hdr_known = true;
         else
         {
-            /* three polls in a row must agree before it changes (a black or a white screen says nothing) */
             const int d = mvfg_detect_hdr();
-            if (d < 0 || (d == 1) == g_fg_hdr)
+            if (!g_fg_hdr_known)
+            {
+                /* the first confident reading decides at once (with three polls first, the generated frames of
+                 * the first ~1.5 s went out in the wrong format: green); until then the loop shows real frames */
+                if (d >= 0)
+                    hdr = d == 1, g_fg_hdr_known = true;
+            }
+            /* later: three polls in a row must agree before it changes (a black or a white screen says nothing) */
+            else if (d < 0 || (d == 1) == g_fg_hdr)
                 g_fg_hdr_votes = 0;
             else if (++g_fg_hdr_votes >= 3)
                 hdr = d == 1, g_fg_hdr_votes = 0;
