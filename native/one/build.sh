@@ -86,6 +86,10 @@ want=$(python3 -I -c 'import hashlib,sys; print(hashlib.sha256(b"".join(open(p,"
 grep -q "REGHOOK_SRC_HASH \"$want\"" "$M2R/reghook_blob.h" || {
   echo "m2r/reghook_blob.h is stale (not built from the current reghook.c + reg_shared.h): run native/m2r/build.sh first"; exit 1; }
 DLLO=("$M3/lossless_blob.o")
+# a module built with G6_NO_LSFG=1 carries this note: then the payload needs no Lossless.dll, whatever NO_LSFG says
+if [ "$NO_LSFG" != 1 ] && grep -aq "frame ring + outputs only (no Lossless Scaling)" "$VKBIN" 2>/dev/null; then
+  NO_LSFG=1; echo "the module was built without Lossless Scaling (G6_NO_LSFG=1): no Lossless.dll check"
+fi
 if [ "$NO_LSFG" = 1 ]; then DEFS="$DEFS -DONE_NO_LSFG=1"; fi
 if [ "$TESTER" = 1 ]; then
   OUT="${OUT%.elf}-tester.elf"; DEFS="$DEFS -DONE_TESTER=1 -DM3B3C_EMBED_DLL=0"; DLLO=()
