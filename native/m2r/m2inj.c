@@ -157,6 +157,22 @@ static int wr(pid_t pid, uintptr_t addr, const void *src, size_t n) {
     free(back);
     return ok ? 0 : -1;
 }
+/* A write into the game's code pages: the bytes around [addr, addr + n) are read from the game first and the write is
+ * made from that copy, so a kernel that copies more than n (seen on a PS5 Pro, 13.60: the payload's own data after
+ * the source buffer landed in the cave gap) only writes back the game's own bytes. */
+static int wr_code(pid_t pid, uintptr_t addr, const void *src, size_t n) {
+    const uintptr_t lo = addr & ~(uintptr_t)0xfff, hi = (addr + n + 0xfff) & ~(uintptr_t)0xfff;
+    uint8_t *page = malloc(hi - lo);
+    if (!page)
+        return -1;
+    int r = -1;
+    if (rd(pid, lo, page, hi - lo) == 0) {
+        memcpy(page + (addr - lo), src, n);
+        r = wr(pid, addr, page + (addr - lo), n);
+    }
+    free(page);
+    return r;
+}
 static int set_got(pid_t pid, uintptr_t got, uint64_t value) {
     int stopped = (kill(pid, SIGSTOP) == 0);
     if (stopped)
@@ -233,7 +249,7 @@ static int tile_shrink(pid_t pid, uintptr_t base) {
      * shrinking again would only take streaming memory from the game. Stock is 6236 MiB, 5812 with a higher base
      * resolution; anything under 5300 MiB has been changed by something else. */
     if (v[0] < UINT64_C(0x14b400000)) {
-        out("tile heap: already %llu MiB (lowered by a game patch): not touching it\n", (unsigned long long)(v[0] >> 20));
+        out("tile heap: already %llu MiB (lowered earlier, by this payload or a game patch): not touching it\n", (unsigned long long)(v[0] >> 20));
         return 1;
     }
     const uint64_t r = mib << 20;
@@ -365,7 +381,7 @@ static int try_install(pid_t pid, uintptr_t *data_out) {
     s.late_done = 1; /* control build: hook2 only logs the game's requests, it allocates nothing of ours */
 #endif
     s.buf_reserve = reserve_mib() << 20;
-    if (wr(pid, data, &s, sizeof(s)) != 0 || wr(pid, cave, blob, reghook_blob_len) != 0)
+    if (wr(pid, data, &s, sizeof(s)) != 0 || wr_code(pid, cave, blob, reghook_blob_len) != 0)
         return 0;
     if (set_got(pid, got, cave) != 0)
         return 0;
@@ -380,10 +396,16 @@ int main(void) {
     const uint32_t fw = kernel_get_fw_version();
     g_fw = fw_profile_for(fw);
     if (!g_fw) {
-        out("firmware %#x has no profile in fw_profiles.h (supported: 13.00, 11.60): nothing done\nm2inj: done\n", fw);
+        char list[160] = "";
+        for (unsigned i = 0, n = 0; i < sizeof(FW_PROFILES) / sizeof(FW_PROFILES[0]); i++)
+            n += (unsigned)snprintf(list + n, n < sizeof(list) ? sizeof(list) - n : 0, "%s%s", i ? ", " : "",
+                                    FW_PROFILES[i].name);
+        out("firmware %#x has no profile in fw_profiles.h (supported: %s): nothing done\nm2inj: done\n", fw, list);
         return 1;
     }
-    out("firmware %#x -> profile %s%s\n", fw, g_fw->name, g_fw->tested ? "" : " (UNTESTED on this firmware)");
+    out("firmware %#x -> profile %s%s\n", fw, g_fw->name,
+        g_fw == &FW_GENERIC ? " (no row for this firmware: the generic values, UNTESTED)"
+                            : (g_fw->tested ? "" : " (UNTESTED on this firmware)"));
     pid_t hooked = 0;
     uintptr_t data = 0;
     const int iters = WAIT_LAUNCH_S * 1000 / POLL_MS;
@@ -408,6 +430,10 @@ int main(void) {
     out("waiting for the game's startup registration (up to %d s)...\n", WAIT_REG_S);
     struct reg_shared s;
     const int riters = WAIT_REG_S * 1000 / POLL_MS;
+    /* the tile heap: right away (some consoles register within a second of launch, and the game's big block follows),
+     * and again 3 s in, after the FPS unlocker's own write to the same places (it patches within ~0.2 s of launch). A
+     * second pass on an already lowered heap changes nothing (tile_shrink's "already lowered" guard). */
+    (void)tile_shrink(hooked, data - VA_DATA);
     int tile_done = 0;
     for (int i = 0; i < riters; i++) {
         if (!proc_alive(hooked)) {
@@ -415,7 +441,7 @@ int main(void) {
             return 1;
         }
         rd(hooked, data, &s, sizeof(s));
-        if (!tile_done && i * POLL_MS >= 3000) { /* after gtavi-unlockfps (it patches within ~0.2 s of launch) */
+        if (!tile_done && i * POLL_MS >= 3000) {
             tile_done = 1;
             (void)tile_shrink(hooked, data - VA_DATA);
         }
@@ -424,6 +450,11 @@ int main(void) {
         sleep_ms(POLL_MS);
         if (i % (8000 / POLL_MS) == (8000 / POLL_MS) - 1)
             out("...hooked pid %d, waiting for its registration (%ds)\n", hooked, (i + 1) * POLL_MS / 1000);
+    }
+    if (!tile_done && proc_alive(hooked)) {
+        /* registered before the 3 s pass: still give the FPS unlocker's write its second look */
+        sleep_ms(3000);
+        (void)tile_shrink(hooked, data - VA_DATA);
     }
     rd(hooked, data, &s, sizeof(s));
     out("seen_calls %lu\n", (unsigned long)s.seen_calls);

@@ -177,6 +177,21 @@ static int wr(pid_t pid, uintptr_t addr, const void *src, size_t n) {
     return -1;
 }
 /* an 8-byte pointer the game reads (GOT / vtable slot): written with the game stopped, as m2inj's set_got */
+/* A write into the game's code pages: the bytes around [addr, addr + n) are read from the game first and the write is
+ * made from that copy, so a kernel that copies more than n only writes back the game's own bytes (see m2inj.c). */
+static int wr_code(pid_t pid, uintptr_t addr, const void *src, size_t n) {
+    const uintptr_t lo = addr & ~(uintptr_t)0xfff, hi = (addr + n + 0xfff) & ~(uintptr_t)0xfff;
+    uint8_t *page = malloc(hi - lo);
+    if (!page)
+        return -1;
+    int r = -1;
+    if (rd(pid, lo, page, hi - lo) == 0) {
+        memcpy(page + (addr - lo), src, n);
+        r = wr(pid, addr, page + (addr - lo), n);
+    }
+    free(page);
+    return r;
+}
 static int set_ptr(pid_t pid, uintptr_t at, uint64_t value) {
     const int stopped = (kill(pid, SIGSTOP) == 0);
     if (stopped)
@@ -291,7 +306,7 @@ static int wait_for_world(pid_t pid, uintptr_t base) {
     const uint64_t o64 = orig;
     memcpy(code + 10, &o64, 8);
     const uint64_t zero = 0;
-    if (wr(pid, count, &zero, 8) != 0 || wr(pid, stub, code, sizeof(code)) != 0) {
+    if (wr(pid, count, &zero, 8) != 0 || wr_code(pid, stub, code, sizeof(code)) != 0) {
         out("could not write the counting stub: stopping\n");
         return 0;
     }

@@ -247,6 +247,22 @@ static int wr(pid_t pid, uintptr_t addr, const void *src, size_t n, const char *
         out("  %s: %zu bytes at %#lx %s\n", what, n, (unsigned long)addr, ok ? "written" : "FAILED");
     return ok ? 0 : -1;
 }
+/* A write into the game's code pages: the bytes around [addr, addr + n) are read from the game first and the write is
+ * made from that copy, so a kernel that copies more than n (seen on a PS5 Pro, 13.60: the payload's own data after
+ * the source buffer landed in the cave gap) only writes back the game's own bytes. */
+static int wr_code(pid_t pid, uintptr_t addr, const void *src, size_t n, const char *what) {
+    const uintptr_t lo = addr & ~(uintptr_t)0xfff, hi = (addr + n + 0xfff) & ~(uintptr_t)0xfff;
+    uint8_t *page = malloc(hi - lo);
+    if (!page)
+        return -1;
+    int r = -1;
+    if (rd(pid, lo, page, hi - lo) == 0) {
+        memcpy(page + (addr - lo), src, n);
+        r = wr(pid, addr, page + (addr - lo), n, what);
+    }
+    free(page);
+    return r;
+}
 static int set_got(pid_t pid, uintptr_t got, uint64_t value, const char *what) {
     int stopped = (kill(pid, SIGSTOP) == 0);
     if (stopped)
@@ -570,7 +586,7 @@ dyn_done:
         }
     }
     if (wr(pid, data, &s, sizeof(s), "shared struct") != 0 ||
-        wr(pid, cave, blob, threadblob_blob_len, "threadblob") != 0) {
+        wr_code(pid, cave, blob, threadblob_blob_len, "threadblob") != 0) {
         out("ABORT: install writes failed\nm3b2c: done\n");
         return 1;
     }

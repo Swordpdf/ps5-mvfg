@@ -10,7 +10,8 @@
  * unresolved and the SetFlip hook takes the memory late instead).
  *
  * The -D build knobs (NBUF, MOD_MEM_TYPE, REGHOOK_ALLOC) still override the row for diagnostic builds.
- * A firmware with no row is refused unless built with -DFW_ALLOW_UNKNOWN=1 (then FW_GENERIC is used).
+ * A firmware with no row runs with FW_GENERIC (the values every row but 13.00 has) and is logged as untested. The game
+ * check still runs before anything is written. Build with -DFW_STRICT=1 to refuse a firmware with no row instead.
  */
 #pragma once
 #include <stdint.h>
@@ -51,16 +52,20 @@ static const struct fw_profile FW_PROFILES[] = {
      * every session there ran. Many full 40 -> 120 motion-vector sessions (SDR and HDR, res_pct 50 and 67), with the
      * tile-heap reserve (m2inj tile_shrink) that a base PS5 needs to fit frame generation at all. */
     {0x04510000u, "4.51", 1, 0, 4, 12, 0},
+    /* 8.00: the 4.51 / 11.40 recipe (alloc2 fallback 0 is always safe); not run yet, so tested = 0 */
+    {0x08000000u, "8.00", 0, 0, 4, 12, 0},
 };
 static const struct fw_profile FW_GENERIC = {0, "unknown", 0, 0, 4, 12, 0};
 
-/* NULL = no row for this firmware (and FW_ALLOW_UNKNOWN is off) */
+/* NULL = no row for this firmware and FW_STRICT is on */
 static inline const struct fw_profile *fw_profile_for(uint32_t raw_fw) {
     const uint32_t fw = raw_fw & 0xffff0000u;
+    if (!fw)
+        return 0; /* the version could not be read: never guess */
     for (unsigned i = 0; i < sizeof(FW_PROFILES) / sizeof(FW_PROFILES[0]); i++)
         if (FW_PROFILES[i].fw == fw)
             return &FW_PROFILES[i];
-#if defined(FW_ALLOW_UNKNOWN) && FW_ALLOW_UNKNOWN
+#if !(defined(FW_STRICT) && FW_STRICT)
     return &FW_GENERIC;
 #else
     return 0;

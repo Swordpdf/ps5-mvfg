@@ -34,12 +34,14 @@ Not tied to the game: the Vulkan driver (`driver/`), the Lossless Scaling port, 
 ## What is tied to the firmware
 
 Only the launch hook's memory recipe, one row per firmware in `native/m2r/fw_profiles.h`, picked at startup from
-`kernel_get_fw_version()`. A firmware without a row is refused before anything is written.
+`kernel_get_fw_version()`. A firmware without a row runs with the generic values (the same as every row except
+13.00) and is logged as untested; `FW_STRICT=1` refuses it instead.
 
 | Firmware | Status |
 |---|---|
 | 13.00 | tested (the original values) |
 | 4.51 | tested (base PS5, 40 → 120 with motion vectors, SDR and HDR, VI-Patch loaded) |
+| 8.00 | runs (base PS5, 40 → 120 at 120 Hz; its backport leaves the PSSR check live, accepted on a base PS5), so `tested = 0` |
 | 11.60 | runs (one PS5 Pro, 40 → 120), with "PSSR off" on backports that keep PSSR; flicker and FPS drops not solved yet, so `tested = 0` |
 | 11.40 (base PS5) | tested (one base PS5, 40 → 120 at 2560x1440, HDR auto-detected: 28.9 real + 28.6 generated fps over 228 s). Needs the **"GPU memory -1 GiB (base PS5)"** patch and a build with `SF_POOL_BYTES=0`, see below |
 
