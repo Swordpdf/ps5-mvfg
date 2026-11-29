@@ -40,6 +40,8 @@ int m3b3c_main(void);
 #define VA_REG_DATA 0xe7c6000u            /* m2inj's reg_shared */
 #define VA_APPLY_SLOT (0xa34c4e0u + 13u * 8u) /* the fallback upscaler's vtable, slot 13 = apply (mvview.inc) */
 #define VA_APPLY_ORIG 0x62eae60u
+#define VA_UPSCALER_ACTIVE 0xb3d2138u   /* the active upscaler (mvview.inc MV_ACTIVE_ADDR) */
+#define VA_UPSCALER_FALLBACK 0xb3d2db0u /* the fallback upscaler object (mvview.inc MV_OBJ_FALLBACK) */
 #define VA_STUB 0x8f6af80u                /* the cave's gap after the reghook blob (0x8f6a000 + 3749 bytes) */
 #define VA_STUB_END 0x8f6b000u            /* m3b3c's threadblob starts here */
 #define VA_ALLOC_DATA 0xe7c7000u          /* m3b3c's alloc_shared */
@@ -223,14 +225,36 @@ static int wait_for_world(pid_t pid, uintptr_t base) {
         return 0;
     }
     out("waiting for the game world (counting the upscaler's calls; menus and loading do not call it)...\n");
-    uint64_t last = 0, calls = 0;
-    int run = 0, world = 0;
+    uint64_t last = 0, calls = 0, active_seen = 0;
+    int run = 0, world = 0, other = 0;
     const int samples = WORLD_MAX_S * 1000 / WORLD_SAMPLE_MS;
     for (int i = 0; i < samples; i++) {
         sleep_ms(WORLD_SAMPLE_MS);
         if (proc_stopped(pid) < 0) {
             out("the game closed (or crashed) while waiting, upscaler calls %lu\n", (unsigned long)calls);
             return 0;
+        }
+        /* which upscaler the game chose: anything but the fallback (PSSR) never calls the hooked apply */
+        uint64_t active = 0;
+        if (rd(pid, base + VA_UPSCALER_ACTIVE, &active, 8) == 0 && active != 0) {
+            if (active != active_seen) {
+                active_seen = active;
+                out("the game's active upscaler: %#lx (%s)\n", (unsigned long)active,
+                    active == base + VA_UPSCALER_FALLBACK ? "the fallback: good" : "NOT the fallback");
+            }
+            other = active == base + VA_UPSCALER_FALLBACK ? 0 : other + 1;
+            if (other >= 20) { /* 10 s of it */
+                out("the game is not running the fallback upscaler (PSSR is on%s): this build reads its motion vectors "
+                    "from the fallback only. Stopping, nothing loaded.\n",
+                    g_pssr_stubbed_here ? "; the stub went in after the game had already asked" : "");
+                break;
+            }
+        }
+        static int flag_seen = -1;
+        uint8_t pf = 0xff;
+        if (rd(pid, base + VA_PRO_FLAG, &pf, 1) == 0 && pf != flag_seen) {
+            flag_seen = pf;
+            out("the kept console-mode answer is now %u\n", pf);
         }
         rd(pid, count, &calls, 8);
         run = (calls - last >= WORLD_MIN_CALLS) ? run + 1 : 0;
@@ -249,7 +273,9 @@ static int wait_for_world(pid_t pid, uintptr_t base) {
         return 0;
     }
     sleep_ms(200);
-    if (!world)
+    if (!world && other >= 20)
+        out("slot restored\n");
+    else if (!world)
         out("no world after %d min: stopping, nothing loaded (slot restored)\n", WORLD_MAX_S / 60);
     else
         out("in the world (upscaler calls %lu); slot restored -> loading frame generation\n", (unsigned long)calls);
@@ -275,7 +301,8 @@ int main(void) {
     const int m2 = m2inj_main();
     if (m2 == 2) {
         out("This is not the GTA VI build this was made for (see the game check above): nothing was written into the "
-            "game. It needs the PPSA38500 build with the same backport.\ngta6-fg: done\n");
+            "game. It needs the PPSA38500 build with the same code (a live PSSR check is the one difference it accepts)."
+            "\ngta6-fg: done\n");
         return 1;
     }
     if (m2 != 0) {
@@ -293,6 +320,10 @@ int main(void) {
         return 1;
     }
     out("launch hooked: pid %d, %lu display buffers\n", (int)pid, (unsigned long)rs.final_count);
+    uint64_t act0 = 0;
+    (void)rd(pid, base + VA_UPSCALER_ACTIVE, &act0, 8);
+    out("active upscaler at the registration: %#lx (fallback object %#lx)\n", (unsigned long)act0,
+        (unsigned long)(base + VA_UPSCALER_FALLBACK));
     if (!wait_for_world(pid, base)) {
         out("gta6-fg: done\n");
         return 1;

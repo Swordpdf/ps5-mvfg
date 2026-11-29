@@ -42,7 +42,9 @@
 #ifndef NBUF
 #define NBUF 4
 #endif
+#ifndef POLL_MS
 #define POLL_MS 30
+#endif
 #define WAIT_LAUNCH_S 120
 #define WAIT_REG_S 90
 
@@ -176,6 +178,10 @@ static uintptr_t lib_sym(pid_t pid, const char *const *libs, int nlibs, const ch
 int M2INJ_VERIFY(int pid, uintptr_t base);
 #endif
 
+#ifdef M2INJ_EARLY
+void M2INJ_EARLY(int pid);
+#endif
+
 /* Try to install the hook on `pid`. Returns 1 if installed (or already ours), 0 if the process is not ready yet,
  * -1 (M2INJ_VERIFY builds only) if the game is not the build these addresses are for - nothing written. */
 static int try_install(pid_t pid, uintptr_t *data_out) {
@@ -289,6 +295,11 @@ int main(void) {
     const int iters = WAIT_LAUNCH_S * 1000 / POLL_MS;
     for (int i = 0; i < iters && !hooked; i++) {
         pid_t pid = find_game();
+#ifdef M2INJ_EARLY
+        /* the one payload: what must be in the game before its own start-up code runs (before the GOT is linked) */
+        if (pid > 0)
+            M2INJ_EARLY((int)pid);
+#endif
         const int t = pid > 0 ? try_install(pid, &data) : 0;
         if (t < 0) {
             out("this GTA VI is not the build these addresses were made for: nothing written\nm2inj: done\n");
