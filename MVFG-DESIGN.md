@@ -192,6 +192,9 @@ Per generated frame (display resolution 3840×2160, t = 1/3 and 2/3):
 > - **The ghost arm is gone** (compare-902.png).
 > - **Leftovers:** background hidden in both frames, blocky hole fill, fast thin slats.
 > - **Still to do:** the comparison with LSFG itself happens on the console.
+> - **Calibration-free regression run:** `native/tools/mvfg_bench.py` builds a deterministic scene with the same
+>   display/render split and reports the same edge/disocclusion metrics; `native/tools/tests/mvfg_bench_selftest.py`
+>   checks that the depth-aware path beats the naive warp. It is the CPU reference, not the shader.
 
 **Phase 3 — the console version.**
 - GLSL compute shaders (like mvview.comp) compiled with glslangValidator.
