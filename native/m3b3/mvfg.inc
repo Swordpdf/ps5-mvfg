@@ -80,6 +80,8 @@ static volatile bool g_fg_cut_on = true;
 static uint64_t g_fg_cuts_seen = 0, g_fg_cut_blocks = 0;
 
 static bool g_fg_ready = false;
+static volatile bool g_fg_init_done = false; /* mvfg_init has finished, ready or not */
+static volatile bool g_fg_wanted = false;    /* the flag or HDR output asks for this generator */
 static volatile bool g_fg_on = false;
 static uint64_t g_fg_last_seq = ~0ull; /* the last block that recorded a snapshot (seq) */
 static uint64_t g_fg_blocks = 0, g_fg_gen_blocks = 0, g_fg_switches = 0;
@@ -219,7 +221,7 @@ struct fg_writer
     void commit(VkDevice device) { vkUpdateDescriptorSets(device, n, w, 0, nullptr); }
 };
 
-static void mvfg_init(VkDevice device, VmaAllocator allocator)
+static void mvfg_init_body(VkDevice device, VmaAllocator allocator)
 {
     const char *const L = "/data/ps5-worker.txt";
     if (!g_mv_ready || !g_backend)
@@ -370,6 +372,13 @@ static void mvfg_init(VkDevice device, VmaAllocator allocator)
          sets ? "READY" : "not available");
 }
 
+/* every way out of the setup marks it finished, so a generator that failed to set up never holds the loop back */
+static void mvfg_init(VkDevice device, VmaAllocator allocator)
+{
+    mvfg_init_body(device, allocator);
+    g_fg_init_done = true;
+}
+
 /* with the live switches (the worker thread) */
 static void mvfg_poll(void)
 {
@@ -426,7 +435,8 @@ static void mvfg_poll(void)
              cut_on ? "show the nearer real frame" : "are interpolated like the rest");
     }
     /* with 10-bit buffers LSFG's picture is garbage, so HDR output selects this generator by itself */
-    const bool want = g_fg_ready && (stat("/data/ps5-fg-mvfg", &st) == 0 || g_fg_hdr);
+    g_fg_wanted = stat("/data/ps5-fg-mvfg", &st) == 0 || g_fg_hdr;
+    const bool want = g_fg_ready && g_fg_wanted;
     if (want == g_fg_on)
         return;
     g_fg_on = want;
