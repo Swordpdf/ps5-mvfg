@@ -4,8 +4,10 @@
 set -euo pipefail
 export PS5_PAYLOAD_SDK=${PS5_PAYLOAD_SDK:-$HOME/ps5sx2-build/deps/sdk285}
 SDK=$PS5_PAYLOAD_SDK
-NAT=$HOME/ps2wt/leave192/ps5/proto/native
-HERE_ORBIS=$HOME/ps2wt/leave192/ps5/coreorbis
+# PS5SX2's ps5/proto/native (tooling/prospero-clang18, tooling/native/{ps5-pie.ld,app_crt.cpp,app_cpp_runtime.cpp})
+# and ps5/coreorbis (orbis-shims/ehframe.ld); override both when they are elsewhere (BUILD.md)
+NAT=${NAT:-$HOME/ps2wt/leave192/ps5/proto/native}
+HERE_ORBIS=${HERE_ORBIS:-$HOME/ps2wt/leave192/ps5/coreorbis}
 CC="$NAT/tooling/prospero-clang18"
 LLD=${LLD:-ld.lld-18}
 OBJCOPY=${OBJCOPY:-llvm-objcopy-18}
@@ -16,7 +18,8 @@ VK_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/driver/prebuilt"
 if [ -z "${VK:-}" ]; then
   if [ -d "$HOME/drv-203/ps5vk-133r57b-dbg/lib" ]; then VK="$HOME/drv-203/ps5vk-133r57b-dbg"; else VK="$VK_REPO"; fi
 fi
-VULKAN_INC=$HOME/build-328/3rdparty/vulkan/include
+# PCSX2's 3rdparty/vulkan/include: the Vulkan headers plus vk_mem_alloc.h, which VKLoader.h includes (BUILD.md)
+VULKAN_INC=${VULKAN_INC:-$HOME/build-328/3rdparty/vulkan/include}
 LSFG_DIR=/tmp/lsfg-src
 HERE="/tmp"
 MAP="/tmp/g6-module.map"

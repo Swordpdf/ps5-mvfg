@@ -182,6 +182,38 @@ static int set_ptr(pid_t pid, uintptr_t at, uint64_t value) {
 #include "inputs_report.inc"
 #endif
 
+/* Live memory report while the game loads (from the reghook's struct in the game): every direct allocation hook2
+ * forwarded (the game's 6.2 GiB startup block and the rest), and what hook2 took for the module right after it. On a
+ * console with less game memory than the one this was made on (base PS5 vs PS5 Pro), these lines show where the
+ * startup ran out - they are written as they happen, so a crash still leaves them in the log. */
+static void report_memory(pid_t pid, uintptr_t base, uint64_t *seen_h2, int *seen_late, int *seen_dms) {
+    static struct reg_shared rs;
+    if (rd(pid, base + VA_REG_DATA, &rs, sizeof(rs)) != 0 || rs.magic != REG_MAGIC)
+        return;
+    if (!*seen_dms && rs.dms > 0) {
+        out("memory: game direct memory %lld MiB (needs %lld MiB below our blocks for its startup)\n",
+            (long long)(rs.dms >> 20), (long long)((GAME_LOW_END + GAME_BIG_REQ) >> 20));
+        *seen_dms = 1;
+    }
+    for (; *seen_h2 < rs.h2_n && *seen_h2 < 64; (*seen_h2)++) {
+        const struct h2_ent *x = &rs.h2[*seen_h2];
+        out("memory: game alloc #%lu %llu MiB type %d in [%#llx, %#llx) -> rc %#x phys %#llx; largest free after: "
+            "%llu MiB (rc %#llx)\n",
+            (unsigned long)*seen_h2 + 1, (unsigned long long)(x->size >> 20), x->type, (unsigned long long)x->start,
+            (unsigned long long)x->end, (unsigned)x->rc, (unsigned long long)x->phys,
+            (unsigned long long)(x->avail_size >> 20), (unsigned long long)x->avail_rc);
+    }
+    if (!*seen_late && rs.late_done) {
+        out("memory: after the big block - module region rc %#llx/%#llx (%llu MiB), pool rc %#llx/%#llx (%llu MiB at "
+            "%#llx)\n",
+            (unsigned long long)rs.mod_alloc_rc, (unsigned long long)rs.mod_map_rc,
+            (unsigned long long)(rs.mod_region_bytes >> 20), (unsigned long long)rs.pool_alloc_rc,
+            (unsigned long long)rs.pool_map_rc, (unsigned long long)(rs.pool_bytes >> 20),
+            (unsigned long long)rs.pool_base);
+        *seen_late = 1;
+    }
+}
+
 /* 1 = the game is drawing its world; 0 = gave up (the game ended, timed out, or the stub could not go in) */
 static int wait_for_world(pid_t pid, uintptr_t base) {
     const uintptr_t slot = base + VA_APPLY_SLOT, orig = base + VA_APPLY_ORIG;
@@ -223,15 +255,18 @@ static int wait_for_world(pid_t pid, uintptr_t base) {
         return 0;
     }
     out("waiting for the game world (counting the upscaler's calls; menus and loading do not call it)...\n");
-    uint64_t last = 0, calls = 0;
-    int run = 0, world = 0;
+    uint64_t last = 0, calls = 0, seen_h2 = 0;
+    int run = 0, world = 0, seen_late = 0, seen_dms = 0;
     const int samples = WORLD_MAX_S * 1000 / WORLD_SAMPLE_MS;
+    report_memory(pid, base, &seen_h2, &seen_late, &seen_dms);
     for (int i = 0; i < samples; i++) {
         sleep_ms(WORLD_SAMPLE_MS);
         if (proc_stopped(pid) < 0) {
-            out("the game closed (or crashed) while waiting, upscaler calls %lu\n", (unsigned long)calls);
+            out("the game closed (or crashed) while waiting after %d s, upscaler calls %lu\n",
+                (i + 1) * WORLD_SAMPLE_MS / 1000, (unsigned long)calls);
             return 0;
         }
+        report_memory(pid, base, &seen_h2, &seen_late, &seen_dms);
         rd(pid, count, &calls, 8);
         run = (calls - last >= WORLD_MIN_CALLS) ? run + 1 : 0;
         last = calls;

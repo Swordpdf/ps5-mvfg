@@ -65,6 +65,14 @@ static void out(const char *fmt, ...) {
     fputs(line, stdout);
     fflush(stdout);
     klog_printf("m2inj: %s", line);
+#ifdef M2INJ_LOG_PATH
+    /* the one payload (native/one/part_m2inj.c): also append to its log file, so testers' logs carry m2inj's report */
+    FILE *lf = fopen(M2INJ_LOG_PATH, "a");
+    if (lf) {
+        fprintf(lf, "m2inj: %s", line);
+        fclose(lf);
+    }
+#endif
 }
 static void sleep_ms(long ms) {
     struct timespec ts = {ms / 1000, (ms % 1000) * 1000000L};

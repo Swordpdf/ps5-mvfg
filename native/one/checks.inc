@@ -1,7 +1,8 @@
 /* checks.inc (included by gta6fg.c) - the safety checks a build for other consoles needs (HANDOFF item 57).
  *  one_verify_game: called by m2inj (M2INJ_VERIFY) the moment the game is linked, BEFORE it writes anything: the
- *    game's code must hash to the build these addresses were made for (fingerprint.h from
- *    native/tools/eboot_fingerprint.py) and the code cave must still be empty. Read-only (mdbg).
+ *    game's code must hash to the build these addresses were made for, or to a known backport of it that differs only
+ *    in a region nothing here hooks (FP_HASHES in fingerprint.h from native/tools/eboot_fingerprint.py), and the code
+ *    cave must still be empty. Read-only (mdbg). native/tools/fpdump/ dumps the regions from another console.
  *  tester_dll_ok (ONE_TESTER builds, which carry no Lossless.dll): the player's own Lossless.dll must be in
  *    /data/gta6-lsfg and be the version this was built and tested with. */
 #include "fingerprint.h"
@@ -32,10 +33,22 @@ int one_verify_game(int pid, uintptr_t base) {
         for (size_t i = 0; i < sizeof(buf) && cave_ok; i++)
             cave_ok = buf[i] == (uint8_t)first;
     }
-    const int ok = h == FP_HASH && cave_ok;
-    out("game check: code fingerprint %016lx (expected %016lx), code cave %s -> %s\n", (unsigned long)h,
-        (unsigned long)FP_HASH, cave_ok ? "empty" : "NOT EMPTY",
-        ok ? "the build this was made for" : "A DIFFERENT BUILD: not touching it");
+    /* the build this was made for, or a known backport of it that differs only in a region nothing here hooks
+     * (FP_HASHES, from eboot_fingerprint.py's VARIANTS) */
+    const char *match = NULL;
+    for (size_t i = 0; i < sizeof(FP_HASHES) / sizeof(FP_HASHES[0]) && !match; i++)
+        if (h == FP_HASHES[i].hash)
+            match = FP_HASHES[i].name;
+    const int ok = match != NULL && cave_ok;
+    char expected[256];
+    size_t used = 0;
+    for (size_t i = 0; i < sizeof(FP_HASHES) / sizeof(FP_HASHES[0]) && used < sizeof(expected); i++)
+        used += (size_t)snprintf(expected + used, sizeof(expected) - used, "%s%016lx", i ? " or " : "",
+                                 (unsigned long)FP_HASHES[i].hash);
+    out("game check: code fingerprint %016lx (expected %s), code cave %s -> %s\n", (unsigned long)h, expected,
+        cave_ok ? "empty" : "NOT EMPTY",
+        ok ? match : match ? "the right build, but the cave is in use: not touching it"
+                           : "A DIFFERENT BUILD: not touching it");
     return ok;
 }
 

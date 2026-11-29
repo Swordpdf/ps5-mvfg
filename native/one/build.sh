@@ -20,8 +20,14 @@ M2R="$(cd "$HERE/../m2r" && pwd)"
 VARIANT=${VARIANT:-120}
 TESTER=${TESTER:-0}
 if [ "$VARIANT" = 60 ]; then
+  # v60/vk.bin is not in the repo. V60_MODULE_ANY=1 takes a module you built yourself (build-m3b3c.sh with the
+  # default flags = the 30->60 display-paced LSFG module; copy m3b3/vk.bin to one/v60/vk.bin) - see BUILD.md
+  [ -f "$HERE/v60/vk.bin" ] || { echo "no v60/vk.bin: build the 30->60 module first (BUILD.md)"; exit 1; }
   sum=$(sha256sum "$HERE/v60/vk.bin" | cut -c1-8)
-  [ "$sum" = 8377191b ] || { echo "v60/vk.bin is $sum, not the 30->60 module 8377191b"; exit 1; }
+  if [ "$sum" != 8377191b ]; then
+    [ "${V60_MODULE_ANY:-0}" = 1 ] || { echo "v60/vk.bin is $sum, not the 30->60 module 8377191b (V60_MODULE_ANY=1 to use your own build)"; exit 1; }
+    echo "note: v60/vk.bin is $sum, your own build, not the proven module 8377191b"
+  fi
   (cd "$HERE/v60" && "$LLVM_BIN/ld.lld" -m elf_x86_64 -r -b binary -o vk_blob.o vk.bin)
   VKBIN="$HERE/v60/vk.bin"; VKO="$HERE/v60/vk_blob.o"; OUT=gta6-fg-60.elf; DEFS=-DONE_60=1
 elif [ "$VARIANT" = 120 ]; then

@@ -27,6 +27,16 @@ REGIONS = [
 # the cave m2inj and m3b3c write into: past the text's file end, the zero-filled rest of its last page (m4b measured
 # it all zero) - checked separately as "one repeated byte", like gta6fg.c's stub gap check
 CAVE = (0x8f6a000, 0x2000)
+# other backports of the same game build: the same code except a region a backport rewrites differently. Each one is
+# hashed with that region's bytes replaced, so the payload accepts it too. Only add a variant whose bytes were read
+# from a real console and whose difference is in a region the payloads do not hook or patch.
+VARIANTS = [
+    # firmware 13.60 backport (base PS5, read with a read-only dump): it leaves the PSSR availability check as the
+    # game's own PLT stub (jmp [rip+disp]; push 0x106; jmp PLT0) where this dump's backport has xor eax,eax; ret.
+    # Every other region is byte for byte this dump's.
+    ("13.60 backport: the PSSR check left as the game's PLT stub", 0x8f67550,
+     bytes.fromhex("ff250a3348016806010000e980efffff")),
+]
 
 data = open(a.elf, "rb").read()
 phoff, = struct.unpack_from("<Q", data, 0x20)
@@ -36,12 +46,26 @@ text = next(p for p in phs if p[0] == 1 and p[1] & 1)
 t_off, t_va, t_fsz, t_msz = text[2], text[3], text[5], text[6]
 assert t_va + t_fsz <= CAVE[0] and CAVE[0] + CAVE[1] <= ((t_va + t_msz + 0x3fff) & ~0x3fff), "cave not in the text's last page"
 
-h = 0xcbf29ce484222325
+def fingerprint(replace=None):
+    h = 0xcbf29ce484222325
+    for va, n, why in REGIONS:
+        assert t_va <= va and va + n <= t_va + t_fsz, "%#x not in the file-backed text segment" % va
+        chunk = data[t_off + va - t_va: t_off + va - t_va + n]
+        if replace and replace[0] == va:
+            assert len(replace[1]) == n, "variant for %#x has %d bytes, the region %d" % (va, len(replace[1]), n)
+            chunk = replace[1]
+        for b in chunk:
+            h = ((h ^ b) * 0x100000001b3) & 0xffffffffffffffff
+    return h
+
+
+h = fingerprint()
 for va, n, why in REGIONS:
-    assert t_va <= va and va + n <= t_va + t_fsz, "%#x not in the file-backed text segment" % va
-    for b in data[t_off + va - t_va: t_off + va - t_va + n]:
-        h = ((h ^ b) * 0x100000001b3) & 0xffffffffffffffff
     print("%#x +%#x  %s" % (va, n, why))
+hashes = [(h, "the build this was made for (this dump)")]
+for name, va, new in VARIANTS:
+    assert any(r[0] == va for r in REGIONS), "variant %r replaces %#x, which is not a fingerprinted region" % (name, va)
+    hashes.append((fingerprint((va, new)), name))
 
 NL = chr(10)
 with open(a.out, "w", newline=NL) as f:
@@ -50,5 +74,12 @@ with open(a.out, "w", newline=NL) as f:
     for va, n, why in REGIONS:
         f.write("    {%#x, %#x}, /* %s */" % (va, n, why) + NL)
     f.write("};" + NL + "#define FP_HASH 0x%016xull" % h + NL)
+    f.write("/* every accepted fingerprint: this dump's, then the known backport variants (VARIANTS) */" + NL)
+    f.write("static const struct { uint64_t hash; const char *name; } FP_HASHES[] = {" + NL)
+    for hv, name in hashes:
+        f.write("    {0x%016xull, \"%s\"}," % (hv, name) + NL)
+    f.write("};" + NL)
     f.write("#define FP_CAVE_VA %#xu" % CAVE[0] + NL + "#define FP_CAVE_LEN %#xu /* must read as one repeated byte */" % CAVE[1] + NL)
-print("fingerprint %016x -> %s" % (h, os.path.normpath(a.out)))
+for hv, name in hashes:
+    print("fingerprint %016x  %s" % (hv, name))
+print("-> %s" % os.path.normpath(a.out))
