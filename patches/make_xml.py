@@ -35,7 +35,14 @@ fps_counter = [(0x01b51dec, "74", "eb"),
                (0x056f0d8e, "0f8507020000", "909090909090"),
                (0x0564aa50, "0f85a2000000", "909090909090"),
                (0x09369480, "00" * 36, "56488d05c83c04028d710483fe05720383ee05488b0cc8482b0cf04889c8488b0cf25ec3"),
-               (0x01b51e92, "488d05b7b28509c1e103488b0401488b0c11", "e8e975810790909090909090909090909090")]
+               (0x01b51e92, "488d05b7b28509c1e103488b0401488b0c11", "e8e975810790909090909090909090909090"),
+# the FPS field shows what reaches the display first, then the game's own rate ("59.8  29.9"; the counter's font has
+# only digits, '.' and space): the game's VideoOut handle's flip count per second (sceVideoOutGetFlipStatus, every
+# 0.5 s; frame generation's extra frames are flips of that handle too). 292 bytes at 0x093694c0, called where the
+# counter formats its FPS field; the format string is built on the stack with immediates (the text is execute-only).
+               (0x093694c0, "00" * 292,
+                "534881ece00000004889fbc5fb118424c0000000c5f457c9c5fc110c24c5fc114c2420c5fc114c2440c5fc114c2460c5fc118c2480000000c5fc118c24a0000000c5f8778b3d264045054889e6e86ee4ffff85c0757ee8a5d0ffff488b0d5eca85054885c9745b4889c24829cac4e1f32acac5ea5a155eeb7e05c5f359ca48ba0000000000407f40c4e1f96edac5f92ecb7241488b1424482b152aca8505c4e1eb2ad248ba0000000000408f40c4e1f96edac5eb59d3c5eb5ed1c5fb11150eca8505488905f7c98505488b1424488915f4c9850548ba25352e316620202548899424c800000048ba2e3166000000000048899424d0000000c5fb1005d0c98505c5fb108c24c00000004889df488db424c8000000b002e835e236f84881c4e00000005bc3"),
+               (0x01b51f65, "b0014c89f74c89e6e89e58b8ff", "4c89f7e8537581079090909090")]
 # motion blur off: both reads of the motion-blur setting (mov al,[rax+0x528]) become xor al,al. Blur smears exactly what
 # frame generation interpolates. Sites as documented by leomars32012-cyber's FPS unlocker, applied this way by
 # LPZ Framegen (Lilpez, GPL-3.0); no code from either project is included.
@@ -53,7 +60,7 @@ variants = [
   ("Full refresh (60 Hz: 60 cap, 120 Hz: uncapped)", "Untested. Flip rate 0 instead of 1: caps at the screen refresh. 60 Hz screen = 60 without forcing 120 Hz; 120 HZ forced = no cap below 120, use with VRR (Apply to Unsupported Games). Enable only one the game patch.", "Criminal + flip-rate edit", fps + flip(0)),
   ("PSSR off (frame generation on backports that keep PSSR)", "Makes the game use its non-PSSR upscaler, as the 13.00 backport does: the frame generation reads its motion vectors there. Needed on 11.60 backports that leave the PSSR check alone. Can be combined with one FPS patch.", "ps5-mvfg", pssr_off),
   ("GPU memory -1 GiB (base PS5 frame generation)", "Base PS5: makes the game's single 6236 MiB GPU memory block 1 GiB smaller, so the frame generation's display buffers and memory fit (a base PS5 has ~76 MiB spare, and the game stops at startup without this). Tested on a base PS5, 11.40: plays normally, frame generation runs at stock resolution. Not needed on a PS5 Pro.", "ps5-mvfg", arena_minus_1g),
-  ("Built-in FPS counter", "The game's own FPS / CPU / GPU counter at the bottom of the screen, with its FPS and CPU fields fixed. Uses 36 bytes at 0x09369480 in the code's free tail: check other patches you combine it with do not use that range.", "ps5-mvfg", fps_counter),
+  ("Built-in FPS counter", "The game's own FPS / CPU / GPU counter at the bottom of the screen, with its FPS and CPU fields fixed. The FPS field shows the rate that reaches the display first, then the game's own (59.8  29.9 with frame generation). Uses 0x09369480-0x093695e4 in the code's free tail: check other patches you combine it with do not use that range.", "ps5-mvfg", fps_counter),
   ("Motion blur off (cleaner generated frames)", "Turns the game's motion blur off at both places it is read: the blur smears what frame generation interpolates (fewer smeared edges around the player and cars). Sites from leomars32012-cyber's FPS unlocker, as used by LPZ Framegen (Lilpez). Can be combined with the other patches.", "leomars32012-cyber / LPZ Framegen", motion_blur_off),
   ("Locked 40 FPS (120 Hz)", "Untested. Flip rate 2 with 120 HZ forced: every 3rd vblank = even 40 fps. Enable only one the game patch.", "Criminal + flip-rate edit", fps + flip(2)),
   ("Skip intro logos", "Skips the logo movie at startup.", "ZiZc3", skip_intro),

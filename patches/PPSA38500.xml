@@ -41,13 +41,15 @@
       <Line Type="bytes" Address="0x08f03968" Value="0000c04501000000" />
     </PatchList>
   </Metadata>
-  <Metadata Title="the game" Name="Built-in FPS counter" Note="The game's own FPS / CPU / GPU counter at the bottom of the screen, with its FPS and CPU fields fixed. Uses 36 bytes at 0x09369480 in the code's free tail: check other patches you combine it with do not use that range." Author="ps5-mvfg" PatchVer="1.0" AppVer="01.002.001" AppElf="eboot.bin">
+  <Metadata Title="the game" Name="Built-in FPS counter" Note="The game's own FPS / CPU / GPU counter at the bottom of the screen, with its FPS and CPU fields fixed. The FPS field shows the rate that reaches the display first, then the game's own (59.8  29.9 with frame generation). Uses 0x09369480-0x093695e4 in the code's free tail: check other patches you combine it with do not use that range." Author="ps5-mvfg" PatchVer="1.0" AppVer="01.002.001" AppElf="eboot.bin">
     <PatchList>
       <Line Type="bytes" Address="0x01b51dec" Value="eb" />
       <Line Type="bytes" Address="0x056f0d8e" Value="909090909090" />
       <Line Type="bytes" Address="0x0564aa50" Value="909090909090" />
       <Line Type="bytes" Address="0x09369480" Value="56488d05c83c04028d710483fe05720383ee05488b0cc8482b0cf04889c8488b0cf25ec3" />
       <Line Type="bytes" Address="0x01b51e92" Value="e8e975810790909090909090909090909090" />
+      <Line Type="bytes" Address="0x093694c0" Value="534881ece00000004889fbc5fb118424c0000000c5f457c9c5fc110c24c5fc114c2420c5fc114c2440c5fc114c2460c5fc118c2480000000c5fc118c24a0000000c5f8778b3d264045054889e6e86ee4ffff85c0757ee8a5d0ffff488b0d5eca85054885c9745b4889c24829cac4e1f32acac5ea5a155eeb7e05c5f359ca48ba0000000000407f40c4e1f96edac5f92ecb7241488b1424482b152aca8505c4e1eb2ad248ba0000000000408f40c4e1f96edac5eb59d3c5eb5ed1c5fb11150eca8505488905f7c98505488b1424488915f4c9850548ba25352e316620202548899424c800000048ba2e3166000000000048899424d0000000c5fb1005d0c98505c5fb108c24c00000004889df488db424c8000000b002e835e236f84881c4e00000005bc3" />
+      <Line Type="bytes" Address="0x01b51f65" Value="4c89f7e8537581079090909090" />
     </PatchList>
   </Metadata>
   <Metadata Title="the game" Name="Motion blur off (cleaner generated frames)" Note="Turns the game's motion blur off at both places it is read: the blur smears what frame generation interpolates (fewer smeared edges around the player and cars). Sites from leomars32012-cyber's FPS unlocker, as used by LPZ Framegen (Lilpez). Can be combined with the other patches." Author="leomars32012-cyber / LPZ Framegen" PatchVer="1.0" AppVer="01.002.001" AppElf="eboot.bin">

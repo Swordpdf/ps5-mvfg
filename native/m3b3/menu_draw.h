@@ -86,7 +86,7 @@ static const md_item MD_PITEMS[PI_COUNT] = {
     {"≈", "Motion blur", 2, {"ON", "OFF"}, "OFF: no blur smearing the generated frames.\nApplies at the next launch."},
     {"◈", "PSSR upscaler", 2, {"AUTO", "OFF"},
      "Switched off by itself at every launch (frame generation\nneeds the other upscaler). Nothing to set here."},
-    {"▤", "FPS counter", 2, {"OFF", "ON"}, "The game’s own FPS / CPU / GPU counter, fixed.\nApplies at the next launch."},
+    {"▤", "FPS counter", 2, {"OFF", "ON"}, "The game’s own counter: shown fps, then the game’s,\nCPU and GPU. Applies at the next launch."},
     {"▦", "GPU memory", 2, {"STOCK", "-1 GIB"},
      "Base PS5: applied by itself (1 GiB less for the game,\nroom for frame generation). Not used on a PS5 Pro."},
     {"⇥", "Skip intro logos", 2, {"OFF", "ON"},
