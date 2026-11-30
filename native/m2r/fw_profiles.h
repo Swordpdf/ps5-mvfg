@@ -46,6 +46,9 @@ static const struct fw_profile FW_PROFILES[] = {
      * spare after the game's single 6236 MiB block, which is not enough for the display buffers. With that patch a full
      * session ran at 2560x1440, HDR auto-detected: 28.9 real + 28.6 generated fps (docs/base-ps5-11.40). */
     {0x11400000u, "11.40", 1, 0, 4, 12, 0},
+    /* 6.02: untested, using the same recipe as every other firmware (4 bufs, type 12, no early region).
+     * Run build-fwprobe.sh first to verify the allocator slot; set tested = 1 after a full session. */
+    {0x06020000u, "6.02", 0, 0, 4, 12, 0},
 };
 static const struct fw_profile FW_GENERIC = {0, "unknown", 0, 0, 4, 12, 0};
 

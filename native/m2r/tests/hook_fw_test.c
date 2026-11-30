@@ -206,6 +206,8 @@ int main(void) {
     CHECK(fw_profile_for(0x13000012u) == &FW_PROFILES[0], "13.00 with a low-word revision");
     CHECK(fw_profile_for(0x11600000u) == &FW_PROFILES[1], "11.60 row");
     CHECK(fw_profile_for(0x11600005u) == &FW_PROFILES[1], "11.60 with a low-word revision");
+    CHECK(fw_profile_for(0x06020000u) == &FW_PROFILES[3], "6.02 row");
+    CHECK(fw_profile_for(0x06020001u) == &FW_PROFILES[3], "6.02 with a low-word revision");
     CHECK(fw_profile_for(0x12000000u) == 0, "12.00 must be refused (no row)");
     CHECK(fw_profile_for(0) == 0, "0 (version unreadable) must be refused");
     CHECK(FW_PROFILES[0].alloc2_fallback == UINT64_C(0x800299610) && FW_PROFILES[0].nbuf == 4 &&
