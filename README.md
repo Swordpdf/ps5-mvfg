@@ -57,6 +57,7 @@ fit and the game's own large GPU block no longer does, so the game stops at star
 
 | Firmware | Status |
 |---|---|
+| 4.03 (base PS5) | runs (one console, three sessions up to 638 s, 28.6 real + 56.4 generated fps at 119.52 Hz, HDR). Its "FW 4xx" backport keeps PSSR, so it needs "PSSR off" applied by the payload, plus the base PS5 memory patch and `SF_POOL_BYTES=0`; `tested = 0`. See `docs/base-ps5-4.03/`. |
 | 4.50 (base PS5) | runs (one console, 229 s, 29.9 real + 59.4 generated fps at 119.88 Hz). Short session and visual quality unconfirmed, so `tested = 0`. Needs the base PS5 memory patch and `SF_POOL_BYTES=0`; see `docs/base-ps5-4.50/`. |
 | 13.00 | tested (the original values) |
 | 11.60 | runs (one PS5 Pro, 40 → 120), with "PSSR off" on backports that keep PSSR; flicker and FPS drops not solved yet, so `tested = 0` |
