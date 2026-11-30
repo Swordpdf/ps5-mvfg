@@ -708,6 +708,12 @@ int main(void) {
     return 0;
 #else
     watch_registrations(pid, base, "before the module load");
+    if (rd(pid, base + VA_REG_DATA, &rs, sizeof(rs)) != 0 || !rs.expanded) {
+        out("the game re-registered its display buffers without ours (registrations %lu): frame generation cannot "
+            "show its frames. Close the game and send this again.\nps5-fg: done\n",
+            (unsigned long)rs.seen_calls);
+        return 1;
+    }
     step("Frame generation is loading.\nIt takes up to a minute. Keep playing, do not close the game.");
     const int r = m3b3c_main();
     watch_registrations(pid, base, "during the module load");
