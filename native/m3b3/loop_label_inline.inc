@@ -964,8 +964,8 @@ static void worker_frame(const label_slot &f, uint64_t seq, bool first)
     {
 #if G6_MVFG
         /* item 51: the motion-vector generator in place of LSFG's chain, on the same ring and output images.
-         * LSFG cannot read 10-bit (HDR) display buffers: with HDR output, or before the first look at the buffer has
-         * answered, its frames would be an acid-wash flash -> the real frames until mvfg takes over. */
+         * LSFG cannot read 10-bit (HDR) display buffers: with HDR output, or while no readable registered pixel format
+         * is known, its frames would be an acid-wash flash -> the real frames until mvfg takes over. */
         const bool lsfg_ok = g_fg_hdr_known && !g_fg_hdr;
         const bool has_gens = g_fg_on ? mvfg_record(cmd, seq, gens, target)
                                       : (lsfg_ok && g_backend->Record(cmd, gens, target));

@@ -67,35 +67,35 @@ static volatile bool g_fg_hud_mask = true;
 static volatile bool g_fg_hud_rects = false; /* config hud_rects: the fixed minimap / compass rectangles too */
 static volatile bool g_fg_hdr_packed = true; /* HDR out: packed 2:10:10:10 (base PS5) or 8-bit (PS5 Pro) - mvfg.comp bytes() */
 /* HDR output (after Swordpdf/ps5-mvfg PR #8): the game's display buffers are 2:10:10:10 words instead of four bytes,
- * and the shaders unpack them (mvfg.comp px()). config hdr = auto (default: found from the game's buffer), on, off.
+ * and the shaders unpack them (mvfg.comp px()). Which one is not guessed from the picture: it is the pixel format the
+ * game registered its display buffers with, SceVideoOutBufferAttribute2.pixelFormat (+0x20), the value the display itself
+ * reads. The reghook copies the attribute at every RegisterBuffers2 call (reg_shared attr0 = the first call, attr1 = the
+ * latest). 0x80.. = 8 bits per channel (this game in SDR: 0x8000000022000000, R8_G8_B8_A8_SRGB), 0x81.. = 10 bits
+ * (B10_G10_R10_A2_BT2100_PQ 0x8100070400000000 and the like). Any other format (16-bit float) or none recorded: the
+ * real frames only, as the generated ones would be read with the wrong layout.
+ * (Before: a test of the pixels' top bytes. On base 4.51 in SDR, scenes whose alpha was not rounded to 2 bits passed
+ * it as 10-bit, and the 8-bit frames were unpacked as 2:10:10:10 - a yellow acid wash until the game was closed.)
  * LSFG's passes do not know the layout, so with HDR output only the motion-vector generator gives a correct picture. */
 static volatile bool g_fg_hdr = false;
-static int g_fg_hdr_votes = 0;
-static bool g_fg_hdr_known = false; /* auto: no answer yet -> real frames only (a wrong guess is an acid-wash flash) */
-/* 1 = 10-bit, 0 = 8-bit, -1 = cannot tell. The top byte of a pixel. In this game's 8-bit buffers it is the alpha, and the
- * game writes its scene luma rounded to 2 bits there (the HUD: 1.0), so it is only ever 0x00, 0x55, 0xaa or 0xff. In a
- * 10-bit buffer it is the 2-bit alpha over the top six bits of a colour channel, so it takes all sorts of values.
- * (PR #8's test, "nearly every byte >= 0xc0", assumes an opaque alpha: here it only passes in bright scenes, so a
- * session ran in acid-wash colours for its first minute.) Read-only, 4096 pixels spread over the buffer. */
-static int mvfg_detect_hdr(void)
+static bool g_fg_hdr_known = false; /* the registered format is one the passes read (8-bit or 10-bit) */
+/* 1 = 10-bit, 0 = 8-bit, -1 = a format the passes cannot read, or none recorded; *format = the value */
+static int mvfg_registered_hdr(uint64_t *format)
 {
-    const volatile uint8_t *b = (const volatile uint8_t *)(uintptr_t)g_game_bufs[0];
-    if (!b)
+    const volatile struct reg_shared *reg = (const volatile struct reg_shared *)REG_STRUCT_ADDR;
+    *format = 0;
+    if (reg->magic != REG_MAGIC_MIRROR || !reg->first_attr_seen)
         return -1;
-    const uint32_t npx = FG_OW * FG_OH, n = 4096u;
-    uint32_t other = 0, zero = 0;
-    for (uint32_t i = 0; i < n; i++)
+    const uint64_t fmt = reg->seen_calls > 1 && reg->attr1[4] ? reg->attr1[4] : reg->attr0[4];
+    *format = fmt;
+    switch (fmt >> 56)
     {
-        const uint32_t q = (uint32_t)(((uint64_t)i * 2654435761ull + 12345ull) % npx);
-        const uint8_t top = b[(size_t)q * 4u + 3u];
-        other += top != 0x00u && top != 0x55u && top != 0xaau && top != 0xffu;
-        zero += top == 0x00u;
-    }
-    if (other >= n * 3u / 10u)
-        return 1;
-    if (other <= n / 100u && zero < n * 9u / 10u) /* a black screen says nothing */
+    case 0x80u:
         return 0;
-    return -1;
+    case 0x81u:
+        return 1;
+    default:
+        return -1;
+    }
 }
 /* a point visible in neither real frame takes the frame nearer in time (no 50/50 ghost); /data/ps5-fg-blendfallback = the old blend */
 static volatile bool g_fg_blend_fallback = false;
@@ -519,34 +519,23 @@ static void mvfg_poll(void)
              cut_on ? "show the nearer real frame" : "are interpolated like the rest");
     }
     {
-        /* hdr: -1 auto (any value that is not on/off, e.g. "auto", leaves the default), 1 on, 0 off */
-        const int force = fgcfg_int("hdr", fgcfg_legacy("/data/ps5-fg-hdr") ? 1 : (fgcfg_legacy("/data/ps5-fg-sdr") ? 0 : -1));
-        bool hdr = g_fg_hdr;
-        const char *how = "found from the game's buffer";
-        if (force >= 0)
-            hdr = force != 0, how = "set by config hdr", g_fg_hdr_known = true;
-        else if (!g_fg_hdr_known)
+        /* the registered pixel format, every poll: a later registration (HDR switched on or off) is followed at once */
+        uint64_t fmt = 0;
+        const int registered = mvfg_registered_hdr(&fmt);
+        static uint64_t logged_fmt = ~0ull;
+        if (fmt != logged_fmt)
         {
-            /* the first answer counts at once: until then only real frames are shown */
-            const int d = mvfg_detect_hdr();
-            if (d >= 0)
-                hdr = d == 1, g_fg_hdr_known = true, how = "found from the game's buffer, first look";
+            logged_fmt = fmt;
+            flog("/data/ps5-worker.txt", "live: the game's display buffers are pixel format %#llx: %s\n",
+                 (unsigned long long)fmt,
+                 registered == 1   ? "10-bit (HDR output), unpacked in the shaders"
+                 : registered == 0 ? "8-bit (SDR output)"
+                 : fmt             ? "not one the passes read, real frames only"
+                                   : "none recorded yet, real frames only");
         }
-        else
-        {
-            /* three polls in a row must agree before it changes (a black or a white screen says nothing) */
-            const int d = mvfg_detect_hdr();
-            if (d < 0 || (d == 1) == g_fg_hdr)
-                g_fg_hdr_votes = 0;
-            else if (++g_fg_hdr_votes >= 3)
-                hdr = d == 1, g_fg_hdr_votes = 0;
-        }
-        if (hdr != g_fg_hdr)
-        {
-            g_fg_hdr = hdr;
-            flog("/data/ps5-worker.txt", "live: mvfg display buffers are %s (%s)\n",
-                 hdr ? "10-bit (HDR output): unpacked in the shaders" : "8-bit (SDR output)", how);
-        }
+        g_fg_hdr_known = registered >= 0;
+        if (registered >= 0)
+            g_fg_hdr = registered == 1;
     }
 #if G6_NO_LSFG
     const bool want = g_fg_ready; /* this build has no Lossless Scaling: the motion-vector generator always */
@@ -731,7 +720,7 @@ static bool mvfg_record(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, uint32
         }
     }
     fg_dispatch(cmd, 0, g_fg_set_snap, pc, FG_RW, FG_RH); /* frame seq+1's motion + depth into its slot */
-    /* hdr = auto and no answer yet: the real frames only (generated ones would be read with the wrong pixel layout) */
+    /* no readable registered format: the real frames only (generated ones would be read with the wrong pixel layout) */
     const bool can = g_fg_last_seq == seq - 1 && count >= 1 && g_fg_hdr_known;
     g_fg_last_seq = seq;
     g_fg_blocks++;

@@ -45,7 +45,7 @@ uint slot_of(uint frame) { return frame % 3u; }
  * a pixel themselves. Colours come back as 0..1 in both modes (10-bit value / 1023) and alpha as 0..1 (2-bit / 3), so
  * every threshold means the same. Which channel is red does not matter: they are only mixed with themselves. A
  * filtered sample of packed bytes is garbage, so in this mode a bilinear sample is four unpacked texels.
- * hud_mask bit 512 (config hdr = auto: found from the game's buffer). */
+ * hud_mask bit 512: the game registered its display buffers as a 10-bit pixel format (mvfg.inc mvfg_registered_hdr). */
 bool hdr() { return (pc.hud_mask & 512u) != 0u; }
 vec4 px(vec4 b)
 {
