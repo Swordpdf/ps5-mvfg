@@ -79,10 +79,7 @@ static void flag_set(const char *name, bool on)
 {
     char p[64];
     snprintf(p, sizeof(p), "/data/ps5-fg-%s", name);
-    if (on)
-        (void)mkdir(p, 0777);
-    else if (rmdir(p) != 0)
-        (void)unlink(p); /* a file switch */
+    fg_set(p, on); /* /data while visible + the snapshot, so a toggle works after the 13.60 restore (fgflags.inc) */
 }
 
 /* ---- page 2, the players' own XML patches. The payload lists every entry it found at launch in
