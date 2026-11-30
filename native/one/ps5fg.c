@@ -281,7 +281,10 @@ static int wait_for_world(pid_t pid, uintptr_t base) {
         }
     }
     uint8_t gap[2 * STUB_LEN];
-    rd(pid, stub, gap, sizeof(gap));
+    if (rd(pid, stub, gap, sizeof(gap)) != 0) { /* rd zeroes the buffer first: a failed read would pass as padding */
+        out("could not read the cave gap at %#lx: stopping\n", (unsigned long)stub);
+        return 0;
+    }
     for (size_t i = 1; i < sizeof(gap); i++)
         if (gap[i] != gap[0]) {
             out("the cave gap at %#lx is not empty padding: stopping\n", (unsigned long)stub);
