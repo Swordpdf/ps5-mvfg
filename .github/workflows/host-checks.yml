@@ -29,3 +29,7 @@ jobs:
 
       - name: Firmware and reghook host test
         run: bash native/m2r/tests/run_hook_fw_test.sh
+
+      # The game patches the payload writes into the eboot (fps, PSSR off, GPU memory): the per-site byte guard.
+      - name: Game patches host test
+        run: bash native/one/tests/run_patch_test.sh

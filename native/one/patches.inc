@@ -13,10 +13,13 @@
 #include "game_patches.h"
 
 #define GP_BASE 0x400000u /* the XML's addresses are the eboot's at its usual base */
+#ifndef GP_FLAG_DIR
+#define GP_FLAG_DIR "/data" /* where the menu writes the switches; the host test points it at a temp dir */
+#endif
 
 static int gp_on(const char *id) {
     char p[64];
-    snprintf(p, sizeof(p), "/data/ps5-fg-patch-%s", id);
+    snprintf(p, sizeof(p), GP_FLAG_DIR "/ps5-fg-patch-%s", id);
     struct stat st;
     return stat(p, &st) == 0;
 }
