@@ -253,10 +253,40 @@ bool moving_px(ivec2 q)
     const vec3 d = abs(fetch(frameA, q).rgb - fetch(frameB, q).rgb);
     return max(d.r, max(d.g, d.b)) >= 6.0;
 }
-/* on the minimap panel's rounded rectangle, grown by `grow` pixels */
-bool on_minimap(vec2 q, float grow)
+/* resolution-independent virtual-4K coordinates (works identically at 1080p, 1440p, and 4K) */
+vec2 to4k(vec2 q, vec2 sz)
 {
-    return distance(q, clamp(q, vec2(94.0, 1797.0), vec2(638.0, 2075.0))) <= 30.5 + grow;
+    return q * (vec2(3840.0, 2160.0) / sz);
+}
+ivec2 from4k(vec2 q4, vec2 sz)
+{
+    return clamp(ivec2(round(q4 * (sz / vec2(3840.0, 2160.0)))), ivec2(0), ivec2(sz) - 1);
+}
+/* on the minimap panel's rounded rectangle, grown by `grow` virtual-4K pixels */
+bool on_minimap(vec2 q, vec2 sz, float grow)
+{
+    const vec2 q4 = to4k(q, sz);
+    return distance(q4, clamp(q4, vec2(94.0, 1797.0), vec2(638.0, 2075.0))) <= 30.5 + grow;
+}
+/* dynamic dark notification / vehicle info card above the minimap */
+bool on_card(vec2 q, vec2 sz, float top4, float grow)
+{
+    const vec2 q4 = to4k(q, sz);
+    return q4.x >= 56.0 - grow && q4.x <= 676.0 + grow && q4.y >= top4 - grow && q4.y <= 1768.0 + grow;
+}
+uint card_band_hits(float y4, vec2 sz)
+{
+    uint hits = 0u;
+    for (int i = 0; i < 12; ++i)
+    {
+        const ivec2 q = from4k(vec2(100.0 + 48.0 * float(i), y4), sz);
+        const vec3 a = fetch(frameA, q).rgb, b = fetch(frameB, q).rgb;
+        const float hi = max(b.r, max(b.g, b.b)), lo = min(b.r, min(b.g, b.b));
+        const vec3 d = abs(a - b);
+        if (hi < 72.0 && hi - lo < 12.0 && max(d.r, max(d.g, d.b)) < 14.0)
+            hits++;
+    }
+    return hits;
 }
 /* The compass bar itself is see-through (the sky 15 units darker), but its centre marker is opaque: a black ring
  * (radius 16-19 around 1920,70, 2-3 pixels thick) filled with flat grey (72-74). Up = in A or B, each of four radii
@@ -266,7 +296,7 @@ bool on_minimap(vec2 q, float grow)
  * Fill points off the arrow inside, in case it turns. */
 const ivec2 DIRS[4] = ivec2[4](ivec2(-1, 0), ivec2(1, 0), ivec2(0, 1), ivec2(0, -1));
 const ivec2 FILL[4] = ivec2[4](ivec2(1908, 70), ivec2(1932, 70), ivec2(1920, 84), ivec2(1920, 56));
-bool compass_in(sampler2D s)
+bool compass_in(sampler2D s, vec2 sz)
 {
     float rmax = 0.0, flo = 1e9, fhi = 0.0;
     for (int d = 0; d < 4; ++d)
@@ -274,45 +304,48 @@ bool compass_in(sampler2D s)
         float dark = 1e9;
         for (int i = 15; i <= 20; ++i)
         {
-            const vec3 v = fetch(s, ivec2(1920, 70) + DIRS[d] * i).rgb;
+            const vec3 v = fetch(s, from4k(vec2(ivec2(1920, 70) + DIRS[d] * i), sz)).rgb;
             dark = min(dark, max(v.r, max(v.g, v.b)));
         }
         rmax = max(rmax, dark);
-        const vec3 f = fetch(s, FILL[d]).rgb;
+        const vec3 f = fetch(s, from4k(vec2(FILL[d]), sz)).rgb;
         flo = min(flo, min(f.r, min(f.g, f.b)));
         fhi = max(fhi, max(f.r, max(f.g, f.b)));
     }
     return rmax < 12.0 && flo > rmax + 25.0 && fhi - flo < 12.0;
 }
-/* Both answers are the same for the whole frame, so pass 7 works them out once per block, in one invocation (~110
- * fetches), and leaves them in tags.tag[3] for both resolves: (block << 2) | HUD_MAP | HUD_COMPASS. Owner 2026-11-29:
- * every pixel near the boxes testing all the points itself stuttered the game; sharing the work through workgroup
- * shared memory instead left the boxes always on, then randomly on / the compass box never, in the game (shared memory
- * there did not behave as the offline checks of these tests on the screenshots said it should). */
-const uint HUD_MAP = 1u, HUD_COMPASS = 2u;
+/* All answers are the same for the whole frame, so pass 7 works them out once per block, in one invocation,
+ * and leaves them in tags.tag[3] for both resolves: (block << 4) | HUD_MAP | HUD_COMPASS | HUD_CARD_LO | HUD_CARD_HI. */
+const uint HUD_MAP = 1u, HUD_COMPASS = 2u, HUD_CARD_LO = 4u, HUD_CARD_HI = 8u;
 #if PASS == 7
 void main()
 {
     if (gl_GlobalInvocationID.x != 0u || gl_GlobalInvocationID.y != 0u)
         return;
+    const vec2 fsz = vec2(textureSize(frameA, 0));
     uint n = 0u, around = 0u;
     for (int i = 0; i < 16; ++i)
     {
-        const int x = 110 + 34 * i;
-        n += rim_px(ivec2(x, 1769), ivec2(x, 1775)) ? 1u : 0u;
-        around += moving_px(ivec2(x, 1758)) ? 1u : 0u;
+        const float x = 110.0 + 34.0 * float(i);
+        n += rim_px(from4k(vec2(x, 1769.0), fsz), from4k(vec2(x, 1775.0), fsz)) ? 1u : 0u;
+        around += moving_px(from4k(vec2(x, 1758.0), fsz)) ? 1u : 0u;
     }
     for (int i = 0; i < 10; ++i)
     {
-        const int y = 1810 + 28 * i;
-        n += rim_px(ivec2(65, y), ivec2(71, y)) ? 1u : 0u;
-        around += moving_px(ivec2(54, y)) ? 1u : 0u;
+        const float y = 1810.0 + 28.0 * float(i);
+        n += rim_px(from4k(vec2(65.0, y), fsz), from4k(vec2(71.0, y), fsz)) ? 1u : 0u;
+        around += moving_px(from4k(vec2(54.0, y), fsz)) ? 1u : 0u;
     }
     const uint old = tags.tag[3];
-    const bool was_up = (old >> 2) == ((pc.seq - 1u) & 0x3fffffffu) && (old & HUD_MAP) != 0u;
+    const bool was_up = (old >> 4) == ((pc.seq - 1u) & 0x0fffffffu) && (old & HUD_MAP) != 0u;
     const bool map = n >= 13u && around >= 6u ? true : (n <= 5u ? false : was_up);
-    const bool compass = compass_in(frameA) || compass_in(frameB);
-    tags.tag[3] = (pc.seq << 2) | (map ? HUD_MAP : 0u) | (compass ? HUD_COMPASS : 0u);
+    const bool compass = compass_in(frameA, fsz) || compass_in(frameB, fsz);
+    const uint lo_hits = card_band_hits(1705.0, fsz);
+    const uint hi_hits = card_band_hits(1540.0, fsz);
+    const bool card_hi = lo_hits >= 7u && hi_hits >= 10u;
+    const bool card_lo = lo_hits >= 7u || card_hi;
+    tags.tag[3] = (pc.seq << 4) | (map ? HUD_MAP : 0u) | (compass ? HUD_COMPASS : 0u) |
+                  (card_lo ? HUD_CARD_LO : 0u) | (card_hi ? HUD_CARD_HI : 0u);
 }
 #else
 void main()
@@ -321,9 +354,12 @@ void main()
      * as before the check - in a console test the check missed the minimap in SDR and the minimap was warped */
     const uint hud = tags.tag[3];
     const bool always = (pc.hud_mask & 17u) == 17u;
-    const bool fresh = (pc.hud_mask & 1u) != 0u && (hud >> 2) == (pc.seq & 0x3fffffffu);
+    const bool fresh = (pc.hud_mask & 1u) != 0u && (hud >> 4) == (pc.seq & 0x0fffffffu);
     const bool map_up = always || (fresh && (hud & HUD_MAP) != 0u);
     const bool compass_up = always || (fresh && (hud & HUD_COMPASS) != 0u);
+    const bool card_hi = fresh && (hud & HUD_CARD_HI) != 0u;
+    const bool card_lo = fresh && ((hud & HUD_CARD_LO) != 0u || card_hi);
+    const float card_top = card_hi ? 1420.0 : 1645.0;
     const ivec2 p = ivec2(gl_GlobalInvocationID.xy);
     const ivec2 osz = imageSize(outImg);
     if (p.x >= osz.x || p.y >= osz.y)
@@ -367,37 +403,58 @@ void main()
     const uint prev = pc.seq - 1u;
     if (visA && (tags.tag[slot_of(prev)] & ~CUT) == prev)
     {
-        /* is the point hidden in A by something nearer? (frame j-1's depth, snapshotted two blocks ago) */
+        /* is the point hidden in A by something nearer or moving differently (e.g. car bumper over road)?
+         * snap.px packs (mvA, depthA) in a single uvec2 load, so the motion check costs zero extra fetches. */
         const ivec2 ra = clamp(ivec2(qA / S), ivec2(0), ivec2(RW - 1u, RH - 1u));
-        const float dA = uintBitsToFloat(snap.px[slot_of(prev) * RN + uint(ra.y) * RW + uint(ra.x)].y);
+        const uvec2 spA = snap.px[slot_of(prev) * RN + uint(ra.y) * RW + uint(ra.x)];
+        const float dA = uintBitsToFloat(spA.y);
+        const vec2 mvA = unpackHalf2x16(spA.x);
+        const bool mvA_bad = any(isnan(mvA)) || any(isinf(mvA)) || dot(mvA, mvA) > 4.0e6;
+        const float vlen = max(length(v.xy), length(mvA));
+        const bool mvA_ok = !mvA_bad && (vlen <= 4.0 || length(mvA - v.xy) <= max(4.0, 0.45 * vlen));
         /* polish round 1 (HANDOFF item 52): tighter (a car's bumper is only ~7 % nearer than the road just behind
          * it: 0.9 / 0.15 m let it through) and two-sided (A showing something much FARTHER than the point there
          * means the point was not there). Offline: deck frame 2851 error 17.28 -> 16.70, driving unchanged. */
         const float zA = metres(dA), zP = metres(v.z);
-        visA = zA > zP * 0.97 - 0.05 && zA < zP * 1.3 + 1.0;
+        visA = mvA_ok && zA > zP * 0.97 - 0.05 && zA < zP * 1.3 + 1.0;
     }
     bool visB = !hole && inB;
-    /* the world next to the minimap (owner 2026-11-29 videos: white speckles, then a second panel offset down-left,
-     * along its edges once the box shrank to the panel): a warped sample that lands on the panel carries the panel's
-     * colours, so it gets no weight even when the other sample is a hole or hidden; when both land there, the nearer
-     * real frame below. Two pixels grown for the bilinear footprint. */
-    bool panelA = false, panelB = false;
-    if (map_up && (on_minimap(qA, 2.0) || on_minimap(qB, 2.0)))
-    {
-        panelA = on_minimap(qA, 2.0);
-        panelB = on_minimap(qB, 2.0);
-        visA = visA && !panelA;
-        visB = visB && !panelB;
-    }
+    /* Anti-bleed around minimap and vehicle/info card, plus safe screen-edge clamp:
+     * reject warped samples landing on HUD panels, and never force weight onto an out-of-bounds sample (!inA / !inB)
+     * where bilinear CLAMP_TO_EDGE would stretch the 1-pixel screen edge into streaks. */
+    const bool panelA = (map_up && on_minimap(qA, fsz, 4.0)) || (card_lo && on_card(qA, fsz, card_top, 4.0));
+    const bool panelB = (map_up && on_minimap(qB, fsz, 4.0)) || (card_lo && on_card(qB, fsz, card_top, 4.0));
+    if (panelA)
+        visA = false;
+    if (panelB)
+        visB = false;
+    bool use_unwarped = (!visA && !visB && (!inA || !inB || panelA || panelB));
     float wA = (visA && visB) ? 1.0 - pc.t : (visA ? 1.0 : (visB ? 0.0 : 1.0 - pc.t));
     if (panelA != panelB)
-        wA = panelA ? 0.0 : 1.0;
+    {
+        if (panelA && inB && !panelB)
+        {
+            wA = 0.0;
+            use_unwarped = false;
+        }
+        else if (panelB && inA && !panelA)
+        {
+            wA = 1.0;
+            use_unwarped = false;
+        }
+        else
+            use_unwarped = true;
+    }
+    if (panelA && panelB)
+        use_unwarped = true;
     vec4 o = cA * wA + cB * (1.0 - wA);
     /* the HUD: the same at the same place in A and B while the scene moves under it -> keep it in place */
     const vec4 a0 = fetch(frameA, p), b0 = fetch(frameB, p);
     const vec3 dd = abs(a0.rgb - b0.rgb);
     const float du = max(dd.r, max(dd.g, dd.b));
-    if (du < 3.0 && length(m) > 2.0)
+    if (use_unwarped)
+        o = pc.t < 0.5 ? a0 : b0;
+    else if (du < 3.0 && length(m) > 2.0)
         o = (a0 + b0) * 0.5;
     /* overlays the game's vectors do not describe (the minimap's moving map, owner 2026-11-28; HUD markers): where
      * both warped samples are valid but clearly disagree while the same place barely changed, the same place wins.
@@ -410,21 +467,29 @@ void main()
         if (du < 0.25 * dw && du < 24.0 && dw > 48.0)
             o = a0 * (1.0 - pc.t) + b0 * pc.t;
     }
-    if (panelA && panelB)
-        o = pc.t < 0.5 ? a0 : b0;
+    else if (visA || visB)
+    {
+        /* Single-sided edge/disocclusion shadow fallback (e.g. bottom strip or under-bumper shadow):
+         * if the unwarped pixel is stable from A to B while the single warped sample drags a contrasting surface in,
+         * cross-fade in place. */
+        const vec3 d1 = abs(o.rgb - (visA ? b0.rgb : a0.rgb));
+        const float dw1 = max(d1.r, max(d1.g, d1.b));
+        if (du < 64.0 && du < 0.55 * dw1 && dw1 > 20.0)
+            o = a0 * (1.0 - pc.t) + b0 * pc.t;
+    }
     /* the HUD's fixed overlays, never interpolated while they are up (owner 2026-11-28: the minimap still ghosted
      * looking left/right - its map moves, so no per-pixel rule can tell it from the world): the nearer real frame, so
-     * the map updates at the game's own rate, sharp. The minimap box is its panel's own rounded rectangle (owner
-     * 2026-11-29: the old 40..720 x 1720..2150 box showed the juddering scene in a strip around the panel); the blips
-     * on its rim stick out of it and get the per-pixel rules above. The compass box (top centre) from
-     * capture-20261128-183039 and calib-20261128-182035: its bar is see-through, so it covers the letters and blips. */
+     * the map updates at the game's own rate, sharp. */
     if ((pc.hud_mask & 1u) != 0u)
     {
+        const vec2 p4 = to4k(c, fsz);
         /* always on: the full rectangle, so the icons on the panel's rim stay in it (the panel's own shape cut them
          * in half: the outside half was warped with the world) */
-        const bool minimap = always ? (p.x >= 40 && p.x < 720 && p.y >= 1720 && p.y < 2150) : on_minimap(c, 0.0);
-        const bool compass = p.x >= 1320 && p.x < 2520 && p.y >= 30 && p.y < 170;
-        if ((minimap && map_up) || (compass && compass_up))
+        const bool minimap = always ? (p4.x >= 40.0 && p4.x < 720.0 && p4.y >= 1720.0 && p4.y < 2150.0)
+                                    : on_minimap(c, fsz, 0.0);
+        const bool compass = p4.x >= 1220.0 && p4.x < 2620.0 && p4.y >= 16.0 && p4.y < 185.0;
+        const bool card = card_lo && on_card(c, fsz, card_top, 0.0);
+        if ((minimap && map_up) || (compass && compass_up) || card)
             o = pc.t < 0.5 ? a0 : b0;
     }
     imageStore(outImg, p, bytes(o.rgb, b0.a));
