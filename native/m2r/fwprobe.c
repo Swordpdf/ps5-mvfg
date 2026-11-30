@@ -42,6 +42,7 @@
 #include "reg_shared.h"
 #include "fw_profiles.h"
 #include "../one/fingerprint.h"
+#include "../one/game_patches.h"
 
 #define TITLE_ID "PPSA38500"
 #define AUTHID_DEBUGGER UINT64_C(0x4800000000010003)
@@ -613,6 +614,27 @@ int main(void) {
                                        : "resolved; run fwprobe once more to see if the address is stable");
         out("  (4, 12, 0 = 13.00's buffers / memory type / no early region, copied: set tested = 1 only after a full "
             "session works)\n");
+    }
+    for (unsigned k = 0; k < GP_COUNT; k++) {
+        if (strcmp(GP_PATCHES[k].id, "gpumem") != 0)
+            continue;
+        const struct gp_patch *gp = &GP_PATCHES[k];
+        unsigned match_orig = 0, match_patched = 0, match_other = 0;
+        for (unsigned i = 0; i < gp->nlines; i++) {
+            uint8_t buf[16];
+            const uint32_t len = gp->lines[i].len;
+            if (len <= sizeof(buf) && rd(pid, base + (gp->lines[i].addr - 0x400000u), buf, len) == 0) {
+                if (memcmp(buf, gp->lines[i].orig, len) == 0)
+                    match_orig++;
+                else if (memcmp(buf, gp->lines[i].patch, len) == 0)
+                    match_patched++;
+                else
+                    match_other++;
+            }
+        }
+        out("arena pool sites (%u gpumem RVAs): %u stock, %u shrunk (-1 GiB), %u other\n",
+            gp->nlines, match_orig, match_patched, match_other);
+        break;
     }
     out("results: %s (and %s)\nfwprobe: done\n", g_run_path, LOG_PATH);
     notify("fwprobe: done.\nfirmware %s, game check %s, upscaler %s, allocator slot %s.\nSaved %s",

@@ -15,6 +15,7 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+#include <sys/stat.h>
 #include <sys/sysctl.h>
 #include <sys/user.h>
 
@@ -295,6 +296,15 @@ static int try_install(pid_t pid, uintptr_t *data_out) {
     s.mod_mem_type = MOD_MEM_TYPE;
 #else
     s.mod_mem_type = g_fw->mod_mem_type;
+#endif
+#ifdef WANT_POOL_BYTES
+    s.want_pool_bytes = (uint64_t)(WANT_POOL_BYTES);
+#else
+    {
+        struct stat st;
+        if (stat("/data/ps5-fg-pool-stepdown", &st) == 0)
+            s.want_pool_bytes = UINT64_C(0x30000000); /* 768 MiB opt-in shrunk-arena pool + 128 MiB step-down */
+    }
 #endif
 #ifdef NO_LATE_ALLOC
     s.late_done = 1; /* control build: hook2 only logs the game's requests, it allocates nothing of ours */

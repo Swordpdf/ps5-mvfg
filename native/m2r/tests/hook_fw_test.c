@@ -52,8 +52,12 @@ static void logf_(const char *fmt, ...) {
 }
 static int64_t g_next_phys;
 static uint64_t g_next_virt;
+static int g_alloc_fail_above = 0;
+static uint64_t g_alloc_fail_threshold = 0;
 static int32_t f_alloc(int64_t a, int64_t b, uint64_t len, uint64_t al, int32_t type, int64_t *phys) {
     logf_("alloc %lx %lx %lx %lx %d\n", (long)a, (long)b, (unsigned long)len, (unsigned long)al, type);
+    if (g_alloc_fail_above && type == MOD_POOL_TYPE && len > g_alloc_fail_threshold)
+        return -1;
     *phys = g_next_phys;
     g_next_phys += (int64_t)len;
     return 0;
@@ -99,7 +103,7 @@ static uint64_t eboot_base(void) { return (uint64_t)(uintptr_t)g_got2_p - REG_VA
 static uint64_t lazy_value(void) { return eboot_base() + REG_VA_GOT2_LAZY; }
 #define HOOK2_ADDR UINT64_C(0x12345000) /* stands for cave + 0xC00 in the game: compared, never called */
 
-static uint64_t g_bufs[2][4] = {{0x1000000, 1, 2, 3}, {0x3000000, 1, 2, 3}};
+static uint64_t g_bufs[3][4] = {{0x1000000, 1, 2, 3}, {0x3000000, 1, 2, 3}, {0, 0, 0, 0}};
 static uint64_t g_attr[8];
 
 /* arm the shared struct the way m2inj does */
@@ -315,6 +319,31 @@ int main(void) {
                (unsigned long)g_shared->h2_n, (unsigned long)g_shared->h2_seq);
         CHECK(!new_over, "the new hook2 must not write past reg_shared's page");
         CHECK(g_shared->h2_seq == 70, "every call must still be counted");
+    }
+
+    printf("7. opt-in shrunk-arena hook2 trigger + 128 MiB pool step-down\n");
+    {
+        /* (a) want_pool_bytes == 0: 0x145c00000 (shrunk 11.40 base XML path) must leave hook2 late_done == 0 */
+        arm(lib13, lib13, 12);
+        new_reg_entry(7, 0, 0, (uint64_t)(uintptr_t)g_bufs, 2, (uint64_t)(uintptr_t)g_attr, 0, 0);
+        int64_t p0 = 0;
+        new_hook2(0, UINT64_C(0x309600000), UINT64_C(0x145c00000), 0x200000, 1, (uint64_t)(uintptr_t)&p0);
+        CHECK(g_shared->late_done == 0, "want_pool_bytes==0 must keep 11.40 base XML path idle on 0x145c00000");
+
+        /* (b) want_pool_bytes != 0: fires on 0x145c00000 and steps down 768 -> 640 MiB */
+        arm(lib13, lib13, 12);
+        g_shared->want_pool_bytes = UINT64_C(768) << 20;
+        g_shared->min_pool_bytes = UINT64_C(512) << 20;
+        g_alloc_fail_above = 1;
+        g_alloc_fail_threshold = UINT64_C(640) << 20;
+        new_reg_entry(7, 0, 0, (uint64_t)(uintptr_t)g_bufs, 2, (uint64_t)(uintptr_t)g_attr, 0, 0);
+        int64_t p1 = 0;
+        new_hook2(0, UINT64_C(0x309600000), UINT64_C(0x145c00000), 0x200000, 1, (uint64_t)(uintptr_t)&p1);
+        g_alloc_fail_above = 0;
+        CHECK(g_shared->late_done == 1, "want_pool_bytes!=0 must trigger on shrunk type-1 arena");
+        CHECK(g_shared->pool_bytes == (UINT64_C(640) << 20), "pool must step down by 128 MiB to 640 MiB");
+        printf("  11.40 unchanged (late_done=0) + opt-in step-down to %lu MiB: ok\n",
+               (unsigned long)(g_shared->pool_bytes >> 20));
     }
 
     printf(fails ? "\nFAILED: %d check(s)\n" : "\nall checks passed\n", fails);
