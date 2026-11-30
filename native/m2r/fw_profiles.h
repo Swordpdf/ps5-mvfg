@@ -10,7 +10,12 @@
  * unresolved and the SetFlip hook takes the memory late instead).
  *
  * The -D build knobs (NBUF, MOD_MEM_TYPE, REGHOOK_ALLOC) still override the row for diagnostic builds.
- * A firmware with no row is refused unless built with -DFW_ALLOW_UNKNOWN=1 (then FW_GENERIC is used).
+ * A firmware with no row runs with FW_GENERIC and is logged as untested (2026-11-30): every row has the same recipe
+ * (4 buffers, type 12, no early region) and the one per-firmware value, alloc2_fallback, is optional (0 is always
+ * safe). So the rows record what has been tried, they are not needed to run. Whether a console has room for the
+ * buffers depends on its free direct memory (console model, backport), not on the firmware, and a failed allocation
+ * leaves the game's own registration alone. -DFW_REFUSE_UNKNOWN=1 restores the old refusal. A version that cannot be
+ * read (0) is always refused.
  */
 #pragma once
 #include <stdint.h>
@@ -46,19 +51,40 @@ static const struct fw_profile FW_PROFILES[] = {
      * spare after the game's single 6236 MiB block, which is not enough for the display buffers. With that patch a full
      * session ran at 2560x1440, HDR auto-detected: 28.9 real + 28.6 generated fps (docs/base-ps5-11.40). */
     {0x11400000u, "11.40", 1, 0, 4, 12, 0},
+    /* a PS5 Pro on 13.60 (0x13600007; 2026-11-30, issue #20), PKG install, with the 5.xx+ backport that carries the
+     * bp_helper shim (fakelib/libSceRtc.sprx + bp_helper.bind; its eboot already has the PSSR stub, so the game check
+     * matches FP_HASH exactly). allocmon: the second allocator's GOT slot is already resolved at arm, to 0x800299610
+     * (the same address as 13.00); the game's 6236 MiB type-1 block lands at 0x182800000 and m2inj then reports
+     * 1106 MiB free, so the 13.00 recipe fits: 4 buffers registered in one call (rc 0), module region + 1 GiB pool
+     * allocated late. Sessions: 30 -> 60 on a 60 Hz TV, SDR, LSFG (29.4 real + 29.3 generated fps) and mvfg
+     * (the fg-mvfg flag directory: 30.0 + 29.9). Without a backport 13.60 leaves ~135 MiB after the game's blocks
+     * (PSSR off alone does not change that), so the backport is required. Short sessions only, so tested stays 0. */
+    {0x13600000u, "13.60", 0, UINT64_C(0x800299610), 4, 12, 0},
+    /* (after the existing rows: tests/hook_fw_test.c expects 13.00 first and 11.60 second)
+     * Base PS5, 4.50 (raw 0x04500005, 2026-11-30): two read-only fwprobe launches observed a
+     * matching game fingerprint, the fallback upscaler, and the second allocator already resolved
+     * at arm (0x800209600 both times). The second run held that address for the full 240 s.
+     * Keep the fallback at 0: 13.00's address is not a memory function on this firmware.
+     * A 229 s mvfg session at 119.88 Hz ran at 29.9 real + 59.4 generated fps, with no marker
+     * timeouts or command-build failures. Short session, visual quality unconfirmed: tested stays 0.
+     * Base-console builds require SF_POOL_BYTES=0 and the base PS5 GPU-memory game patch. */
+    {0x04500000u, "4.50", 0, 0, 4, 12, 0},
 };
 static const struct fw_profile FW_GENERIC = {0, "unknown", 0, 0, 4, 12, 0};
 
-/* NULL = no row for this firmware (and FW_ALLOW_UNKNOWN is off) */
+/* the firmware's row; &FW_GENERIC for a firmware with no row (untested); NULL = the version could not be read, or no
+ * row in a FW_REFUSE_UNKNOWN build */
 static inline const struct fw_profile *fw_profile_for(uint32_t raw_fw) {
     const uint32_t fw = raw_fw & 0xffff0000u;
+    if (!fw)
+        return 0;
     for (unsigned i = 0; i < sizeof(FW_PROFILES) / sizeof(FW_PROFILES[0]); i++)
         if (FW_PROFILES[i].fw == fw)
             return &FW_PROFILES[i];
-#if defined(FW_ALLOW_UNKNOWN) && FW_ALLOW_UNKNOWN
-    return &FW_GENERIC;
-#else
+#if defined(FW_REFUSE_UNKNOWN) && FW_REFUSE_UNKNOWN
     return 0;
+#else
+    return &FW_GENERIC;
 #endif
 }
 

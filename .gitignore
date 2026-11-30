@@ -22,13 +22,11 @@ native/one/v60/
 # local
 .claude/
 __pycache__/
-/GTA
 # working notes (kept on this PC, not in the repo)
 /HANDOFF-CLAUDE.md
 /HANDOFF.md
 /HANDOFF-FOR-FRIEND.md
 /NATIVE-LSFG.md
-/GTA-VI-60fps.md
 /CLAUDE.md
 # earlier experiments, superseded by native/one + m2r + m3b2 + m3b3 (kept on this PC)
 /native/m0a/
@@ -53,6 +51,9 @@ __pycache__/
 /toolchain/sdk285/
 /toolchain/bin/
 /toolchain/module-build.log
+/toolchain/PS5SX2/
+/dist/
+.DS_Store
 
 # local engineering notes and handoffs (not part of the public build tree)
 /HANDOFF.md
@@ -60,10 +61,7 @@ __pycache__/
 /HANDOFF-FOR-FRIEND.md
 /NATIVE-LSFG.md
 /MVFG-DESIGN.md
-/GTA-VI-60fps.md
 /CLAUDE.md
 
 # local-only working files (never publish)
-/GTA VI.rar
 /tester-diag-package/
-*.pre-gta6rename

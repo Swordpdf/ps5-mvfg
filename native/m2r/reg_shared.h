@@ -4,7 +4,7 @@
 #pragma once
 #include <stdint.h>
 
-#define REG_MAGIC UINT64_C(0x6765526d36415447)       /* identifies our resident struct */
+#define REG_MAGIC UINT64_C(0x6765526d46355350)       /* identifies our resident struct ("PS5FmReg") */
 #define REG_PLACEHOLDER UINT64_C(0x5a5a4d52425a5a5a) /* movabs immediate in reghook.c, patched to the struct address */
 /* The reghook runs at the game's startup RegisterBuffers2, where large direct allocations succeed
  * (m2inj allocs 132 MB of buffers there). It ALSO pre-allocates the module's load region here, early,
@@ -93,7 +93,7 @@ struct reg_shared {
     uint64_t our_start;     /* the buffer index our buffers got (game's count) */
     uint64_t final_count;   /* total buffers registered in the combined call */
     uint64_t fallback;      /* 1 = combined call failed, fell back to the game's original call */
-    uint64_t game_bufs[2];  /* the game's own buffer .data addresses it passed */
+    uint64_t game_bufs[2];  /* the game's own buffer .data addresses of its LATEST registration (read live) */
     uint64_t raw_rec[12];   /* the first 96 bytes of the game's buffer-record array, as the hook saw it,
                              * so we can read 13.00's actual record stride/layout (11.40 was 0x20 = 4 u64) */
     /* the module's load region, pre-allocated early by the hook (MOD_REGION_BYTES). 0 = not allocated. */

@@ -224,7 +224,12 @@ static VkCommandBuffer g_cmd = VK_NULL_HANDLE;
 static uint32_t g_qf = 0;
 
 static uint64_t g_orig_setflip = 0;
-static uint64_t g_game_bufs[2] = {0, 0};
+/* the game's two display buffers, read live from the reghook's struct: the game may register new ones later (13.60
+ * with HDR output: a new buffer 0 at its third registration), and the reghook records every registration */
+static inline uint64_t game_buf(uint32_t i)
+{
+    return ((volatile struct reg_shared *)REG_STRUCT_ADDR)->game_bufs[i & 1u];
+}
 static uint64_t g_our_bufs[4] = {0, 0, 0, 0};
 static uint64_t g_our_start = 2;
 static uint64_t g_buf_bytes = BUF_BYTES_EXPECTED;
@@ -1501,6 +1506,9 @@ extern "C" __attribute__((visibility("default"))) int module_start(long argc, co
     /* The threadblob calls the entry as `entry(s)` (one arg), so the shared struct
      * arrives in rdi = argc, not in rsi = argp. Read it from argc. */
     const struct alloc_shared *sh = (const struct alloc_shared *)(uintptr_t)argc;
+#ifdef G6_HAS_MENU
+    g_menu_ash = sh; /* the stats overlay's sensor functions (menu.inc) */
+#endif
     if (sh && sh->fn_malloc)
         lsfg_heap_init((void *(*)(size_t))sh->fn_malloc, (void (*)(void *))sh->fn_free,
                        (void *(*)(size_t, size_t))sh->fn_calloc, (void *(*)(void *, size_t))sh->fn_realloc,
@@ -1881,8 +1889,11 @@ extern "C" __attribute__((visibility("default"))) int module_start(long argc, co
 #endif
     mark(7);
 
-    if (write_marker("LSFG backend initialized inside the game\n") != 0)
-        return 11;
+    /* The marker only tells the loader that start-up got this far. A console whose game can read /data but not
+     * write it (2026-11-30, a tester's base 13.60 with ShadowMount+: the image and Lossless.dll loaded, no
+     * ps5-worker.txt) used to stop here with 11 although everything frame generation needs was up. Carry on: the
+     * loader then sees no marker and reports that the game cannot write /data (its verdict 5). */
+    (void)write_marker("LSFG backend initialized inside the game\n");
 
 #if G6_BRINGUP_ONLY
     /* 13.00 foundation test: the in-process loader's file-load + the whole LSFG bring-up (Vulkan
@@ -1907,12 +1918,13 @@ extern "C" __attribute__((visibility("default"))) int module_start(long argc, co
      * generation, has to happen here: once the hook replaces the game's flips, the game waits on
      * every frame the worker has not flipped yet */
 #if G6_MVFG
-    /* MVFG selected at load: its frames never use LSFG's passes, so this LSFG warm-up (and, with patch_lsfg_lazy.py,
-     * their ~76 pipeline compiles) is skipped - frame generation comes on seconds sooner */
+    /* MVFG selected at load (the default; /data/ps5-fg-lsfg picks LSFG): its frames never use LSFG's passes, so this
+     * LSFG warm-up (and, with patch_lsfg_lazy.py, their ~76 pipeline compiles) is skipped - frame generation comes on
+     * seconds sooner */
     struct stat wst;
-    const bool k_run_chain_test = stat("/data/ps5-fg-mvfg", &wst) != 0;
+    const bool k_run_chain_test = stat("/data/ps5-fg-lsfg", &wst) == 0; /* MVFG is the default; this flag picks LSFG */
     if (!k_run_chain_test)
-        flog("/data/ps5-chain.txt", "LSFG warm-up skipped: MVFG selected at load (/data/ps5-fg-mvfg)\n");
+        flog("/data/ps5-chain.txt", "LSFG warm-up skipped: MVFG selected at load (no /data/ps5-fg-lsfg)\n");
 #else
     static const bool k_run_chain_test = true;
 #endif
@@ -2004,8 +2016,6 @@ extern "C" __attribute__((visibility("default"))) int module_start(long argc, co
             }
             usleep(500000);
         }
-        g_game_bufs[0] = reg->game_bufs[0];
-        g_game_bufs[1] = reg->game_bufs[1];
         for (int i = 0; i < 4; i++)
             g_our_bufs[i] = reg->buf_virt[i];
         g_our_start = reg->our_start;
@@ -2118,6 +2128,10 @@ extern "C" __attribute__((visibility("default"))) int module_start(long argc, co
              (unsigned long long)g_tsc_hz, (unsigned long long)hz, (unsigned long long)g_period_ticks);
 #if G6_MULTIGEN
         /* 40->120: 120 Hz -> 2 generated per real at a 40 fps base, 60 Hz -> 1 at 30 (loop_label_multi.inc) */
+#ifdef G6_HAS_MENU
+        if (g_reg_handle >= 0)
+            menu_hz_bringup(g_reg_handle); /* 120 Hz output (menu.inc), before the refresh is measured */
+#endif
         if (g_reg_handle >= 0)
             measure_refresh(g_reg_handle);
         else
@@ -2164,7 +2178,10 @@ extern "C" __attribute__((visibility("default"))) int module_start(long argc, co
         mvview_init(device, allocator); /* the motion-vector view (mvview.inc, inline loop only) */
 #endif
 #if G6_MVFG
-        mvfg_init(device, allocator); /* motion-vector frame generation (mvfg.inc), off until /data/ps5-fg-mvfg */
+        mvfg_init(device, allocator); /* motion-vector frame generation (mvfg.inc), the default unless /data/ps5-fg-lsfg */
+#endif
+#ifdef G6_HAS_MENU
+        menu_alloc_vma(allocator); /* the in-game menu's canvas + pictures (menu.inc), from the driver's pool */
 #endif
     }
     /* (c) install the per-flip hook. The GOT currently holds the loader payload's one-shot

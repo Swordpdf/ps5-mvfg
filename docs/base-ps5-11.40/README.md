@@ -29,13 +29,16 @@ sessions link `driver/prebuilt`, which was built for 13.00 and runs on 11.40 unc
    the game plays normally at stock settings, with or without the payload.
 2. **The firmware row.** `fw_profiles.h` 11.40: the second allocator's GOT slot is already resolved at arm on this
    console (`0x800295610` in every run), so there is no library fallback.
-3. **The game check.** This console's backport keeps PSSR on. "PSSR off" (or #7) is the upstream route; the sessions
-   above used a `fingerprint.h` regenerated from this console's eboot with `native/tools/eboot_fingerprint.py` (only
-   the PSSR region differs). The game uses the fallback upscaler either way on a base PS5.
+3. **The game check.** This console's backport keeps PSSR on. "PSSR off" is the functional route (the frame generation
+   reads the fallback upscaler's motion vectors); the sessions above used a `fingerprint.h` regenerated from this
+   console's eboot, which is no longer needed — the fingerprint is reported, not enforced, and each write is checked
+   against its own original bytes. The game uses the fallback upscaler either way on a base PS5.
 4. **No flip-hook pool.** Every session above was built with `SF_POOL_BYTES=0` (`native/one/build.sh`): the driver
    maps its own device memory. The default 1.25 GiB pool is untested on a base PS5.
 5. **HDR.** MVFG detects 10-bit display buffers by itself (#8) and works with HDR on. The LSFG path does not: with HDR
    on, its generated frames flash green (the 2:10:10:10 words are blended as four bytes). Keep HDR off for LSFG.
+   (Later: the 120 build's LSFG can read and write the 10-bit words itself, opt-in with `/data/ps5-fg-lsfg-hdr`,
+   `native/m3b3/lsfg_hdr.inc` - not tested on this console. The `VARIANT=60` payload is unchanged.)
 
 ## Found along the way
 

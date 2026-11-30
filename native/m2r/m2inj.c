@@ -51,6 +51,9 @@ static unsigned g_nbuf(void) {
 }
 #define POLL_MS 30
 #define WAIT_LAUNCH_S 120
+/* how long main() watches for the launch: WAIT_LAUNCH_S, or < 0 = no limit (the one payload sets that when the
+ * auto-launcher armed it: it is sent before the game starts and waits for whenever the player launches it) */
+int m2inj_wait_launch_s = WAIT_LAUNCH_S;
 #define WAIT_REG_S 90
 
 typedef struct app_info {
@@ -78,6 +81,10 @@ static void notify(const char *fmt, ...) {
     va_end(ap);
     (void)sceKernelSendNotificationRequest(0, &req, sizeof(req), 0);
 }
+#ifdef M2INJ_LOG
+/* the one payload (native/one) defines this: every m2inj line also goes to its loader log, which players can read */
+void M2INJ_LOG(const char *line);
+#endif
 static void out(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 static void out(const char *fmt, ...) {
     char line[1024];
@@ -88,6 +95,9 @@ static void out(const char *fmt, ...) {
     fputs(line, stdout);
     fflush(stdout);
     klog_printf("m2inj: %s", line);
+#ifdef M2INJ_LOG
+    M2INJ_LOG(line);
+#endif
 }
 static void sleep_ms(long ms) {
     struct timespec ts = {ms / 1000, (ms % 1000) * 1000000L};
@@ -128,6 +138,71 @@ static pid_t find_game(void) {
     }
     free(buf);
     return found;
+}
+/* While no PPSA38500 game is found: name what does run, once per title ID - a game under another title ID (another
+ * region, a repack) or ours under another process name would otherwise be a silent wait. Read-only. */
+static int looks_like_title_id(const char *s) {
+    for (int k = 0; k < 4; k++)
+        if (s[k] < 'A' || s[k] > 'Z')
+            return 0;
+    for (int k = 4; k < 9; k++)
+        if (s[k] < '0' || s[k] > '9')
+            return 0;
+    return memcmp(s, "NPXS", 4) != 0; /* system apps */
+}
+static void report_other_games(void) {
+    static char seen[6][10];
+    static int nseen;
+    int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PROC, 0};
+    size_t len = 0;
+    if (sysctl(mib, 4, NULL, &len, NULL, 0) != 0 || len == 0)
+        return;
+    len += len / 4;
+    uint8_t *buf = malloc(len);
+    if (!buf || sysctl(mib, 4, buf, &len, NULL, 0) != 0) {
+        free(buf);
+        return;
+    }
+    for (uint8_t *p = buf; p + sizeof(int) <= buf + len;) {
+        const struct kinfo_proc *ki = (const struct kinfo_proc *)p;
+        if (ki->ki_structsize <= 0)
+            break;
+        app_info_t ai;
+        memset(&ai, 0, sizeof(ai));
+        const int air = sceKernelGetAppInfo(ki->ki_pid, &ai);
+        if (air != 0 && strstr(ki->ki_comm, "eboot") != NULL) {
+            static pid_t unread[6];
+            static int nunread;
+            int known = 0;
+            for (int k = 0; k < nunread; k++)
+                known |= unread[k] == ki->ki_pid;
+            if (!known && nunread < 6) {
+                unread[nunread++] = ki->ki_pid;
+                out("an eboot process (pid %d, \"%.19s\") is running, but its app info cannot be read (rc %#x): it "
+                    "cannot be recognised as the game\n", (int)ki->ki_pid, ki->ki_comm, (unsigned)air);
+            }
+        }
+        if (air == 0 && looks_like_title_id(ai.title_id)) {
+            const int ours = memcmp(ai.title_id, TITLE_ID, 9) == 0, eboot = strstr(ki->ki_comm, "eboot") != NULL;
+            int known = 0;
+            for (int k = 0; k < nseen; k++)
+                known |= memcmp(seen[k], ai.title_id, 9) == 0;
+            if ((eboot && !ours) || (ours && !eboot)) {
+                if (!known && nseen < 6) {
+                    memcpy(seen[nseen], ai.title_id, 9);
+                    seen[nseen++][9] = 0;
+                    if (ours)
+                        out("%s is running as \"%.19s\" (pid %d), not as an eboot process: not recognised as the game\n",
+                            TITLE_ID, ki->ki_comm, (int)ki->ki_pid);
+                    else
+                        out("a game is running with title ID %.9s (pid %d), not %s: this build only knows %s, nothing "
+                            "is done to it\n", ai.title_id, (int)ki->ki_pid, TITLE_ID, TITLE_ID);
+                }
+            }
+        }
+        p += ki->ki_structsize;
+    }
+    free(buf);
 }
 static int proc_alive(pid_t pid) {
     int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, (int)pid};
@@ -198,30 +273,50 @@ static uintptr_t lib_sym(pid_t pid, const char *const *libs, int nlibs, const ch
 /* the one payload (native/one) defines this: 1 = the game's code is the build these addresses are for */
 int M2INJ_VERIFY(int pid, uintptr_t base);
 #endif
+#ifdef M2INJ_PATCH
+/* the one payload (native/one/patches.inc) defines this: apply the game patches switched on, once per new game process
+ * and before anything else (the game check included); 0 = the game's code is not readable yet */
+int M2INJ_PATCH(int pid);
+#endif
 
 /* Try to install the hook on `pid`. Returns 1 if installed (or already ours), 0 if the process is not ready yet,
  * -1 (M2INJ_VERIFY builds only) if the game is not the build these addresses are for - nothing written. */
+static const char *g_why = ""; /* why the last try_install said "not ready yet" (the wait loop reports it) */
 static int try_install(pid_t pid, uintptr_t *data_out) {
     const uintptr_t base = (uintptr_t)kernel_dynlib_mapbase_addr(pid, 0);
-    if (!base)
+    if (!base) {
+        g_why = "its image base cannot be read yet";
         return 0;
+    }
     uint8_t stub[6];
-    if (rd(pid, base + VA_REG_STUB, stub, 6) != 0 || stub[0] != 0xff || stub[1] != 0x25)
+    if (rd(pid, base + VA_REG_STUB, stub, 6) != 0) {
+        g_why = "its code cannot be read (the RegisterBuffers2 stub)";
         return 0;
+    }
+    if (stub[0] != 0xff || stub[1] != 0x25) {
+        g_why = "the RegisterBuffers2 stub is not the expected jump (another game version?)";
+        return 0;
+    }
     int32_t disp = 0;
     memcpy(&disp, stub + 2, 4);
     const uintptr_t got = base + VA_REG_STUB + 6 + (intptr_t)disp;
-    if (got != base + VA_REG_GOT)
+    if (got != base + VA_REG_GOT) {
+        g_why = "the RegisterBuffers2 stub jumps through another slot (another game version?)";
         return 0;
+    }
     const uintptr_t cave = base + VA_CAVE, data = base + VA_DATA;
     uint64_t cur = 0;
-    if (rd(pid, got, &cur, 8) != 0)
+    if (rd(pid, got, &cur, 8) != 0) {
+        g_why = "its RegisterBuffers2 slot cannot be read";
         return 0;
+    }
     *data_out = data;
     if (cur == cave)
         return 1; /* already hooked */
-    if (!cur || (cur >= base && cur < base + VA_EBOOT_END))
+    if (!cur || (cur >= base && cur < base + VA_EBOOT_END)) {
+        g_why = "RegisterBuffers2 is not linked yet (normal for the first moments of a launch)";
         return 0; /* GOT not linked yet */
+    }
 #ifdef M2INJ_VERIFY
     if (!M2INJ_VERIFY((int)pid, base))
         return -1;
@@ -234,8 +329,10 @@ static int try_install(pid_t pid, uintptr_t *data_out) {
     const uintptr_t fdms = lib_sym(pid, kl, 3, "sceKernelGetDirectMemorySize");
     const uintptr_t fav = lib_sym(pid, kl, 3, "sceKernelAvailableDirectMemorySize");
     const uintptr_t fmp = lib_sym(pid, kl, 3, "mprotect");
-    if (!fa || !fm)
+    if (!fa || !fm) {
+        g_why = "the game's memory functions cannot be found";
         return 0;
+    }
 
     static uint8_t blob[VA_CAVE_END - VA_CAVE];
     memcpy(blob, reghook_blob, reghook_blob_len);
@@ -307,44 +404,95 @@ static int try_install(pid_t pid, uintptr_t *data_out) {
 #ifdef NO_LATE_ALLOC
     s.late_done = 1; /* control build: hook2 only logs the game's requests, it allocates nothing of ours */
 #endif
-    if (wr(pid, data, &s, sizeof(s)) != 0 || wr(pid, cave, blob, reghook_blob_len) != 0)
+    if (wr(pid, data, &s, sizeof(s)) != 0 || wr(pid, cave, blob, reghook_blob_len) != 0) {
+        g_why = "writing the hook into the game failed";
         return 0;
-    if (set_got(pid, got, cave) != 0)
+    }
+    if (set_got(pid, got, cave) != 0) {
+        g_why = "pointing RegisterBuffers2 at the hook failed";
         return 0;
+    }
     out("hooked pid %d (installed before/at startup)\n", pid);
     return 1;
 }
 
 int main(void) {
-    out("m2inj: launch-time injector. Close the game, then launch it now. Waiting up to %d s...\n", WAIT_LAUNCH_S);
+    if (m2inj_wait_launch_s < 0)
+        out("m2inj: launch-time injector, armed: waiting for the game launch (no time limit)...\n");
+    else
+        out("m2inj: launch-time injector. Close the game, then launch it now. Waiting up to %d s...\n",
+            m2inj_wait_launch_s);
     raise_rights();
     const uint32_t fw = kernel_get_fw_version();
     g_fw = fw_profile_for(fw);
+    char list[160] = ""; /* the rows this build has, from the table itself */
+    for (size_t i = 0; i < sizeof(FW_PROFILES) / sizeof(FW_PROFILES[0]); i++)
+        snprintf(list + strlen(list), sizeof(list) - strlen(list), "%s%s", i ? ", " : "", FW_PROFILES[i].name);
     if (!g_fw) {
-        out("firmware %#x has no profile in fw_profiles.h (supported: 13.00, 11.60): nothing done\nm2inj: done\n", fw);
-        return 1;
+        /* "has no profile in fw_profiles.h" is the auto-launcher's stop marker: keep it in this line */
+        out("firmware %#x has no profile in fw_profiles.h (%s; rows: %s): nothing done\nm2inj: done\n", fw,
+            (fw & 0xffff0000u) ? "this build refuses untested firmware" : "the firmware version could not be read",
+            list);
+        return 3; /* M2INJ_NO_PROFILE: the one payload explains it */
     }
-    out("firmware %#x -> profile %s%s\n", fw, g_fw->name, g_fw->tested ? "" : " (UNTESTED on this firmware)");
+    if (g_fw == &FW_GENERIC)
+        out("firmware %#x: no row in fw_profiles.h (rows: %s) - UNTESTED firmware, trying the generic recipe (the one "
+            "every row uses: %u buffers, memory type %u). Please report how it goes.\n",
+            fw, list, (unsigned)g_fw->nbuf, (unsigned)g_fw->mod_mem_type);
+    else
+        out("firmware %#x -> profile %s%s\n", fw, g_fw->name, g_fw->tested ? "" : " (UNTESTED on this firmware)");
     notify("Launch the game within %d seconds.", WAIT_LAUNCH_S);
     pid_t hooked = 0;
     uintptr_t data = 0;
-    const int iters = WAIT_LAUNCH_S * 1000 / POLL_MS;
-    for (int i = 0; i < iters && !hooked; i++) {
+    const int forever = m2inj_wait_launch_s < 0;
+    const int iters = forever ? 0 : m2inj_wait_launch_s * 1000 / POLL_MS;
+#ifdef M2INJ_PATCH
+    pid_t patched = 0;
+#endif
+    pid_t seen_pid = 0;
+    int seen_at = 0;
+    for (int i = 0; (forever || i < iters) && !hooked; i++) {
         pid_t pid = find_game();
+        if (pid <= 0 && i % (2000 / POLL_MS) == 0)
+            report_other_games();
+        if (pid > 0 && pid != seen_pid) {
+            seen_pid = pid;
+            seen_at = i;
+        }
+        /* a found game normally takes ~150 ms to hook: past 5 s say why not, then every 30 s (else a silent wait) */
+        const int since = pid > 0 ? (i - seen_at) * POLL_MS : 0;
+        const int tell = pid > 0 && since >= 5000 && (since - 5000) % 30000 < POLL_MS;
+#ifdef M2INJ_PATCH
+        if (pid > 0 && pid != patched) {
+            if (!M2INJ_PATCH((int)pid)) {
+                if (tell)
+                    out("found the game (pid %d) %d s ago, but its code cannot be read yet for the game patches - still "
+                        "trying\n", (int)pid, since / 1000);
+                sleep_ms(POLL_MS);
+                continue;
+            }
+            patched = pid;
+        }
+#endif
         const int t = pid > 0 ? try_install(pid, &data) : 0;
         if (t < 0) {
-            out("this game is not the build these addresses were made for: nothing written\nm2inj: done\n");
+            out("the game's code cave is not empty (a module is already resident): nothing written. Close the game and "
+                "send this again.\nm2inj: done\n");
             return 2;
         }
         if (t > 0)
             hooked = pid;
-        else
+        else {
+            if (tell)
+                out("found the game (pid %d) %d s ago; the launch hook cannot go in yet: %s - still trying\n", (int)pid,
+                    since / 1000, g_why);
             sleep_ms(POLL_MS);
-        if (i % (8000 / POLL_MS) == (8000 / POLL_MS) - 1)
-            out("...still watching for a fresh the game launch (%ds)\n", (i + 1) * POLL_MS / 1000);
+        }
+        if (!forever && i % (8000 / POLL_MS) == (8000 / POLL_MS) - 1)
+            out("...still watching for a fresh game launch (%ds)\n", (i + 1) * POLL_MS / 1000);
     }
     if (!hooked) {
-        out("no the game process became hookable in time\nm2inj: done\n");
+        out("no game process became hookable in time\nm2inj: done\n");
         return 1;
     }
     out("waiting for the game's startup registration (up to %d s)...\n", WAIT_REG_S);

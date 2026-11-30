@@ -82,6 +82,12 @@ reg_entry(uint64_t handle, uint64_t set_index, uint64_t start_index, uint64_t bu
                 s->map_rc[i] = ((map_t)s->fn_map)(&v, s->buf_bytes, 0x33, 0, phys, 0x20000);
                 s->buf_virt[i] = (uint64_t)(uintptr_t)v;
             }
+            /* a buffer we could not get (too little free memory on this console / firmware): stop taking memory and
+             * append none, so the game's own registration goes through unchanged and frame generation stays off */
+            if (s->alloc_rc[i] != 0 || s->map_rc[i] != 0 || !s->buf_virt[i]) {
+                s->want_expand = 0;
+                break;
+            }
         }
         /* ---- 13.00: place our direct memory at the TOP of [0, dms) ----
          * The game later allocates one contiguous 0x185c00000 (6228 MiB) WC_GARLIC block with
@@ -123,7 +129,10 @@ reg_entry(uint64_t handle, uint64_t set_index, uint64_t start_index, uint64_t bu
         struct vbuf ext[14];
         for (uint64_t i = 0; i < gc; i++) {
             ext[i] = gb[i];
-            if (i < 2 && !s->expanded)
+            /* on every registration, not only the first: a re-registration can bring different buffers (13.60 with
+             * HDR output: the third one has a NEW buffer 0, its buffer 1 is the old buffer 0), and the module reads
+             * these per frame - a stale address means copying a buffer the game no longer shows */
+            if (i < 2)
                 s->game_bufs[i] = gb[i].data;
         }
         for (uint64_t i = 0; i < n; i++) {
