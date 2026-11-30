@@ -102,6 +102,12 @@ static const struct fw_profile FW_PROFILES[] = {
      * because VI-Patch's FOV / Weather fix / Unlock hidden settings were in the code cave; both have to be off
      * ("PSSR off" applied, VI-Patch patches disabled) before the check passes. */
     {0x12020000u, "12.02", 0, 0, 4, 12, 0},
+    /* Base PS5, 13.20 (raw 0x13200006; issue #79, 2026-11-30, two runs): the slot RESOLVED at arm to 0x800299610
+     * both times (the address 12.40, 12.70 and 13.00 also report) and stayed there for 240 s (0 changes), so it
+     * goes in as the fallback too. The fallback upscaler was active. The game check FAILED only on the PSSR import
+     * stub, which that backport leaves alone; with "PSSR off" it PASSES (f0dbef4206a1328c), and the row was checked
+     * against native/m2r/tests/run_hook_fw_test.sh there. */
+    {0x13200000u, "13.20", 0, UINT64_C(0x800299610), 4, 12, 0},
 };
 static const struct fw_profile FW_GENERIC = {0, "unknown", 0, 0, 4, 12, 0};
 

@@ -223,6 +223,8 @@ int main(void) {
           "11.20 row, low-word revision");
     CHECK(fw_profile_for(0x12020005u) == fw_profile_for(0x12020000u) && fw_profile_for(0x12020005u) != &FW_GENERIC,
           "12.02 row, low-word revision");
+    CHECK(fw_profile_for(0x13200006u) == fw_profile_for(0x13200000u) && fw_profile_for(0x13200006u) != &FW_GENERIC,
+          "13.20 row, low-word revision");
     CHECK(fw_profile_for(0) == 0, "0 (version unreadable) must be refused");
     CHECK(fw_profile_for(0x0000ffffu) == 0, "a version with only the low word set must be refused");
     CHECK(FW_GENERIC.alloc2_fallback == 0 && FW_GENERIC.nbuf == 4 && FW_GENERIC.mod_mem_type == 12 &&
