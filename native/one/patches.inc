@@ -16,6 +16,13 @@
 #ifndef GP_FLAG_DIR
 #define GP_FLAG_DIR "/data" /* where the menu writes the switches; the host test points it at a temp dir */
 #endif
+/* The base build (SF_POOL_BYTES=0, baseps5.elf) is only for a base PS5, where the game's single 6236 MiB GPU block
+ * leaves ~76 MiB: without the "GPU memory -1 GiB" patch the game stops at start-up, and the menu that would switch it
+ * on needs the game to reach the world. So on that build the patch is a prerequisite, not an option: it is applied
+ * whether or not the switch exists, and the switch is created so the menu shows it. */
+#if defined(M3B3C_SF_POOL_BYTES) && M3B3C_SF_POOL_BYTES == 0
+#define GP_BASE_NEEDS_GPUMEM 1
+#endif
 
 static int gp_on(const char *id) {
     char p[64];
@@ -34,8 +41,17 @@ int one_patch_game(int pid) {
     if (!base)
         return 0;
     int want[GP_COUNT], n = 0, fps = 0;
+#ifdef GP_BASE_NEEDS_GPUMEM
+    int made_gpumem = 0;
+#endif
     for (int i = 0; i < GP_COUNT; i++) {
         want[i] = gp_on(GP_PATCHES[i].id);
+#ifdef GP_BASE_NEEDS_GPUMEM
+        if (!want[i] && strcmp(GP_PATCHES[i].id, "gpumem") == 0) {
+            want[i] = 1;
+            made_gpumem = 1;
+        }
+#endif
         if (want[i] && gp_is_fps(GP_PATCHES[i].id) && fps++) {
             out("game patches: %s also switched on - only one frame-rate patch at a time, skipped\n", GP_PATCHES[i].id);
             want[i] = 0;
@@ -46,6 +62,10 @@ int one_patch_game(int pid) {
         out("game patches: none switched on\n");
         return 1;
     }
+#ifdef GP_BASE_NEEDS_GPUMEM
+    if (made_gpumem)
+        out("game patches: base build - \"GPU memory -1 GiB\" is required, switched on\n");
+#endif
     uint8_t cur[64];
     for (int i = 0; i < GP_COUNT; i++) /* readable yet? */
         if (want[i] && rd((pid_t)pid, base + GP_PATCHES[i].lines[0].addr - GP_BASE, cur, GP_PATCHES[i].lines[0].len) != 0)
@@ -83,6 +103,13 @@ int one_patch_game(int pid) {
             what = ok == p->nlines ? "applied" : "FAILED to write (partly applied)";
             if (ok == p->nlines) {
                 applied++;
+#ifdef GP_BASE_NEEDS_GPUMEM
+                if (made_gpumem && strcmp(p->id, "gpumem") == 0) {
+                    char fp[64];
+                    snprintf(fp, sizeof(fp), GP_FLAG_DIR "/ps5-fg-patch-gpumem");
+                    (void)mkdir(fp, 0777); /* the menu shows it on, and it stays on for later launches */
+                }
+#endif
                 if (strlen(done) + strlen(p->id) + 3 < sizeof(done))
                     snprintf(done + strlen(done), sizeof(done) - strlen(done), "%s%s", done[0] ? ", " : "", p->id);
             }

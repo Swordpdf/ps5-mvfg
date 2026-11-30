@@ -21,6 +21,13 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+/* the base build (SF_POOL_BYTES=0) applies the GPU memory patch by itself: the same suite checks that too */
+#if defined(M3B3C_SF_POOL_BYTES) && M3B3C_SF_POOL_BYTES == 0
+#define TEST_BASE 1
+#else
+#define TEST_BASE 0
+#endif
+
 #define IMG_BASE 0x400000u
 #define IMG_END 0x0b000000u /* past the last site (0x0afab4a0 + 8) */
 #define IMG_BYTES ((size_t)(IMG_END - IMG_BASE))
@@ -160,11 +167,22 @@ int main(void) {
     }
     g_base = (uintptr_t)g_img; /* the image starts at the eboot base: base + addr - GP_BASE == g_img + addr - IMG_BASE */
 
-    /* 1. nothing switched on: nothing written, and the call says it is done */
+    /* 1. nothing switched on: nothing written, and the call says it is done - except on a base build, where the GPU
+     * memory patch is a prerequisite and is applied (and its switch created, so the menu shows it) */
     img_reset();
     uint64_t h0 = img_hash();
     CHECK(one_patch_game(999999) == 1);
+#if TEST_BASE
+    CHECK(patch_is("gpumem", 1));
+    {
+        char fp[300];
+        struct stat st;
+        snprintf(fp, sizeof(fp), "%s/ps5-fg-patch-gpumem", g_flags);
+        CHECK(stat(fp, &st) == 0);
+    }
+#else
     CHECK(img_hash() == h0);
+#endif
 
     /* 2. one patch: exactly its sites, at base + (addr - 0x400000) */
     img_reset();
@@ -270,6 +288,6 @@ int main(void) {
     int sites = 0;
     for (int i = 0; i < GP_COUNT; i++)
         sites += (int)GP_PATCHES[i].nlines;
-    printf("all checks passed (%d patches, %d sites)\n", GP_COUNT, sites);
+    printf("all checks passed (%d patches, %d sites%s)\n", GP_COUNT, sites, TEST_BASE ? ", base build" : "");
     return 0;
 }

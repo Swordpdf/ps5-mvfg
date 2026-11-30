@@ -11,3 +11,7 @@ trap 'rm -rf "$FLAGS" "$B"' EXIT
 "$CC" -O1 -Wall -Wextra -Werror -DGP_FLAG_DIR="\"$FLAGS\"" \
   -o "$B/patch_test" "$HERE/patch_test.c"
 "$B/patch_test"
+# the same suite on the base build (SF_POOL_BYTES=0): it must apply the GPU memory patch by itself
+"$CC" -O1 -Wall -Wextra -Werror -DGP_FLAG_DIR="\"$FLAGS\"" -DM3B3C_SF_POOL_BYTES=0ULL \
+  -o "$B/patch_test_base" "$HERE/patch_test.c"
+"$B/patch_test_base"
