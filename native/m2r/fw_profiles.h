@@ -71,7 +71,9 @@ static const struct fw_profile FW_PROFILES[] = {
      * upscaler (eboot+0xb3d2db0). The second allocator's GOT slot is already resolved at arm, to 0x80028d670 in
      * all three runs, unchanged over 240 s; 13.00's 0x800299610 is mapped but none of the memory functions. The
      * fallback is the probe's (both history runs agree) and is only used if the slot is ever lazy at arm.
-     * No frame generation session yet: tested stays 0. Requires "PSSR off". */
+     * Base PS5 session with "PSSR off" + "GPU memory -1 GiB" and an SF_POOL_BYTES=0 build (v0.4 module): 6 buffers in
+     * one call, mvfg (HDR) at 59.97 Hz for 54 s, 28.9 real + 28.3 generated fps, no timeouts or build failures.
+     * Short session: tested stays 0. Requires "PSSR off" (and, on a base PS5, the GPU memory patch). */
     {0x10200000u, "10.20", 0, UINT64_C(0x80028d670), 4, 12, 0},
 };
 static const struct fw_profile FW_GENERIC = {0, "unknown", 0, 0, 4, 12, 0};

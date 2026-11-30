@@ -1,0 +1,31 @@
+pssroff: PSSR off for the game 01.002.001 (eboot+0x8f67550 -> 31 c0 c3), firmware 0x10200006
+pid 296: GPU memory -1 GiB patched 10/10 sites
+pid 296: PSSR off applied
+pid 323: GPU memory -1 GiB patched 10/10 sites
+pid 323: PSSR off applied
+pid 360: GPU memory -1 GiB patched 10/10 sites
+pid 360: PSSR off applied
+pid 387: GPU memory -1 GiB patched 10/10 sites
+pid 387: PSSR off applied
+pid 414: GPU memory -1 GiB patched 10/10 sites
+pid 414: PSSR off applied
+pid 441: GPU memory -1 GiB patched 10/10 sites
+pid 441: PSSR off applied
+pid 468: GPU memory -1 GiB patched 10/10 sites
+pid 468: PSSR off applied
+pid 490: GPU memory -1 GiB patched 10/10 sites
+pid 490: PSSR off applied
+pid 515: GPU memory -1 GiB patched 10/10 sites
+pid 515: PSSR off applied
+pid 537: GPU memory -1 GiB patched 10/10 sites
+pid 537: PSSR off applied
+pid 563: GPU memory -1 GiB patched 10/10 sites
+pid 563: PSSR off applied
+pid 590: GPU memory -1 GiB patched 10/10 sites
+pid 590: PSSR off applied
+pid 618: GPU memory -1 GiB patched 10/10 sites
+pid 618: PSSR off applied
+pid 647: GPU memory -1 GiB patched 10/10 sites
+pid 647: PSSR off applied
+pid 665: GPU memory -1 GiB patched 10/10 sites
+pid 665: PSSR off applied
