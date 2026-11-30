@@ -192,7 +192,7 @@ static void measure_refresh(int32_t handle)
     /* the owner can force one generated frame at 120 Hz (e.g. 60 fps base): the file's existence */
     {
         struct stat st;
-        if (stat("/data/ps5-fg-x2", &st) == 0)
+        if (fg_stat("/data/ps5-fg-x2", &st) == 0)
             gens = 1, g_period_ticks = g_vblank_ticks * 2;
     }
     g_gens = gens;
@@ -211,7 +211,7 @@ static void measure_refresh(int32_t handle)
 static bool fg_wanted(void)
 {
     struct stat st;
-    return stat(FG_OFF_FLAG, &st) != 0;
+    return fg_stat(FG_OFF_FLAG, &st) != 0;
 }
 
 /* the live switches, read with the toggle (twice a second): how many generated frames per real one
@@ -222,9 +222,9 @@ static void poll_live_switches(void)
 {
     struct stat st;
     uint32_t want = g_gens_auto;
-    if (stat("/data/ps5-fg-gens0", &st) == 0)
+    if (fg_stat("/data/ps5-fg-gens0", &st) == 0)
         want = 0;
-    else if (stat("/data/ps5-fg-gens1", &st) == 0)
+    else if (fg_stat("/data/ps5-fg-gens1", &st) == 0)
         want = 1;
     if (want != g_gens)
     {
@@ -241,8 +241,8 @@ static void poll_live_switches(void)
     /* the driver's two live switches (patch_driver_ps5flags.py): no suspend point per submission step, no
      * in-stream barrier per compute dispatch - A/B levers for the ~10 ms the game loses per frame (item 39) */
     {
-        const uint32_t flags = (stat("/data/ps5-fg-nosuspend", &st) == 0 ? 1u : 0u) |
-                               (stat("/data/ps5-fg-nobarrier", &st) == 0 ? 2u : 0u);
+        const uint32_t flags = (fg_stat("/data/ps5-fg-nosuspend", &st) == 0 ? 1u : 0u) |
+                               (fg_stat("/data/ps5-fg-nobarrier", &st) == 0 ? 2u : 0u);
         if (flags != g_driver_flags && g_vkdevice)
         {
             ps5vk_ps5_set_flags(g_vkdevice, flags);
@@ -251,7 +251,7 @@ static void poll_live_switches(void)
             g_driver_flags = flags;
         }
     }
-    const bool gate = stat("/data/ps5-fg-gate", &st) == 0;
+    const bool gate = fg_stat("/data/ps5-fg-gate", &st) == 0;
     if (gate != g_gate_wanted)
     {
         g_gate_wanted = gate;

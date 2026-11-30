@@ -263,6 +263,15 @@ int M2INJ_VERIFY(int pid, uintptr_t base);
 int M2INJ_PATCH(int pid);
 #endif
 
+#ifdef M2INJ_EARLY
+/* called on every poll once the game process exists, before the launch hook: 1 = nothing more needed early for this
+ * process, 0 = still waiting for its code to be mapped (poll fast, M2INJ_EARLY_POLL_MS, on that pid only) */
+int M2INJ_EARLY(int pid);
+#ifndef M2INJ_EARLY_POLL_MS
+#define M2INJ_EARLY_POLL_MS 2
+#endif
+#endif
+
 /* Try to install the hook on `pid`. Returns 1 if installed (or already ours), 0 if the process is not ready yet,
  * -1 (M2INJ_VERIFY builds only) if the game is not the build these addresses are for - nothing written. */
 static const char *g_why = ""; /* why the last try_install said "not ready yet" (the wait loop reports it) */
@@ -428,34 +437,53 @@ int main(void) {
     pid_t hooked = 0;
     uintptr_t data = 0;
     const int forever = m2inj_wait_launch_s < 0;
-    const int iters = forever ? 0 : m2inj_wait_launch_s * 1000 / POLL_MS;
+    const long limit_ms = (long)m2inj_wait_launch_s * 1000L;
 #ifdef M2INJ_PATCH
     pid_t patched = 0;
 #endif
-    pid_t seen_pid = 0;
-    int seen_at = 0;
-    for (int i = 0; (forever || i < iters) && !hooked; i++) {
-        pid_t pid = find_game();
-        if (pid <= 0 && i % (2000 / POLL_MS) == 0)
+    /* Poll the process list every POLL_MS. M2INJ_EARLY builds: once the game process exists and still needs its
+     * early step (its code not mapped yet), poll only that pid, every M2INJ_EARLY_POLL_MS, without listing processes;
+     * that window is the game's library loading, well under a second. M2INJ_PATCH (the launch-time game patches) runs
+     * once per new process, before the early step and the check. */
+    pid_t known = 0;
+    int early_pending = 0;
+    long last_other = -2000; /* report_other_games: every 2 s while no game is found */
+    long seen_at = 0, next_tell = 0;
+    for (long ms = 0; (forever || ms < limit_ms) && !hooked;) {
+        pid_t pid = known > 0 && proc_alive(known) ? known : find_game();
+        if (pid != known) {
+            known = pid;
+            early_pending = pid > 0;
+            seen_at = ms;
+            next_tell = ms + 5000;
+        }
+        if (pid <= 0 && ms - last_other >= 2000) {
             report_other_games();
-        if (pid > 0 && pid != seen_pid) {
-            seen_pid = pid;
-            seen_at = i;
+            last_other = ms;
         }
         /* a found game normally takes ~150 ms to hook: past 5 s say why not, then every 30 s (else a silent wait) */
-        const int since = pid > 0 ? (i - seen_at) * POLL_MS : 0;
-        const int tell = pid > 0 && since >= 5000 && (since - 5000) % 30000 < POLL_MS;
+        const long since = pid > 0 ? ms - seen_at : 0;
+        const int tell = pid > 0 && ms >= next_tell;
+        if (tell)
+            next_tell = ms + 30000;
 #ifdef M2INJ_PATCH
         if (pid > 0 && pid != patched) {
-            if (!M2INJ_PATCH((int)pid)) {
+            if (!M2INJ_PATCH((int)pid)) { /* the game's code is not readable yet: wait and retry this pid */
                 if (tell)
-                    out("found the game (pid %d) %d s ago, but its code cannot be read yet for the game patches - still "
+                    out("found the game (pid %d) %ld s ago, but its code cannot be read yet for the game patches - still "
                         "trying\n", (int)pid, since / 1000);
                 sleep_ms(POLL_MS);
+                ms += POLL_MS;
                 continue;
             }
             patched = pid;
         }
+#endif
+#ifdef M2INJ_EARLY
+        if (pid > 0 && early_pending)
+            early_pending = !M2INJ_EARLY((int)pid);
+#else
+        (void)early_pending;
 #endif
         const int t = pid > 0 ? try_install(pid, &data) : 0;
         if (t < 0) {
@@ -463,16 +491,22 @@ int main(void) {
                 "send this again.\nm2inj: done\n");
             return 2;
         }
-        if (t > 0)
+        if (t > 0) {
             hooked = pid;
-        else {
-            if (tell)
-                out("found the game (pid %d) %d s ago; the launch hook cannot go in yet: %s - still trying\n", (int)pid,
-                    since / 1000, g_why);
-            sleep_ms(POLL_MS);
+            break;
         }
-        if (!forever && i % (8000 / POLL_MS) == (8000 / POLL_MS) - 1)
-            out("...still watching for a fresh game launch (%ds)\n", (i + 1) * POLL_MS / 1000);
+        if (tell)
+            out("found the game (pid %d) %ld s ago; the launch hook cannot go in yet: %s - still trying\n", (int)pid,
+                since / 1000, g_why);
+#ifdef M2INJ_EARLY
+        const int step = early_pending ? M2INJ_EARLY_POLL_MS : POLL_MS;
+#else
+        const int step = POLL_MS;
+#endif
+        sleep_ms(step);
+        if (!forever && (ms + step) / 8000 != ms / 8000)
+            out("...still watching for a fresh game launch (%lds)\n", (ms + step) / 1000);
+        ms += step;
     }
     if (!hooked) {
         out("no game process became hookable in time\nm2inj: done\n");

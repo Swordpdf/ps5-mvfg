@@ -49,6 +49,11 @@ int m3b3c_main(void);
 #define VA_STUB 0x8f6af80u                         /* fallback counting stub in the cave's gap after the reghook blob (0x8f6a000 + 3877 bytes; m2r/build.sh checks it ends before here) */
 #define VA_STUB_PSSR 0x8f6afa0u                    /* PSSR counting stub in the cave's gap */
 #define VA_STUB_END 0x8f6b000u                     /* m3b3c's threadblob starts here */
+/* the active upscaler and the two known objects (mvview.inc MV_ACTIVE_ADDR / MV_OBJ_FALLBACK / MV_OBJ_PSSR): logged
+ * only - both upscalers are counted and hooked (#73) */
+#define VA_UPSCALER_ACTIVE 0xb3d2138u
+#define VA_UPSCALER_FALLBACK 0xb3d2db0u
+#define VA_UPSCALER_PSSR 0xb3d2b70u
 #define VA_ALLOC_DATA 0xe7c7000u          /* m3b3c's alloc_shared */
 #define VA_EBOOT_END 0xe7c8000u
 #define VA_COUNT (VA_EBOOT_END - 8u)      /* the stub's call counter: the image's last 8 bytes, past both structs */
@@ -393,7 +398,7 @@ static int wait_for_world(pid_t pid, uintptr_t base) {
     }
     out("waiting for the game world (counting upscaler calls: fallback=%d PSSR=%d; menus and loading do not call it)...\n",
         hooked[0], hooked[1]);
-    uint64_t last = 0, calls = 0;
+    uint64_t last = 0, calls = 0, active_seen = 0;
     int run = 0, world = 0;
     const int samples = WORLD_MAX_S * 1000 / WORLD_SAMPLE_MS;
     for (int i = 0; i < samples; i++) {
@@ -404,6 +409,21 @@ static int wait_for_world(pid_t pid, uintptr_t base) {
         if (proc_stopped(pid) < 0) {
             out("the game closed (or crashed) while waiting, upscaler calls %lu\n", (unsigned long)calls);
             return 0;
+        }
+        /* which upscaler the game chose - logged only: both are counted and hooked (#73) */
+        uint64_t active = 0;
+        if (rd(pid, base + VA_UPSCALER_ACTIVE, &active, 8) == 0 && active != 0 && active != active_seen) {
+            active_seen = active;
+            out("the game's active upscaler: %#lx (%s)\n", (unsigned long)active,
+                active == base + VA_UPSCALER_FALLBACK ? "the fallback"
+                : active == base + VA_UPSCALER_PSSR   ? "PSSR"
+                                                      : "unknown");
+        }
+        static int flag_seen = -1;
+        uint8_t pf = 0xff;
+        if (rd(pid, base + VA_PRO_FLAG, &pf, 1) == 0 && pf != flag_seen) {
+            flag_seen = pf;
+            out("the kept console-mode answer is now %u\n", pf);
         }
         rd(pid, count, &calls, 8);
         watch_registrations(pid, base, "waiting for the world"); /* item 62 */
@@ -588,6 +608,10 @@ int main(void) {
         return 1;
     }
     out("launch hooked: pid %d, %lu display buffers\n", (int)pid, (unsigned long)rs.final_count);
+    uint64_t act0 = 0;
+    (void)rd(pid, base + VA_UPSCALER_ACTIVE, &act0, 8);
+    out("active upscaler at the registration: %#lx (fallback object %#lx, PSSR object %#lx)\n", (unsigned long)act0,
+        (unsigned long)(base + VA_UPSCALER_FALLBACK), (unsigned long)(base + VA_UPSCALER_PSSR));
     watch_registrations(pid, base, "at launch"); /* item 62: the first one, as a baseline */
     if (!wait_for_world(pid, base)) {
         out("ps5-fg: done\n");

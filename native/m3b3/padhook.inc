@@ -50,7 +50,7 @@ static void padhook_poll(void)
     {
         struct stat st;
         g_pad_tried = true;
-        g_pad_on = stat("/data/ps5-fg-testpad", &st) == 0;
+        g_pad_on = fg_stat("/data/ps5-fg-testpad", &st) == 0;
         if (g_pad_on)
             flog("/data/ps5-worker.txt", "pad: test commands on (/data/ps5-fg-testpad); commands in /data/ps5-fg-pad.txt\n");
     }

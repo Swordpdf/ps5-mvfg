@@ -2,6 +2,7 @@
 #define M2INJ_VERIFY one_verify_game /* ps5fg.c (checks.inc): the game-version check before any write */
 #define M2INJ_PATCH one_patch_game   /* ps5fg.c (patches.inc): the game patches switched on, before the check */
 #define M2INJ_LOG one_log_line       /* ps5fg.c: m2inj's lines in the loader log too (players read that file) */
+#define M2INJ_EARLY one_early       /* ps5fg.c (checks.inc): 13.60: the PSSR stub, the moment the game's code is mapped */
 #define main m2inj_main
 int m2inj_main(void);
 #include "m2inj.c"

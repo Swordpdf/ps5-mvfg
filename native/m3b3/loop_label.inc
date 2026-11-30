@@ -79,7 +79,7 @@ static int32_t flip_retry(int32_t handle, int32_t index, int32_t mode, int64_t a
 static bool fg_wanted(void)
 {
     struct stat st;
-    return stat(FG_OFF_FLAG, &st) != 0;
+    return fg_stat(FG_OFF_FLAG, &st) != 0;
 }
 
 /* a pause, not an error: the hook forwards the game's own flips again at once, the worker drains

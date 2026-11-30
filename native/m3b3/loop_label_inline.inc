@@ -262,7 +262,7 @@ static void measure_refresh(int32_t handle)
     /* the owner can force one generated frame at 120 Hz (e.g. 60 fps base): the file's existence */
     {
         struct stat st;
-        if (stat("/data/ps5-fg-x2", &st) == 0)
+        if (fg_stat("/data/ps5-fg-x2", &st) == 0)
             gens = 1, g_period_ticks = g_vblank_ticks * 2;
     }
     g_gens = gens;
@@ -285,7 +285,7 @@ static bool fg_wanted(void)
     if (g_fg_fmt_block)
         return false; /* mvfg.inc: the game's display format no longer matches our registered buffers */
 #endif
-    return stat(FG_OFF_FLAG, &st) != 0;
+    return fg_stat(FG_OFF_FLAG, &st) != 0;
 }
 /* why fg_wanted() said no, for the pause's counters line */
 static const char *fg_off_reason(void)
@@ -306,9 +306,9 @@ static void poll_live_switches(void)
     struct stat st;
     menu_poll(); /* the menu's changed values -> the switches read below (they apply at once) */
     uint32_t want = g_gens_auto;
-    if (stat("/data/ps5-fg-gens0", &st) == 0)
+    if (fg_stat("/data/ps5-fg-gens0", &st) == 0)
         want = 0;
-    else if (stat("/data/ps5-fg-gens1", &st) == 0)
+    else if (fg_stat("/data/ps5-fg-gens1", &st) == 0)
         want = 1;
     if (want != g_gens)
     {
@@ -325,8 +325,8 @@ static void poll_live_switches(void)
     /* the driver's two live switches (patch_driver_ps5flags.py): no suspend point per submission step, no
      * in-stream barrier per compute dispatch - A/B levers for the ~10 ms the game loses per frame (item 39) */
     {
-        const uint32_t flags = (stat("/data/ps5-fg-nosuspend", &st) == 0 ? 1u : 0u) |
-                               (stat("/data/ps5-fg-nobarrier", &st) == 0 ? 2u : 0u);
+        const uint32_t flags = (fg_stat("/data/ps5-fg-nosuspend", &st) == 0 ? 1u : 0u) |
+                               (fg_stat("/data/ps5-fg-nobarrier", &st) == 0 ? 2u : 0u);
         if (flags != g_driver_flags && g_vkdevice)
         {
             ps5vk_ps5_set_flags(g_vkdevice, flags);
@@ -336,7 +336,7 @@ static void poll_live_switches(void)
         }
     }
     {
-        const bool cap = stat("/data/ps5-fg-capture", &st) == 0;
+        const bool cap = fg_stat("/data/ps5-fg-capture", &st) == 0;
         if (cap && !g_capture_flag_seen)
         {
             g_capture_index = 0;
@@ -349,7 +349,7 @@ static void poll_live_switches(void)
         g_capture_flag_seen = cap;
     }
     {
-        const bool ring = stat("/data/ps5-fg-onecmd", &st) != 0;
+        const bool ring = fg_stat("/data/ps5-fg-onecmd", &st) != 0;
         if (ring != g_cmd_ring_on)
         {
             g_cmd_ring_on = ring;
@@ -360,14 +360,14 @@ static void poll_live_switches(void)
         }
     }
     {
-        const bool hide = stat("/data/ps5-fg-hidegens", &st) == 0;
+        const bool hide = fg_stat("/data/ps5-fg-hidegens", &st) == 0;
         if (hide != g_hide_gens)
         {
             g_hide_gens = hide;
             flog("/data/ps5-worker.txt", "live: generated frames %s\n", hide ? "HIDDEN (chains still inline)" : "shown");
         }
     }
-    const bool gate = stat("/data/ps5-fg-gate", &st) == 0;
+    const bool gate = fg_stat("/data/ps5-fg-gate", &st) == 0;
     if (gate != g_gate_wanted)
     {
         g_gate_wanted = gate;

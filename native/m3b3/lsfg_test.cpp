@@ -20,6 +20,7 @@ extern "C" void ps5vk_ps5_set_pool(void *base, uint64_t bytes);
 #include <ucontext.h>
 
 #define LSFG_FOLDER "/data/ps5-lsfg"
+#include "fgflags.inc" /* the /data/ps5-fg-* switches, snapshot at load (13.60 sandbox) */
 #define LSFG_W 3840u
 #define LSFG_H 2160u
 #define LSFG_FORMAT VK_FORMAT_R8G8B8A8_UNORM
@@ -414,11 +415,11 @@ static float flow_scale_wanted(void)
 {
     /* every build reads the flags (a base PS5's GPU does not fit the 30->60 chain at 1.0 next to the game) */
     struct stat st;
-    if (stat("/data/ps5-fg-flow100", &st) == 0)
+    if (fg_stat("/data/ps5-fg-flow100", &st) == 0)
         return 1.0f;
-    if (stat("/data/ps5-fg-flow75", &st) == 0)
+    if (fg_stat("/data/ps5-fg-flow75", &st) == 0)
         return 0.75f;
-    if (stat("/data/ps5-fg-flow50", &st) == 0)
+    if (fg_stat("/data/ps5-fg-flow50", &st) == 0)
         return 0.5f;
     return G6_FLOW_SCALE;
 }
@@ -1489,6 +1490,7 @@ extern "C" __attribute__((visibility("default"))) int module_start(long argc, co
 
     /* The threadblob calls the entry as `entry(s)` (one arg), so the shared struct
      * arrives in rdi = argc, not in rsi = argp. Read it from argc. */
+    fg_switches_snapshot(); /* while /data is visible (13.60: before the loader restores the sandbox) */
     const struct alloc_shared *sh = (const struct alloc_shared *)(uintptr_t)argc;
 #ifdef G6_HAS_MENU
     g_menu_ash = sh; /* the stats overlay's sensor functions (menu.inc) */
@@ -1750,6 +1752,8 @@ extern "C" __attribute__((visibility("default"))) int module_start(long argc, co
     if (lsfg::LoadShaderModules(path, modules) != lsfg::LosslessStatus::Ok)
         return 9;
     mark(6);
+    if (sh) /* the DLL is read: the loader can restore the game's own sandbox root now (saves work during the rest) */
+        ((struct alloc_shared *)(uintptr_t)sh)->dll_read = 1;
 
     /* 4. the LSFG backend */
     if (!vkGetPhysicalDeviceFormatProperties) return 12;

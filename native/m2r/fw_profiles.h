@@ -29,11 +29,14 @@ struct fw_profile {
     uint32_t nbuf;            /* display buffers appended to the game's 2 (the frame loop needs 4) */
     uint32_t mod_mem_type;    /* direct-memory type for the module region (0xFF = mmap) */
     uint32_t want_mod_region; /* 1 = the reghook pre-allocates the module region + pool at registration */
+    uint32_t unjail_for_data; /* 1 = this firmware's backport can hide /data from the game (m3b3c lends the real root
+                               * for the module load, only when the game is actually jailed from it, then restores it:
+                               * a lasting change broke saving). 0 = never lend. */
 };
 
 static const struct fw_profile FW_PROFILES[] = {
     /* the author's console: PS5 Pro, 13.00, backport shim - the values the original code had */
-    {0x13000000u, "13.00", 1, UINT64_C(0x800299610), 4, 12, 0},
+    {0x13000000u, "13.00", 1, UINT64_C(0x800299610), 4, 12, 0, 0},
     /* 13.00's library address does not apply, the rest is 13.00's recipe (which its comments say behaves "exactly
      * like 11.40" under the backport shim). fwprobe on a PS5 Pro, 11.60 (2026-11-29, 2 runs): the allocator slot is
      * already resolved when m2inj arms (0x8003146c0 both runs), so no fallback is needed; 0x800299610 is mapped but
@@ -44,13 +47,13 @@ static const struct fw_profile FW_PROFILES[] = {
      * check (FP_HASH exactly) and uses the fallback upscaler. In a 40 -> 120 session the game registered its display
      * buffers twice (fixed in reghook.c); frame generation then ran, with flicker and FPS drops still to solve, so
      * tested stays 0. */
-    {0x11600000u, "11.60", 0, 0, 4, 12, 0},
+    {0x11600000u, "11.60", 0, 0, 4, 12, 0, 0},
     /* a base PS5 on 11.40 (2026-11-29, PR #15): the second allocator's GOT slot is already resolved at arm
      * (0x800295610 every run), so no fallback; 4 buffers, type 12, no early region - the values every session there
      * ran with. Requires the "GPU memory -1 GiB (base PS5)" game patch (patches/PPSA38500.xml): a base PS5 has ~76 MiB
      * spare after the game's single 6236 MiB block, which is not enough for the display buffers. With that patch a full
      * session ran at 2560x1440, HDR auto-detected: 28.9 real + 28.6 generated fps (docs/base-ps5-11.40). */
-    {0x11400000u, "11.40", 1, 0, 4, 12, 0},
+    {0x11400000u, "11.40", 1, 0, 4, 12, 0, 0},
     /* a PS5 Pro on 13.60 (0x13600007; 2026-11-30, issue #20), PKG install, with the 5.xx+ backport that carries the
      * bp_helper shim (fakelib/libSceRtc.sprx + bp_helper.bind; its eboot already has the PSSR stub, so the game check
      * matches FP_HASH exactly). allocmon: the second allocator's GOT slot is already resolved at arm, to 0x800299610
@@ -58,8 +61,12 @@ static const struct fw_profile FW_PROFILES[] = {
      * 1106 MiB free, so the 13.00 recipe fits: 4 buffers registered in one call (rc 0), module region + 1 GiB pool
      * allocated late. Sessions: 30 -> 60 on a 60 Hz TV, SDR, LSFG (29.4 real + 29.3 generated fps) and mvfg
      * (the fg-mvfg flag directory: 30.0 + 29.9). Without a backport 13.60 leaves ~135 MiB after the game's blocks
-     * (PSSR off alone does not change that), so the backport is required. Short sessions only, so tested stays 0. */
-    {0x13600000u, "13.60", 0, UINT64_C(0x800299610), 4, 12, 0},
+     * (PSSR off alone does not change that), so the backport is required. Short sessions only, so tested stays 0.
+     * unjail_for_data = 1: a different 13.60 backport (the bp-shim one, issue #20) hides /data from the game, so the
+     * module image read comes back open-failed (image_loaded 3) and saving needs the real root lent for the load.
+     * m3b3c lends it only when the game is actually jailed from the real root (this console is not), then restores it
+     * as soon as the module has read the DLL, so a console whose game already sees /data is unaffected. */
+    {0x13600000u, "13.60", 0, UINT64_C(0x800299610), 4, 12, 0, 1},
     /* (after the existing rows: tests/hook_fw_test.c expects 13.00 first and 11.60 second)
      * Base PS5, 4.50 (raw 0x04500005, 2026-11-30): two read-only fwprobe launches observed a
      * matching game fingerprint, the fallback upscaler, and the second allocator already resolved
@@ -68,9 +75,9 @@ static const struct fw_profile FW_PROFILES[] = {
      * A 229 s mvfg session at 119.88 Hz ran at 29.9 real + 59.4 generated fps, with no marker
      * timeouts or command-build failures. Short session, visual quality unconfirmed: tested stays 0.
      * Base-console builds require SF_POOL_BYTES=0 and the base PS5 GPU-memory game patch. */
-    {0x04500000u, "4.50", 0, 0, 4, 12, 0},
+    {0x04500000u, "4.50", 0, 0, 4, 12, 0, 0},
 };
-static const struct fw_profile FW_GENERIC = {0, "unknown", 0, 0, 4, 12, 0};
+static const struct fw_profile FW_GENERIC = {0, "unknown", 0, 0, 4, 12, 0, 0};
 
 /* the firmware's row; &FW_GENERIC for a firmware with no row (untested); NULL = the version could not be read, or no
  * row in a FW_REFUSE_UNKNOWN build */

@@ -612,15 +612,15 @@ int main(void) {
         }
         const int stable = seen && have_prev && prev == seen;
         out("ROW for native/m2r/fw_profiles.h (FW_PROFILES[]):\n");
-        out("    {%#010xu, \"%x.%02x\", 0, %s%#lx%s, 4, 12, 0}, /* fwprobe: game check %s; allocator slot %s */\n",
+        out("    {%#010xu, \"%x.%02x\", 0, %s%#lx%s, 4, 12, 0, 0}, /* fwprobe: game check %s; allocator slot %s */\n",
             m, m >> 24, (m >> 16) & 0xff, stable ? "UINT64_C(" : "", stable ? (unsigned long)seen : 0UL,
             stable ? ")" : "", gc ? "PASS" : "differs",
             !seen ? "never resolved (fallback 0)"
                   : stable ? "resolved to the same address as the last run (fallback set)"
                            : have_prev ? "resolved to a DIFFERENT address than the last run: not stable, fallback 0"
                                        : "resolved; run fwprobe once more to see if the address is stable");
-        out("  (4, 12, 0 = 13.00's buffers / memory type / no early region, copied: set tested = 1 only after a full "
-            "session works)\n");
+        out("  (4, 12, 0, 0 = 13.00's buffers / memory type / no early region / no un-jail, copied: set tested = 1 only after a "
+            "full session works)\n");
     }
     out("results: %s (and %s)\nfwprobe: done\n", g_run_path, LOG_PATH);
     notify("fwprobe: done.\nfirmware %s, game check %s, upscaler %s, allocator slot %s.\nSaved %s",

@@ -37,6 +37,7 @@
 
 #include "threadblob_blob.h"
 #include "alloc_shared.h"
+#include "fw_profiles.h" /* per-firmware: unjail_for_data */
 #include "reg_shared.h" /* the reghook's struct: read mod_region (the pre-allocated module region) */
 
 /* the embedded ps5vk module (mod-native.elf) as a raw binary object (ld -r -b binary) */
@@ -195,6 +196,60 @@ static int g_verdict = 1;
 static void sleep_ms(long ms) {
     struct timespec ts = {ms / 1000, (ms % 1000) * 1000000L};
     nanosleep(&ts, NULL);
+}
+
+/* The game's sandbox root. One 13.60 backport (issue #20, the bp-shim one) hides /data from the game: its thread
+ * cannot open the module image (image_loaded 3) and the module cannot read /data/ps5-lsfg/Lossless.dll. There, the
+ * game process gets the real root as its root/jail dir just for the load, then its own root/jail dir go back, so its
+ * sandbox paths (/savedata0 for saves and autosave, /app0, ...) resolve again (a lasting change broke saving).
+ *
+ * This is NOT keyed on the firmware alone: fw_profiles.h unjail_for_data only says "this firmware's backport can hide
+ * /data". Whether a given console's game actually is jailed from the real root is checked at run time
+ * (game_jailed_from_root): a 13.60 console whose game already sees /data (#21's 5.xx+ backport) is left untouched.
+ * The real root's vnode is not referenced while it is lent, and the saved directories are restored unchanged, so the
+ * reference counts are left as they were. The window is kept short: the loader restores it as soon as the module
+ * reports it has read the DLL (alloc_shared.dll_read), not after all of module_start. After the restore the module's
+ * /data logs and live flag files are not reachable from inside the game (those writes and stats just fail; frame
+ * generation runs with its defaults). */
+static intptr_t g_sb_root0, g_sb_jail0;
+static int g_sb_lent;
+/* 1 = the game is rooted somewhere other than the real root, so an absolute /data path will not resolve for it */
+static int game_jailed_from_root(pid_t pid, intptr_t realroot) {
+    const intptr_t rd = kernel_get_proc_rootdir(pid);
+    return realroot && rd && rd != realroot;
+}
+static void sandbox_lend_root(pid_t pid) {
+    if (g_sb_lent)
+        return;
+    const struct fw_profile *fp = fw_profile_for(kernel_get_fw_version());
+    if (!fp || !fp->unjail_for_data)
+        return; /* this firmware's backport never hides /data */
+    const intptr_t rv = kernel_get_root_vnode();
+    if (!game_jailed_from_root(pid, rv)) {
+        out("game sandbox: the game already sees the real root (rootdir %#lx): /data is reachable, nothing lent\n",
+            (unsigned long)kernel_get_proc_rootdir(pid));
+        return;
+    }
+    g_sb_root0 = kernel_get_proc_rootdir(pid);
+    g_sb_jail0 = kernel_get_proc_jaildir(pid);
+    if (!g_sb_root0 || !g_sb_jail0) {
+        out("game sandbox: could not read rootdir %#lx / jaildir %#lx: left as it is\n", (unsigned long)g_sb_root0,
+            (unsigned long)g_sb_jail0);
+        return;
+    }
+    const int rr = kernel_set_proc_rootdir(pid, rv), jr = kernel_set_proc_jaildir(pid, rv);
+    g_sb_lent = 1;
+    out("game sandbox: jailed from the real root; rootdir %#lx jaildir %#lx -> real root %#lx for the module load "
+        "(rc %d/%d)\n", (unsigned long)g_sb_root0, (unsigned long)g_sb_jail0, (unsigned long)rv, rr, jr);
+}
+static void sandbox_restore(pid_t pid) {
+    if (!g_sb_lent)
+        return;
+    g_sb_lent = 0;
+    const int rr = kernel_set_proc_rootdir(pid, g_sb_root0), jr = kernel_set_proc_jaildir(pid, g_sb_jail0);
+    const intptr_t r1 = kernel_get_proc_rootdir(pid), j1 = kernel_get_proc_jaildir(pid);
+    out("game sandbox: restored rootdir %#lx jaildir %#lx (rc %d/%d, %s): saves work again\n", (unsigned long)r1,
+        (unsigned long)j1, rr, jr, r1 == g_sb_root0 && j1 == g_sb_jail0 ? "read back OK" : "READ BACK DIFFERS");
 }
 static void raise_rights(void) {
     static const uint8_t caps[16] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
@@ -832,6 +887,8 @@ dyn_done:
         free(img);
         out("  image: %lu bytes -> %s, fnv1a %#lx; signalling the thread to read it\n",
             (unsigned long)total_size, IMAGE_PATH, (unsigned long)sum);
+        sandbox_lend_root(pid); /* lend the real root only if the game is jailed from it, so the thread can open the
+                                * image from /data; restored as soon as the module reports the DLL read */
         const uint64_t one = 1;
         wr(pid, data + __builtin_offsetof(struct alloc_shared, image_ready), &one, 8, NULL);
         int w2 = 0;
@@ -884,6 +941,7 @@ dyn_done:
     }
 #endif
     {
+        sandbox_lend_root(pid); /* module_start reads the DLL from /data; no-op if already lent or not jailed */
         const uint64_t one = 1;
         wr(pid, data + __builtin_offsetof(struct alloc_shared, blob_ready), &one, 8, NULL);
     }
@@ -895,6 +953,9 @@ dyn_done:
     for (; waited < 3600; waited++) {
         sleep_ms(100);
         rd(pid, data, &s, sizeof(s));
+        if (s.dll_read && g_sb_lent)
+            sandbox_restore(pid); /* the DLL is read: give the game its sandbox back now, not after the rest of
+                                   * module_start (the ~76-pipeline bring-up can take minutes; an autosave must work) */
         if (s.called)
             break;
         if (proc_stopped(pid) < 0) {
@@ -919,6 +980,7 @@ dyn_done:
             return 1;
         }
     }
+    sandbox_restore(pid); /* module_start has returned (or timed out): the DLL is read, the game gets its sandbox back */
     rd(pid, data, &s, sizeof(s));
     out("called %lu call_result %ld (module_start returns 0)\n", (unsigned long)s.called, (long)s.call_result);
 
@@ -967,6 +1029,7 @@ dyn_done:
 #endif
 
 restore:
+    sandbox_restore(pid);
     {
         const uint64_t zero = 0;
         wr(pid, data + __builtin_offsetof(struct alloc_shared, run), &zero, 8, NULL);
