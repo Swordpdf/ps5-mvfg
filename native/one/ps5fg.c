@@ -38,8 +38,16 @@ int m3b3c_main(void);
 #define TITLE_ID "PPSA38500"
 #define AUTHID_DEBUGGER UINT64_C(0x4800000000010003)
 #define VA_REG_DATA 0xe7c6000u            /* m2inj's reg_shared */
+#ifndef KEEP_PSSR
+#define KEEP_PSSR 0
+#endif
+#if KEEP_PSSR
+#define VA_APPLY_SLOT (0xa34c440u + 13u * 8u) /* KEEP_PSSR: the PSSR upscaler's vtable, slot 13 = its apply */
+#define VA_APPLY_ORIG 0x62e6c60u
+#else
 #define VA_APPLY_SLOT (0xa34c4e0u + 13u * 8u) /* the fallback upscaler's vtable, slot 13 = apply (mvview.inc) */
 #define VA_APPLY_ORIG 0x62eae60u
+#endif
 #define VA_STUB 0x8f6af80u                /* the cave's gap after the reghook blob (0x8f6a000 + 3877 bytes; m2r/build.sh checks it ends before here) */
 #define VA_STUB_END 0x8f6b000u            /* m3b3c's threadblob starts here */
 #define VA_ALLOC_DATA 0xe7c7000u          /* m3b3c's alloc_shared */

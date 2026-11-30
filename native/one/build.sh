@@ -98,6 +98,7 @@ if [ "$DIAG" = 1 ]; then
 fi
 # CONTROL=1: a diagnostic - the launch hook and the world wait only: no display buffers of ours (NBUF=0), no late
 # allocation, no module. Tells whether the game survives the hook itself and what it allocates.
+if [ "${KEEP_PSSR:-0}" = 1 ]; then OUT="${OUT%.elf}-pssr.elf"; DEFS="$DEFS -DKEEP_PSSR=1"; fi
 if [ "${CONTROL:-0}" = 1 ]; then OUT="${OUT%.elf}-control.elf"; DEFS="$DEFS -DONE_CONTROL=1 -DNBUF=0 -DNO_LATE_ALLOC=1"; fi
 rm -f "$HERE/$OUT"
 "$SDK/bin/prospero-clang" -Wall -Wextra -Werror -O2 $DEFS -I"$M2R" -I"$M3" -I"$M2" -o "$HERE/$OUT" \

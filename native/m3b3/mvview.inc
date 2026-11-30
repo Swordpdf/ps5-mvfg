@@ -20,10 +20,23 @@
 extern "C" void ps5vk_ps5_set_raw_view(VkImageView view, const uint32_t *words); /* patch_driver_ps5rawview.py */
 
 #define MV_ACTIVE_ADDR (GAME_BASE + 0xb3d2138ull)  /* the active upscaler */
+#ifndef KEEP_PSSR
+#define KEEP_PSSR 0
+#endif
+#if KEEP_PSSR
+/* KEEP_PSSR: PSSR stays on and the PSSR upscaler is hooked instead. Both applies sit in slot 13 of their vtable and
+ * are called from one polymorphic site (0x384295b: rdi result, rsi active upscaler, rdx inputs, call [vtable+0x68]);
+ * the PSSR apply reads the same inputs fields (+0x00 colour, +0x08 depth, +0x28 motion, +0x3d cut flag). Relocations:
+ * 0xa34c4a8 -> 0x62e6c60 (PSSR, vtable 0xa34c440), 0xa34c548 -> 0x62eae60 (fallback). The PSSR object is 0xb3d2b70. */
+#define MV_OBJ_FALLBACK (GAME_BASE + 0xb3d2b70ull) /* here: the PSSR upscaler object */
+#define MV_VT_FALLBACK (GAME_BASE + 0xa34c440ull)
+#define MV_APPLY_ORIG (GAME_BASE + 0x62e6c60ull)
+#else
 #define MV_OBJ_FALLBACK (GAME_BASE + 0xb3d2db0ull) /* the fallback upscaler (PSSR is stubbed off on 13.00) */
 #define MV_VT_FALLBACK (GAME_BASE + 0xa34c4e0ull)
-#define MV_APPLY_SLOT (MV_VT_FALLBACK + 13ull * 8ull)
 #define MV_APPLY_ORIG (GAME_BASE + 0x62eae60ull)
+#endif
+#define MV_APPLY_SLOT (MV_VT_FALLBACK + 13ull * 8ull)
 #define MV_W 1280u
 #define MV_H 720u
 #define MV_BYTES ((size_t)MV_W * MV_H * 16u)
@@ -130,6 +143,9 @@ static uint64_t mv_apply_hook(uint64_t a, uint64_t b, uint64_t c, uint64_t d, ui
             memcpy(&thr, &tbits, 4);
             const float dfov = prev > fov ? prev - fov : fov - prev;
             fov_jump = dfov > thr; /* false on NaN, as the game's ucomiss/jbe */
+#if KEEP_PSSR
+            fov_jump = false; /* +0xa0/+0xa4 are the fallback upscaler's fields; with PSSR only the +0x3d flag counts */
+#endif
         }
         g_mv_cuts_flag += flag;
         g_mv_cuts_fov += (fov_jump && !flag);
