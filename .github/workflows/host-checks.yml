@@ -29,3 +29,6 @@ jobs:
 
       - name: Firmware and reghook host test
         run: bash native/m2r/tests/run_hook_fw_test.sh
+
+      - name: Game data folder host test
+        run: bash native/m3b3/tests/run_game_data_test.sh
