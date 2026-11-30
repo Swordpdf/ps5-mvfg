@@ -113,8 +113,15 @@ int one_verify_game(int pid, uintptr_t base, int native) {
     uint64_t val[2 + NTH];
     size_t n = 0;
 #if KEEP_PSSR
-    /* KEEP_PSSR: PSSR stays on and the frame generation hooks the PSSR apply; a stubbed copy (a backport that turns
-     * PSSR off) would never call it, so refuse it here instead of waiting for a world that never comes */
+    /* KEEP_PSSR: PSSR stays on and the frame generation hooks the PSSR apply. Only on a row with the TileHeap shrink:
+     * elsewhere (13.00, 11.60, 11.40) PSSR's ~1 GiB stays taken with nothing freed, the start-up crash of #7 */
+    if (!native) {
+        out("game check: KEEP_PSSR build on a firmware row without the TileHeap shrink: PSSR on would leave no room "
+            "for frame generation, stopping\n");
+        return 0;
+    }
+    /* a stubbed copy (a backport that turns PSSR off) would never call the PSSR apply: refuse it here instead of
+     * waiting for a world that never comes */
     if (pssr != FP_PSSR_ORIG_HEAD) {
         out("game check: KEEP_PSSR build but the PSSR stub is off (a backport that turns PSSR off?): stopping\n");
         return 0;

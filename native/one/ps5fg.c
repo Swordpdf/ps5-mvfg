@@ -41,13 +41,12 @@ int m3b3c_main(void);
 #ifndef KEEP_PSSR
 #define KEEP_PSSR 0
 #endif
-#if KEEP_PSSR
-#define VA_APPLY_SLOT (0xa34c440u + 13u * 8u) /* KEEP_PSSR: the PSSR upscaler's vtable, slot 13 = its apply */
-#define VA_APPLY_ORIG 0x62e6c60u
-#else
-#define VA_APPLY_SLOT (0xa34c4e0u + 13u * 8u) /* the fallback upscaler's vtable, slot 13 = apply (mvview.inc) */
-#define VA_APPLY_ORIG 0x62eae60u
-#endif
+/* the world wait counts both upscalers' applies (slot 13 of each vtable), so it does not depend on which one the game
+ * runs; mvview.inc then hooks the active one, picked at run time */
+#define VA_APPLY_SLOT_FB (0xa34c4e0u + 13u * 8u) /* the fallback upscaler's vtable, slot 13 = apply */
+#define VA_APPLY_ORIG_FB 0x62eae60u
+#define VA_APPLY_SLOT_PSSR (0xa34c440u + 13u * 8u) /* the PSSR upscaler's vtable, slot 13 = apply */
+#define VA_APPLY_ORIG_PSSR 0x62e6c60u
 #define VA_STUB 0x8f6af80u                /* the cave's gap after the reghook blob (0x8f6a000 + 3877 bytes; m2r/build.sh checks it ends before here) */
 #define VA_STUB_END 0x8f6b000u            /* m3b3c's threadblob starts here */
 #define VA_ALLOC_DATA 0xe7c7000u          /* m3b3c's alloc_shared */
@@ -88,7 +87,7 @@ int m3b3c_main(void);
 _Static_assert(VA_REG_DATA + sizeof(struct reg_shared) <= VA_COUNT, "reg_shared overlaps the stub counter");
 _Static_assert(VA_ALLOC_DATA + sizeof(struct alloc_shared) <= VA_COUNT, "alloc_shared overlaps the stub counter");
 #define STUB_LEN 21u /* lock inc [counter] (8) + movabs r11, orig (10) + jmp r11 (3) */
-_Static_assert(VA_STUB + STUB_LEN <= VA_STUB_END, "stub does not fit the cave gap");
+_Static_assert(VA_STUB + 2u * STUB_LEN <= VA_STUB_END, "the two stubs do not fit the cave gap");
 
 typedef struct app_info {
     uint32_t app_id;
@@ -269,44 +268,59 @@ static void poll_alloc_log(pid_t pid, uintptr_t base) {
 
 /* 1 = the game is drawing its world; 0 = gave up (the game ended, timed out, or the stub could not go in) */
 static int wait_for_world(pid_t pid, uintptr_t base) {
-    const uintptr_t slot = base + VA_APPLY_SLOT, orig = base + VA_APPLY_ORIG;
+    const uintptr_t slots[2] = {base + VA_APPLY_SLOT_FB, base + VA_APPLY_SLOT_PSSR};
+    const uintptr_t origs[2] = {base + VA_APPLY_ORIG_FB, base + VA_APPLY_ORIG_PSSR};
+    const char *const names[2] = {"fallback", "PSSR"};
     const uintptr_t stub = base + VA_STUB, count = base + VA_COUNT;
-    uint64_t cur = 0;
-    if (rd(pid, slot, &cur, 8) != 0 || cur != orig) {
-        out("the upscaler's apply slot holds %#lx, not the original %#lx: not touching it, stopping\n",
-            (unsigned long)cur, (unsigned long)orig);
-        return 0;
+    for (int u = 0; u < 2; u++) {
+        uint64_t cur = 0;
+        if (rd(pid, slots[u], &cur, 8) != 0 || cur != origs[u]) {
+            out("the %s upscaler's apply slot holds %#lx, not the original %#lx: not touching it, stopping\n", names[u],
+                (unsigned long)cur, (unsigned long)origs[u]);
+            return 0;
+        }
     }
-    uint8_t gap[STUB_LEN];
+    uint8_t gap[2 * STUB_LEN];
     rd(pid, stub, gap, sizeof(gap));
     for (size_t i = 1; i < sizeof(gap); i++)
         if (gap[i] != gap[0]) {
             out("the cave gap at %#lx is not empty padding: stopping\n", (unsigned long)stub);
             return 0;
         }
-    /* lock inc qword [rip + (count - (stub + 8))]; movabs r11, orig; jmp r11.
+    /* one stub per upscaler, side by side: lock inc qword [rip + (count - (stub + 8))]; movabs r11, orig; jmp r11.
      * The game's code pages are execute-only (m0b/build.sh refuses rip-relative blob code for this reason), so
      * the stub reads no data from them: the first build's jmp [rip + 0] would have faulted at the first call
-     * (run 1 never got one - the game was closed first, item 54). The counter is in the data segment.
+     * (run 1 never got one - the game was closed first, item 54). The counter is in the data segment and shared:
+     * only the active upscaler's apply is called.
      * r11 is a scratch register at a call boundary (no arguments in it), so the apply function sees its
      * arguments unchanged. */
-    uint8_t code[STUB_LEN] = {0xf0, 0x48, 0xff, 0x05, 0, 0, 0, 0, 0x49, 0xbb, 0, 0, 0, 0, 0, 0, 0, 0, 0x41, 0xff, 0xe3};
-    const int64_t rel = (int64_t)count - (int64_t)(stub + 8);
-    if (rel > INT32_MAX || rel < INT32_MIN)
-        return 0;
-    const int32_t rel32 = (int32_t)rel;
-    memcpy(code + 4, &rel32, 4);
-    const uint64_t o64 = orig;
-    memcpy(code + 10, &o64, 8);
+    for (int u = 0; u < 2; u++) {
+        const uintptr_t at = stub + (uintptr_t)u * STUB_LEN;
+        uint8_t code[STUB_LEN] = {0xf0, 0x48, 0xff, 0x05, 0, 0, 0, 0, 0x49, 0xbb, 0, 0, 0, 0, 0, 0, 0, 0, 0x41, 0xff, 0xe3};
+        const int64_t rel = (int64_t)count - (int64_t)(at + 8);
+        if (rel > INT32_MAX || rel < INT32_MIN)
+            return 0;
+        const int32_t rel32 = (int32_t)rel;
+        memcpy(code + 4, &rel32, 4);
+        const uint64_t o64 = origs[u];
+        memcpy(code + 10, &o64, 8);
+        if (wr(pid, at, code, sizeof(code)) != 0) {
+            out("could not write the counting stub: stopping\n");
+            return 0;
+        }
+    }
     const uint64_t zero = 0;
-    if (wr(pid, count, &zero, 8) != 0 || wr(pid, stub, code, sizeof(code)) != 0) {
-        out("could not write the counting stub: stopping\n");
+    if (wr(pid, count, &zero, 8) != 0) {
+        out("could not reset the stub counter: stopping\n");
         return 0;
     }
-    if (set_ptr(pid, slot, stub) != 0) {
-        out("could not point the apply slot at the stub: stopping\n");
-        return 0;
-    }
+    for (int u = 0; u < 2; u++)
+        if (set_ptr(pid, slots[u], stub + (uintptr_t)u * STUB_LEN) != 0) {
+            if (u == 1 && set_ptr(pid, slots[0], origs[0]) != 0)
+                out("WARNING: could not put the fallback apply slot back either\n");
+            out("could not point the %s apply slot at its stub: stopping\n", names[u]);
+            return 0;
+        }
     out("waiting for the game world (counting the upscaler's calls; menus and loading do not call it)...\n");
     uint64_t last = 0, calls = 0;
     int run = 0, world = 0;
@@ -332,16 +346,17 @@ static int wait_for_world(pid_t pid, uintptr_t base) {
             out("...still waiting for the world (%d s, upscaler calls so far %lu)\n", (i + 1) * WORLD_SAMPLE_MS / 1000,
                 (unsigned long)calls);
     }
-    if (set_ptr(pid, slot, orig) != 0) {
-        out("WARNING: could not put the apply slot back (%#lx): not loading (mvview would refuse it)\n",
-            (unsigned long)orig);
-        return 0;
-    }
+    for (int u = 0; u < 2; u++)
+        if (set_ptr(pid, slots[u], origs[u]) != 0) {
+            out("WARNING: could not put the %s apply slot back (%#lx): not loading (mvview would refuse it)\n",
+                names[u], (unsigned long)origs[u]);
+            return 0;
+        }
     sleep_ms(200);
     if (!world)
-        out("no world after %d min: stopping, nothing loaded (slot restored)\n", WORLD_MAX_S / 60);
+        out("no world after %d min: stopping, nothing loaded (slots restored)\n", WORLD_MAX_S / 60);
     else
-        out("in the world (upscaler calls %lu); slot restored -> loading frame generation\n", (unsigned long)calls);
+        out("in the world (upscaler calls %lu); slots restored -> loading frame generation\n", (unsigned long)calls);
     return world;
 }
 

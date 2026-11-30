@@ -2,7 +2,7 @@
  *
  * Proves the game's motion vectors (item 44) move with the camera, by reading them on the GPU the way a motion-vector
  * frame generator would:
- *  1. mvview_init (module_start): points slot 13 of the fallback upscaler's vtable (the apply, called once a frame with
+ *  1. mvview_init (module_start): points slot 13 of the active upscaler's vtable (fallback or PSSR; the apply, called once a frame with
  *     the render targets it reads) at mv_apply_hook, which copies the three 32-byte image descriptors - colour
  *     (inputs +0x00), depth (+0x08), motion vectors (+0x28), each obj->+8->+0x28->+0x18 as the game reads them - and
  *     forwards the call unchanged. Builds a compute pipeline (mvview.comp), three 8x8 dummy images as the views the
@@ -20,23 +20,19 @@
 extern "C" void ps5vk_ps5_set_raw_view(VkImageView view, const uint32_t *words); /* patch_driver_ps5rawview.py */
 
 #define MV_ACTIVE_ADDR (GAME_BASE + 0xb3d2138ull)  /* the active upscaler */
-#ifndef KEEP_PSSR
-#define KEEP_PSSR 0
-#endif
-#if KEEP_PSSR
-/* KEEP_PSSR: PSSR stays on and the PSSR upscaler is hooked instead. Both applies sit in slot 13 of their vtable and
- * are called from one polymorphic site (0x384295b: rdi result, rsi active upscaler, rdx inputs, call [vtable+0x68]);
- * the PSSR apply reads the same inputs fields (+0x00 colour, +0x08 depth, +0x28 motion, +0x3d cut flag). Relocations:
- * 0xa34c4a8 -> 0x62e6c60 (PSSR, vtable 0xa34c440), 0xa34c548 -> 0x62eae60 (fallback). The PSSR object is 0xb3d2b70. */
-#define MV_OBJ_FALLBACK (GAME_BASE + 0xb3d2b70ull) /* here: the PSSR upscaler object */
-#define MV_VT_FALLBACK (GAME_BASE + 0xa34c440ull)
-#define MV_APPLY_ORIG (GAME_BASE + 0x62e6c60ull)
-#else
-#define MV_OBJ_FALLBACK (GAME_BASE + 0xb3d2db0ull) /* the fallback upscaler (PSSR is stubbed off on 13.00) */
+/* The upscaler to hook is picked at run time from the active one (mv_install_hook): the fallback when PSSR is stubbed
+ * off (13.00, backports, #26 by default), PSSR when it is left on (KEEP_PSSR payloads). Both applies sit in slot 13 of
+ * their vtable and are called from one polymorphic site (0x384295b: rdi result, rsi the active upscaler, rdx inputs,
+ * call [vtable+0x68]); the PSSR apply reads the same inputs fields (+0x00 colour, +0x08 depth, +0x28 motion, +0x3d cut
+ * flag). Relocations: 0xa34c548 -> 0x62eae60 (fallback, vtable 0xa34c4e0), 0xa34c4a8 -> 0x62e6c60 (PSSR, vtable
+ * 0xa34c440). */
+#define MV_OBJ_FALLBACK (GAME_BASE + 0xb3d2db0ull) /* the fallback upscaler */
 #define MV_VT_FALLBACK (GAME_BASE + 0xa34c4e0ull)
-#define MV_APPLY_ORIG (GAME_BASE + 0x62eae60ull)
-#endif
-#define MV_APPLY_SLOT (MV_VT_FALLBACK + 13ull * 8ull)
+#define MV_APPLY_ORIG_FALLBACK (GAME_BASE + 0x62eae60ull)
+#define MV_OBJ_PSSR (GAME_BASE + 0xb3d2b70ull) /* the PSSR upscaler */
+#define MV_VT_PSSR (GAME_BASE + 0xa34c440ull)
+#define MV_APPLY_ORIG_PSSR (GAME_BASE + 0x62e6c60ull)
+#define MV_APPLY_SLOT_OF(vt) ((vt) + 13ull * 8ull)
 #define MV_W 1280u
 #define MV_H 720u
 #define MV_BYTES ((size_t)MV_W * MV_H * 16u)
@@ -47,6 +43,7 @@ typedef uint64_t (*mv_fn6_t)(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, u
 
 /* written by the hook (the game's render thread), read by the worker: a sequence lock (odd while writing) */
 static uint64_t g_mv_orig = 0;
+static bool g_mv_pssr = false; /* the hooked apply is PSSR's (set once, before the hook goes in) */
 static volatile uint64_t g_mv_seq = 0;
 static volatile uint64_t g_mv_calls = 0;
 static uint32_t g_mv_words[3][8]; /* motion, depth, colour */
@@ -105,7 +102,7 @@ static inline uint64_t mv_ld(uint64_t p, uint64_t off)
     return mv_plausible(p) ? *(const volatile uint64_t *)(uintptr_t)(p + off) : 0;
 }
 
-/* in place of the fallback upscaler's apply(result, upscaler, inputs): it takes no float arguments (its first
+/* in place of the active upscaler's apply(result, upscaler, inputs) (fallback or PSSR): no float arguments (the first
  * use of xmm0 is a load), so forwarding the six integer registers is the whole call */
 static uint64_t mv_apply_hook(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f)
 {
@@ -132,7 +129,7 @@ static uint64_t mv_apply_hook(uint64_t a, uint64_t b, uint64_t c, uint64_t d, ui
         g_mv_calls++;
         const bool flag = ((g_mv_in[7] >> 40) & 0xffu) != 0; /* +0x3d */
         bool fov_jump = false;
-        if (mv_plausible(b))
+        if (!g_mv_pssr && mv_plausible(b)) /* +0xa0/+0xa4 are the fallback's fields; with PSSR only +0x3d counts */
         {
             float fov, prev, thr;
             const uint32_t fbits = (uint32_t)g_mv_in[9]; /* +0x48 */
@@ -143,9 +140,6 @@ static uint64_t mv_apply_hook(uint64_t a, uint64_t b, uint64_t c, uint64_t d, ui
             memcpy(&thr, &tbits, 4);
             const float dfov = prev > fov ? prev - fov : fov - prev;
             fov_jump = dfov > thr; /* false on NaN, as the game's ucomiss/jbe */
-#if KEEP_PSSR
-            fov_jump = false; /* +0xa0/+0xa4 are the fallback upscaler's fields; with PSSR only the +0x3d flag counts */
-#endif
         }
         g_mv_cuts_flag += flag;
         g_mv_cuts_fov += (fov_jump && !flag);
@@ -189,25 +183,37 @@ static bool mv_snapshot(uint32_t words[3][8], uint64_t in[22])
 static bool mv_install_hook(void)
 {
     const uint64_t active = *(volatile uint64_t *)(uintptr_t)MV_ACTIVE_ADDR;
-    const uint64_t vptr = active ? *(volatile uint64_t *)(uintptr_t)active : 0;
-    const uint64_t cur = *(volatile uint64_t *)(uintptr_t)MV_APPLY_SLOT;
-    flog("/data/ps5-worker.txt", "mvview: active upscaler %#llx (%s, vptr %#llx), apply slot %#llx -> %#llx (expected %#llx)\n",
-         (unsigned long long)active, active == MV_OBJ_FALLBACK ? "the fallback" : "NOT the fallback",
-         (unsigned long long)vptr, (unsigned long long)MV_APPLY_SLOT, (unsigned long long)cur,
-         (unsigned long long)MV_APPLY_ORIG);
-    if (cur != MV_APPLY_ORIG)
+    const uint64_t vptr = mv_plausible(active) ? *(volatile uint64_t *)(uintptr_t)active : 0;
+    const bool pssr = vptr == MV_VT_PSSR;
+    if (!pssr && vptr != MV_VT_FALLBACK)
+    {
+        flog("/data/ps5-worker.txt", "mvview: active upscaler %#llx has vptr %#llx, neither the fallback's (%#llx) nor "
+             "PSSR's (%#llx): not hooking\n", (unsigned long long)active, (unsigned long long)vptr,
+             (unsigned long long)MV_VT_FALLBACK, (unsigned long long)MV_VT_PSSR);
+        return false;
+    }
+    const uint64_t slot = MV_APPLY_SLOT_OF(vptr);
+    const uint64_t want = pssr ? MV_APPLY_ORIG_PSSR : MV_APPLY_ORIG_FALLBACK;
+    const uint64_t cur = *(volatile uint64_t *)(uintptr_t)slot;
+    flog("/data/ps5-worker.txt", "mvview: active upscaler %#llx (%s, vptr %#llx%s), apply slot %#llx -> %#llx (expected %#llx)\n",
+         (unsigned long long)active, pssr ? "PSSR, run-time pick" : "the fallback, run-time pick",
+         (unsigned long long)vptr,
+         active == (pssr ? MV_OBJ_PSSR : MV_OBJ_FALLBACK) ? "" : ", NOT the usual object",
+         (unsigned long long)slot, (unsigned long long)cur, (unsigned long long)want);
+    if (cur != want)
         return false;
     g_mv_orig = cur;
-    const uint64_t page = MV_APPLY_SLOT & ~0x3fffull;
+    g_mv_pssr = pssr;
+    const uint64_t page = slot & ~0x3fffull;
     if (mprotect((void *)(uintptr_t)page, 0x4000, 0x3 /* PROT_READ|PROT_WRITE */) != 0)
     {
         flog("/data/ps5-worker.txt", "mvview: mprotect refused the vtable page\n");
         return false;
     }
-    *(volatile uint64_t *)(uintptr_t)MV_APPLY_SLOT = (uint64_t)(uintptr_t)&mv_apply_hook;
+    *(volatile uint64_t *)(uintptr_t)slot = (uint64_t)(uintptr_t)&mv_apply_hook;
     const int back = mprotect((void *)(uintptr_t)page, 0x4000, 0x1 /* PROT_READ: RELRO back */);
     flog("/data/ps5-worker.txt", "mvview: apply hooked (slot now %#llx; RELRO back rc %d)\n",
-         (unsigned long long)*(volatile uint64_t *)(uintptr_t)MV_APPLY_SLOT, back);
+         (unsigned long long)*(volatile uint64_t *)(uintptr_t)slot, back);
     return true;
 }
 

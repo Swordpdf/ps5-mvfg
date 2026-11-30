@@ -96,9 +96,16 @@ fi
 if [ "$DIAG" = 1 ]; then
   OUT="${OUT%.elf}-diag.elf"; DEFS="$DEFS -DONE_DIAG=1"  # fingerprint mismatch -> warning + byte diff; write guards stay hard
 fi
+# KEEP_PSSR=1: PSSR is left on (native rows only, checks.inc). The module hooks whichever upscaler is active, picked at
+# run time (mvview.inc), so it needs no switch of its own, but it must be one that has that pick: an older module
+# hooks the fallback's apply only, which the game never calls with PSSR on (no motion, no generation, silently).
+if [ "${KEEP_PSSR:-0}" = 1 ]; then
+  grep -aq 'PSSR, run-time pick' "$VKBIN" || {
+    echo "KEEP_PSSR=1 needs a module that picks the upscaler at run time ($VKBIN does not): rebuild m3b3 (VARIANT=120)"; exit 1; }
+  OUT="${OUT%.elf}-pssr.elf"; DEFS="$DEFS -DKEEP_PSSR=1"
+fi
 # CONTROL=1: a diagnostic - the launch hook and the world wait only: no display buffers of ours (NBUF=0), no late
 # allocation, no module. Tells whether the game survives the hook itself and what it allocates.
-if [ "${KEEP_PSSR:-0}" = 1 ]; then OUT="${OUT%.elf}-pssr.elf"; DEFS="$DEFS -DKEEP_PSSR=1"; fi
 if [ "${CONTROL:-0}" = 1 ]; then OUT="${OUT%.elf}-control.elf"; DEFS="$DEFS -DONE_CONTROL=1 -DNBUF=0 -DNO_LATE_ALLOC=1"; fi
 rm -f "$HERE/$OUT"
 "$SDK/bin/prospero-clang" -Wall -Wextra -Werror -O2 $DEFS -I"$M2R" -I"$M3" -I"$M2" -o "$HERE/$OUT" \
