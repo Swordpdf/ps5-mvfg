@@ -64,6 +64,15 @@ static const struct fw_profile FW_PROFILES[] = {
      * timeouts or command-build failures. Short session, visual quality unconfirmed: tested stays 0.
      * Base-console builds require SF_POOL_BYTES=0 and the base PS5 GPU-memory game patch. */
     {0x04500000u, "4.50", 0, 0, 4, 12, 0},
+    /* 10.20 (raw 0x10200006, 2026-11-30), read-only fwprobe only (docs/ps5-10.20). That console's backport leaves
+     * the PSSR check (0x8f67550) as an unpatched import stub, so the game check fails (86817823e4ec3798); fp_solve on
+     * the dumped regions finds exactly 31 c0 c3 there, so every other checked byte is identical. With "PSSR off"
+     * (native/patch/pssroff.elf) the game check passes (FP_HASH f0dbef4206a1328c) and the game uses the fallback
+     * upscaler (eboot+0xb3d2db0). The second allocator's GOT slot is already resolved at arm, to 0x80028d670 in
+     * all three runs, unchanged over 240 s; 13.00's 0x800299610 is mapped but none of the memory functions. The
+     * fallback is the probe's (both history runs agree) and is only used if the slot is ever lazy at arm.
+     * No frame generation session yet: tested stays 0. Requires "PSSR off". */
+    {0x10200000u, "10.20", 0, UINT64_C(0x80028d670), 4, 12, 0},
 };
 static const struct fw_profile FW_GENERIC = {0, "unknown", 0, 0, 4, 12, 0};
 
