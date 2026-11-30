@@ -64,6 +64,15 @@ static const struct fw_profile FW_PROFILES[] = {
      * timeouts or command-build failures. Short session, visual quality unconfirmed: tested stays 0.
      * Base-console builds require SF_POOL_BYTES=0 and the base PS5 GPU-memory game patch. */
     {0x04500000u, "4.50", 0, 0, 4, 12, 0},
+    /* Base PS5, 12.70 (raw 0x12700001, 2026-11-30): two fwprobe runs PASSed the game check (f0dbef4206a1328c,
+     * PSSR off), reported the fallback upscaler after ~3.1 s, and had the second allocator's GOT slot (0xa7eb400)
+     * already RESOLVED at the arm moment to 0x80029d610, unchanged at +240 s (0 changes). 13.00's 0x800299610 is
+     * mapped here but is NOT a memory function. SESSION (this console, OnionHEN + kstuff-ng, ShadowMount+ exposing
+     * /data in the game sandbox): 6 buffers registered, game alloc 5212 MiB, game check PASS, module loaded and ran
+     * (module_start 0), in-game menu opens, HDR 10-bit detected, frame generation active. Patches applied by the
+     * payload: pssr-off, gpumem, noblur, skipintro, closefix. Session not timed.
+     * Requires the "GPU memory -1 GiB (base PS5)" patch and SF_POOL_BYTES=0. */
+    {0x12700000u, "12.70", 1, UINT64_C(0x80029d610), 4, 12, 0},
 };
 static const struct fw_profile FW_GENERIC = {0, "unknown", 0, 0, 4, 12, 0};
 
