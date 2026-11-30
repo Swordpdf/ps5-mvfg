@@ -37,6 +37,9 @@ struct fg_push
 /* the fixed HUD rectangles (minimap, compass) shown from the nearer real frame while the shader sees that overlay up;
  * /data/ps5-fg-nohudmask turns it off */
 static volatile bool g_fg_hud_mask = true;
+/* the resolve's still-pixel rule (a HUD pixel is kept in place) is skipped where a nearer object passes at time t,
+ * which it used to paint over with the background (mvfg.comp, bit 7); /data/ps5-fg-nothin turns that off */
+static volatile bool g_fg_thin = true;
 /* The HUD boxes only while the minimap / compass is seen on screen (#27's check): the default again since the owner's
  * test of main with #92 (2026-11-30, Pro 13.00 SDR: DETECT judged best). /data/ps5-fg-hudalways (live) keeps them always
  * on with the minimap's full rectangle (the earlier default: one test saw #27's check miss the minimap in a moving
@@ -479,6 +482,14 @@ static void mvfg_poll(void)
         flog("/data/ps5-worker.txt", "live: mvfg HUD rectangles (minimap, compass) %s\n",
              mask ? "shown from the nearer real frame while up" : "interpolated like the rest");
     }
+    const bool thin = stat("/data/ps5-fg-nothin", &st) != 0;
+    if (thin != g_fg_thin)
+    {
+        g_fg_thin = thin;
+        flog("/data/ps5-worker.txt", "live: mvfg still-pixel rule %s\n",
+             thin ? "spares thin near objects passing over a flat background (the default)"
+                  : "as before: also where a near object passes (/data/ps5-fg-nothin)");
+    }
     const bool always = stat("/data/ps5-fg-hudalways", &st) == 0;
     static bool hud_logged = false;
     if (always != g_fg_hud_always || !hud_logged)
@@ -653,7 +664,8 @@ static bool mvfg_record(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, uint32
     /* bit 1 = the display buffers are 10-bit (HDR): the input images hold packed 2:10:10:10 words;
      * bit 2 = the money, the status bars and the vehicle popup, each held while it is seen on screen (mvfg.comp);
      * bit 4 = the minimap and compass boxes always on (/data/ps5-fg-hudalways; off by default): their check is skipped */
-    pc.hud_mask = (g_fg_hud_mask ? 1u : 0u) | (g_fg_hdr ? 2u : 0u) | (g_fg_hud_extra ? 4u : 0u) | (g_fg_hud_always ? 16u : 0u);
+    pc.hud_mask = (g_fg_hud_mask ? 1u : 0u) | (g_fg_hdr ? 2u : 0u) | (g_fg_hud_extra ? 4u : 0u) | (g_fg_hud_always ? 16u : 0u) |
+                  (g_fg_thin ? 128u : 0u);
     /* did the game run its upscaler (new motion) since the last block? */
     const uint64_t calls = g_mv_calls;
     const uint64_t new_calls = calls - g_fg_calls_seen;

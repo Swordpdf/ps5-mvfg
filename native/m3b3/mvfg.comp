@@ -30,7 +30,9 @@ layout(push_constant) uniform PC
     uint hud_mask; // resolve: bit 0 = the fixed HUD rectangles are not interpolated (/data/ps5-fg-nohudmask turns it
                    //   off); bit 1 = the display buffers are 10-bit (HDR output): see px(); bit 3 = copy mode;
                    //   bit 4 = the boxes are always on (/data/ps5-fg-hudalways; off by default), the
-                   //   minimap's with its full rectangle, and pass 7's minimap / compass check is skipped
+                   //   minimap's with its full rectangle, and pass 7's minimap / compass check is skipped;
+                   //   bit 7 = the still-pixel rule spares thin near objects (the default; /data/ps5-fg-nothin
+                   //   clears it): see the resolve
     uint stale;  // snap: bit 0 = the game sent no new motion lately (a menu: its upscaler does not run) -> tag STALE;
                  //       bit 1 = this frame starts a camera cut (the game reset its upscaler's history) -> tag CUT
 } pc;
@@ -689,7 +691,21 @@ void main()
         o = pc.t < 0.5 ? a0 : b0; /* both samples were HUD: the world here is unknown, show the nearer real frame */
     const vec3 dd = abs(a0.rgb - b0.rgb);
     const float du = max(dd.r, max(dd.g, dd.b));
-    if (du < 3.0 && length(m) > 2.0)
+    /* A thin object crossing a flat background (a telephone pole against the sky) passes the same test: A and B both
+     * show the background at this place, since the object was elsewhere at both times, so the rule painted the
+     * background over it and the object only moved in the real frames. What arrives here at time t is then much
+     * nearer than what A and B show here; for a HUD it is about as far. Bit 7: no still-pixel rule where the point
+     * arriving at time t is under 0.8x the distance of both. */
+    bool passing = false;
+    if ((pc.hud_mask & 128u) != 0u && !hole)
+    {
+        const uint ri = uint(r.y) * RW + uint(r.x);
+        const float zP = metres(v.z);
+        passing = zP < 0.8 * metres(uintBitsToFloat(snap.px[slot_of(pc.seq) * RN + ri].y));
+        if (passing && (tags.tag[slot_of(prev)] & ~CUT) == prev)
+            passing = zP < 0.8 * metres(uintBitsToFloat(snap.px[slot_of(prev) * RN + ri].y));
+    }
+    if (du < 3.0 && length(m) > 2.0 && !passing)
         o = (a0 + b0) * 0.5;
     /* overlays the game's vectors do not describe (the minimap's moving map, owner 2026-11-28; HUD markers): where
      * both warped samples are valid but clearly disagree while the same place barely changed, the same place wins.
