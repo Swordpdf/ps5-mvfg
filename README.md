@@ -83,13 +83,22 @@ at once and kept for the next launch (the LSFG flow scale applies at the next la
 (`third_party/dejavu-fonts/LICENSE`). To see it on a PC with the console's own drawing code:
 `python3 native/m3b3/menu_preview.py <frame.png> <out-prefix>` (WSL; SDR and HDR).
 
+**40→90 mode.** This menu option needs a 40 FPS game cap and 120 Hz output. It keeps one real frame every three
+vblanks and generates one frame for three out of every four real frames, with a second generated frame on the fourth:
+the 1, 1, 1, 2 cadence produces 9 displayed images for 4 real frames (90 FPS average at a steady 40 FPS base).
+At 120 Hz the cadence is uneven: in a one-generated-frame cycle, that image occupies two vblanks (16.7 ms) and the
+real frame one vblank (8.3 ms); the extra-generated-frame cycle includes 8.3 ms intervals. This is not a uniform
+90 Hz presentation. The optional **Frame-time CSV** item records successful/failed VideoOut submission-return times
+to `/data/ps5-frame-time.csv` for at most 60 seconds. Those are submit timings, not panel scanout measurements; the
+worker writes batches, and recording is off unless enabled in the menu.
+
 **Stats overlay** (the menu's **Overlay & patches** page): small text in the top-left corner - real and total fps (our
 own counts: the game's frames shown, and everything shown), CPU temperature and use, GPU temperature and clock, fan
 duty. The sensors are read by the auto-launcher's process, the way PrefBar (X1NONs/PrefBar, GPL-3.0) reads them: the
 game process may not call them. No GPU-usage reading is exposed, so the GPU clock is shown.
 
 **Game patches without the PS Patch System** (the menu's **Overlay & patches** page): frame rate (OFF / UNLOCKED /
-40 LOCK / FULL), 120 Hz output, motion blur, PSSR, the game's FPS counter, GPU memory -1 GiB, skip intro logos
+40 LOCK / FULL), 120 Hz output, motion blur, PSSR, the game's FPS counter, GPU memory -1 GiB, internal resolution 50%, skip intro logos
 (ZiZc3's patch) and the close game fix (Eizovoid's patch: no hang / CE-108255-1 closing after a save). The payload applies
 the ones switched on (`/data/ps5-fg-patch-<id>`) the moment the game starts, before its game check, with the same bytes
 as `patches/PPSA38500.xml` (`native/one/game_patches.h`, written by `patches/make_xml.py`) and only where the game still

@@ -63,12 +63,14 @@ enum
     PI_PSSR,
     PI_FPSCOUNTER,
     PI_GPUMEM,
+    PI_RES50,
     PI_SKIPINTRO,
     PI_CLOSEFIX,
+    PI_FRAMELOG,
     PI_BACK,
     PI_COUNT
 };
-#define MD_MAX_ITEMS 10
+#define MD_MAX_ITEMS 12
 struct md_item
 {
     const char *icon, *label;
@@ -89,15 +91,19 @@ static const md_item MD_PITEMS[PI_COUNT] = {
     {"▤", "FPS counter", 2, {"OFF", "ON"}, "The game’s own FPS / CPU / GPU counter, fixed.\nApplies at the next launch."},
     {"▦", "GPU memory", 2, {"STOCK", "-1 GIB"},
      "Base PS5 only: 1 GiB less for the game, room for frame\ngeneration. Not needed on a PS5 Pro. Next launch."},
+    {"◩", "Internal resolution", 2, {"STOCK", "50%"},
+     "Sets GTA VI's internal resolution scale to 50%.\nApplies at the next launch."},
     {"⇥", "Skip intro logos", 2, {"OFF", "ON"},
      "Skips the logo movie at startup (ZiZc3’s patch).\nApplies at the next launch."},
     {"⊗", "Close game fix", 2, {"OFF", "ON"},
      "No hang / CE-108255-1 when closing from the PS menu\nafter loading a save (Eizovoid’s patch). Next launch."},
+    {"◷", "Frame-time CSV", 2, {"OFF", "60 s"},
+     "Records submitted-frame intervals to /data/ps5-frame-time.csv.\nStops after 60 seconds; flushed by the worker."},
     {"←", "Back", 0, {}, "Circle goes back too."},
 };
 static const md_item MD_ITEMS[MI_COUNT] = {
-    {"⚡", "Frame generation", 3, {"AUTO", "1×", "OFF"},
-     "AUTO matches the screen: 2 generated frames per real one\nat 120 Hz, 1 at 60 Hz. OFF shows real frames only."},
+    {"⚡", "Frame generation", 4, {"AUTO", "1×", "40->90", "OFF"},
+     "40->90 needs 40 LOCK and 120 Hz. One extra generated\nframe every fourth real frame; frame times vary."},
     {"✦", "Generator", 2, {"MOTION", "LSFG"},
      "MOTION uses the game’s own motion vectors: sharper.\nLSFG: Lossless Scaling’s frame generation."},
     {"▣", "HUD boxes", 2, {"ALWAYS", "DETECT"},
@@ -444,10 +450,10 @@ static void md_render(uint16_t *cv, const md_view &v)
     }
     md_hline(cv, MD_INSET + 252, 1.2f, L - 10, MD_W - L + 10, MD_WHITE, 0.7f, true);
 
-    /* the rows (ten fit at 90 px a row, nine at the mock-up's 98) */
+    /* compact rows keep all twelve patch-page items inside the panel */
     int count = 0;
     const md_item *items = md_page_items(v.page, &count);
-    const float row_h = count > 9 ? 90.f : (float)MD_ROW_H;
+    const float row_h = count > 11 ? 76.f : count > 9 ? 84.f : (float)MD_ROW_H;
     for (int i = 0; i < count; i++)
     {
         const md_item &it = items[i];

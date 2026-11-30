@@ -88,7 +88,7 @@ static void flag_set(const char *name, bool on)
 /* the items' values from the switches as they are */
 static void menu_read_switches(void)
 {
-    g_mval[MI_GEN] = flag_on("gens0") ? 2 : flag_on("gens1") ? 1 : 0;
+    g_mval[MI_GEN] = flag_on("gens90") ? 2 : flag_on("gens0") ? 3 : flag_on("gens1") ? 1 : 0;
     g_mval[MI_ENGINE] = flag_on("mvfg") ? 0 : 1;
     g_mval[MI_HUDBOX] = flag_on("huddetect") ? 1 : 0;
     g_mval[MI_STALE] = flag_on("nostale") ? 1 : 0;
@@ -103,14 +103,17 @@ static void menu_read_switches(void)
     g_pval[PI_PSSR] = flag_on("patch-pssr-off") ? 1 : 0;
     g_pval[PI_FPSCOUNTER] = flag_on("patch-fpscounter") ? 1 : 0;
     g_pval[PI_GPUMEM] = flag_on("patch-gpumem") ? 1 : 0;
+    g_pval[PI_RES50] = flag_on("patch-res50") ? 1 : 0;
     g_pval[PI_SKIPINTRO] = flag_on("patch-skipintro") ? 1 : 0;
     g_pval[PI_CLOSEFIX] = flag_on("patch-closefix") ? 1 : 0;
+    g_pval[PI_FRAMELOG] = flag_on("frame-time") ? 1 : 0;
 }
 /* the worker: the switches from the items' values */
 static void menu_write_switches(void)
 {
-    flag_set("gens0", g_mval[MI_GEN] == 2);
+    flag_set("gens0", g_mval[MI_GEN] == 3);
     flag_set("gens1", g_mval[MI_GEN] == 1);
+    flag_set("gens90", g_mval[MI_GEN] == 2);
     flag_set("mvfg", g_mval[MI_ENGINE] == 0);
     flag_set("huddetect", g_mval[MI_HUDBOX] == 1);
     flag_set("nostale", g_mval[MI_STALE] == 1);
@@ -130,8 +133,10 @@ static void menu_write_switches(void)
     flag_set("patch-pssr-off", g_pval[PI_PSSR] == 1);
     flag_set("patch-fpscounter", g_pval[PI_FPSCOUNTER] == 1);
     flag_set("patch-gpumem", g_pval[PI_GPUMEM] == 1);
+    flag_set("patch-res50", g_pval[PI_RES50] == 1);
     flag_set("patch-skipintro", g_pval[PI_SKIPINTRO] == 1);
     flag_set("patch-closefix", g_pval[PI_CLOSEFIX] == 1);
+    flag_set("frame-time", g_pval[PI_FRAMELOG] == 1);
 }
 
 /* ---- 120 Hz output without the PS Patch System: the call its "120 Hz forced" makes (ps-patch-system,
@@ -880,9 +885,10 @@ static void menu_poll(void)
     g_menu_values_applied = v;
     menu_write_switches();
     flog("/data/ps5-worker.txt",
-         "menu: switches written (gen %d engine %d hudbox %d stale %d cut %d hudrect %d lsfghdr %d flow %d | stats %d | "
-         "patches: fps %d 120hz %d noblur %d pssroff %d fpscounter %d gpumem %d)\n",
+         "menu: switches written (gen %d engine %d hudbox %d stale %d cut %d hudrect %d lsfghdr %d flow %d | stats %d "
+         "framecsv %d | patches: fps %d 120hz %d noblur %d pssroff %d fpscounter %d gpumem %d res50 %d)\n",
          g_mval[MI_GEN], g_mval[MI_ENGINE], g_mval[MI_HUDBOX], g_mval[MI_STALE], g_mval[MI_CUT], g_mval[MI_HUDRECT],
-         g_mval[MI_LSFGHDR], g_mval[MI_FLOW], g_pval[PI_STATS], g_pval[PI_FPS], g_pval[PI_120HZ], g_pval[PI_BLUR], g_pval[PI_PSSR],
-         g_pval[PI_FPSCOUNTER], g_pval[PI_GPUMEM]);
+         g_mval[MI_LSFGHDR], g_mval[MI_FLOW], g_pval[PI_STATS], g_pval[PI_FRAMELOG], g_pval[PI_FPS], g_pval[PI_120HZ],
+         g_pval[PI_BLUR], g_pval[PI_PSSR],
+         g_pval[PI_FPSCOUNTER], g_pval[PI_GPUMEM], g_pval[PI_RES50]);
 }
