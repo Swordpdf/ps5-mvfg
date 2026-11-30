@@ -84,6 +84,12 @@ It saves a zip in `tools/` with the logs (read-only; nothing on the console chan
 your console model and firmware, which file you used, what you saw (smoothness, any ghosting or glitches, where),
 and whether the game was steady.
 
+On older releases, including `v0.4`, `ps5-fg-loader.txt` can say `the launch hook did not complete (see the m2inj lines)`
+even when the file contains only the summary. `Lossless.dll: ... OK` confirms the DLL version check. If
+`ps5-fg-auto.txt` says the payload stopped before launch, that places the failure before the recorded game start.
+These lines alone do not identify the cause or establish a conflict with PS Patch System.
+[PR #72](https://github.com/Swordpdf/ps5-mvfg/pull/72) added the missing detail to the loader log on `main`.
+
 ## Settings and removal
 
 ```
