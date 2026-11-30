@@ -216,6 +216,7 @@ static void watch_registrations(pid_t pid, uintptr_t base, const char *when) {
     g_reg_seen = rs.seen_calls;
 }
 
+#include "config.inc"
 #include "checks.inc"
 
 #if !ONE_60 && !ONE_CONTROL
@@ -232,7 +233,8 @@ static void poll_alloc_log(pid_t pid, uintptr_t base) {
     static int late_shown = 0;
     if (rd(pid, base + VA_REG_DATA, &rs, sizeof(rs)) != 0 || rs.magic != REG_MAGIC)
         return;
-    const uint64_t n = rs.h2_n > 64 ? 64 : rs.h2_n;
+    const uint64_t max_ent = (uint64_t)(sizeof(rs.h2) / sizeof(rs.h2[0]));
+    const uint64_t n = rs.h2_n > max_ent ? max_ent : rs.h2_n;
     for (; shown < n; shown++) {
         const struct h2_ent *x = &rs.h2[shown];
         out("  game alloc #%lu: %lu MiB (%#lx) type %d in [%#lx, %#lx) -> rc %#x phys %#lx; then largest free run "
@@ -336,6 +338,7 @@ int main(void) {
     (void)unlink(LOG_PATH);
     out("ps5-fg: one payload (" ONE_NAME ") - catch the launch, wait for the game world, load frame generation\n");
     raise_rights();
+    config_load_and_apply();
 #if ONE_TESTER
     if (!tester_dll_ok()) {
         out("ps5-fg: done\n");
@@ -388,6 +391,15 @@ int main(void) {
     out("control: the game is %s\nps5-fg: done\n", proc_stopped(pid) >= 0 ? "still running" : "gone");
     return 0;
 #else
+    if (g_cfg.control_mode) {
+        out("CONTROL MODE (config.ini): the game reached its world without loading module or buffers. Watching 60 s.\n");
+        for (int i = 0; i < 60 * 40 && proc_stopped(pid) >= 0; i++) {
+            sleep_ms(25);
+            poll_alloc_log(pid, base);
+        }
+        out("control: the game is %s\nps5-fg: done\n", proc_stopped(pid) >= 0 ? "still running" : "gone");
+        return 0;
+    }
     watch_registrations(pid, base, "before the module load");
     const int r = m3b3c_main();
     watch_registrations(pid, base, "during the module load");

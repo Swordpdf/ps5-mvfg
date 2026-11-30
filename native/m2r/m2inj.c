@@ -7,6 +7,7 @@
  *
  * Owner flow: close the game, run this, then launch the game. One run does it.
  */
+#include <fcntl.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <stdint.h>
@@ -42,14 +43,26 @@
  * the reghook blob and by the shared struct's arrays. */
 /* NBUF / MOD_MEM_TYPE / REGHOOK_ALLOC: -D overrides of the firmware row (fw_profiles.h), for diagnostic builds */
 static const struct fw_profile *g_fw; /* picked in main() */
+#ifdef M2INJ_CONFIG
+int m2inj_cfg_nbuf(void);
+int m2inj_cfg_mod_mem_type(void);
+int m2inj_cfg_no_late_alloc(void);
+#endif
 static unsigned g_nbuf(void) {
+#ifdef M2INJ_CONFIG
+    const int cfg = m2inj_cfg_nbuf();
+    if (cfg >= 0 && cfg <= 6)
+        return (unsigned)cfg;
+#endif
 #ifdef NBUF
     return NBUF;
 #else
     return g_fw ? g_fw->nbuf : 4;
 #endif
 }
+#ifndef POLL_MS
 #define POLL_MS 30
+#endif
 #define WAIT_LAUNCH_S 120
 #define WAIT_REG_S 90
 
@@ -72,6 +85,15 @@ static void out(const char *fmt, ...) {
     fputs(line, stdout);
     fflush(stdout);
     klog_printf("m2inj: %s", line);
+#ifdef M2INJ_LOG_PATH
+    {
+        int fd = open(M2INJ_LOG_PATH, O_WRONLY | O_CREAT | O_APPEND, 0666);
+        if (fd >= 0) {
+            (void)write(fd, line, strlen(line));
+            close(fd);
+        }
+    }
+#endif
 }
 static void sleep_ms(long ms) {
     struct timespec ts = {ms / 1000, (ms % 1000) * 1000000L};
@@ -182,6 +204,10 @@ static uintptr_t lib_sym(pid_t pid, const char *const *libs, int nlibs, const ch
 /* the one payload (native/one) defines this: 1 = the game's code is the build these addresses are for */
 int M2INJ_VERIFY(int pid, uintptr_t base);
 #endif
+#ifdef M2INJ_EARLY
+/* optional pre-init hook invoked as soon as the game pid appears, before try_install() */
+void M2INJ_EARLY(int pid);
+#endif
 
 /* Try to install the hook on `pid`. Returns 1 if installed (or already ours), 0 if the process is not ready yet,
  * -1 (M2INJ_VERIFY builds only) if the game is not the build these addresses are for - nothing written. */
@@ -288,8 +314,19 @@ static int try_install(pid_t pid, uintptr_t *data_out) {
 #else
     s.mod_mem_type = g_fw->mod_mem_type;
 #endif
+#ifdef M2INJ_CONFIG
+    {
+        const int mt = m2inj_cfg_mod_mem_type();
+        if (mt >= 0 && mt <= 15)
+            s.mod_mem_type = (uint32_t)mt;
+    }
+#endif
 #ifdef NO_LATE_ALLOC
     s.late_done = 1; /* control build: hook2 only logs the game's requests, it allocates nothing of ours */
+#endif
+#ifdef M2INJ_CONFIG
+    if (m2inj_cfg_no_late_alloc())
+        s.late_done = 1;
 #endif
     if (wr(pid, data, &s, sizeof(s)) != 0 || wr(pid, cave, blob, reghook_blob_len) != 0)
         return 0;
@@ -314,6 +351,10 @@ int main(void) {
     const int iters = WAIT_LAUNCH_S * 1000 / POLL_MS;
     for (int i = 0; i < iters && !hooked; i++) {
         pid_t pid = find_game();
+#ifdef M2INJ_EARLY
+        if (pid > 0)
+            M2INJ_EARLY((int)pid);
+#endif
         const int t = pid > 0 ? try_install(pid, &data) : 0;
         if (t < 0) {
             out("this game is not the build these addresses were made for: nothing written\nm2inj: done\n");
