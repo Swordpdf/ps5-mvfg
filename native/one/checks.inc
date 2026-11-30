@@ -14,12 +14,16 @@
 #include "fingerprint_bytes.h" /* raw game bytes, git-ignored (eboot_fingerprint.py); diagnostic build only */
 #endif
 
+/* the PSSR availability check (patches/make_xml.py's pssr-off site): the only region a stock eboot differs in,
+ * because the build this was made for has "PSSR off" in its eboot and the payload applies it at launch when asked */
+#define FP_PSSR_VA 0x8f67550u
+
 int one_verify_game(int pid, uintptr_t base);
 int one_verify_game(int pid, uintptr_t base) {
     static uint8_t buf[0x1000];
     const size_t NREG = sizeof(FP_REGIONS) / sizeof(FP_REGIONS[0]);
     uint64_t h = 0xcbf29ce484222325ull;
-    int mismatch = 0;
+    int mismatch = 0, pssr_diff = 0, other_diff = 0;
 #if ONE_DIAG
     uint32_t cum = 0; /* offset into FP_BYTES */
 #endif
@@ -36,6 +40,10 @@ int one_verify_game(int pid, uintptr_t base) {
         }
         if (rh != FP_REGION_FNV[r]) {
             mismatch++;
+            if (FP_REGIONS[r].va == FP_PSSR_VA)
+                pssr_diff = 1;
+            else
+                other_diff = 1;
             out("game check: region %u at %#x (+%#x) differs\n", (unsigned)r, FP_REGIONS[r].va, n);
 #if ONE_DIAG
             uint32_t d = 0;
@@ -67,6 +75,10 @@ int one_verify_game(int pid, uintptr_t base) {
     const int fp_ok = h == FP_HASH && mismatch == 0;
     out("game check: code fingerprint %016lx (expected %016lx), %d region(s) differ, code cave %s\n",
         (unsigned long)h, (unsigned long)FP_HASH, mismatch, cave_ok ? "empty" : "NOT EMPTY");
+    if (pssr_diff && !other_diff)
+        out("game check: only the PSSR check differs: this console's eboot keeps PSSR on. Apply \"PSSR off\" once "
+            "(patches/PPSA38500.xml in the PS Patch System, or native/patch/pssroff.elf), or create "
+            "/data/ps5-fg-patch-pssr-off (the one payload applies it at launch), then launch the game again.\n");
 #if ONE_DIAG
     if (!cave_ok) {
         out("game check: a module is already resident (cave not empty) -> refusing even in diagnostic mode\n");
