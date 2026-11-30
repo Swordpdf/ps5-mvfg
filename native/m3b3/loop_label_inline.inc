@@ -994,13 +994,16 @@ static void worker_frame(const label_slot &f, uint64_t seq, bool first)
                 if (s.gens && !g_fg_announced)
                 {
                     g_fg_announced = true;
-                    char msg[96];
+                    char msg[160];
 #if G6_MVFG
                     const char *who = g_fg_on ? "motion vectors (MVFG)" : "Lossless Scaling";
 #else
                     const char *who = "Lossless Scaling";
 #endif
-                    snprintf(msg, sizeof(msg), "Frame generation on: %s, %s", who, gens >= 2 ? "40 -> 120" : "30 -> 60");
+                    /* the menu's shortcut (menu.inc), spelled out: the console's fonts have no button glyphs
+                     * (/preinst/common/font: no controller symbols in any private-use range) */
+                    snprintf(msg, sizeof(msg), "Frame generation on: %s, %s\nMenu: hold L1 + R1, press the touchpad", who,
+                             gens >= 2 ? "40 -> 120" : "30 -> 60");
                     fg_notify(msg);
                 }
                 __atomic_store_n(&s.state, SLOT_READY, __ATOMIC_RELEASE);
