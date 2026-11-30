@@ -531,7 +531,8 @@ static void mvfg_poll(void)
              lsfg_hdr ? "on (/data/ps5-fg-lsfg-hdr: its views read/written as 2_10_10_10, lsfg_hdr.inc)"
                       : "off (HDR selects mvfg by itself)");
     }
-    const bool want = g_fg_ready && (mvfg_flag || (g_fg_hdr && (!g_fg_lsfg_hdr || lsfg_hdr_unavailable())));
+    const bool want = g_fg_ready && ((g_backend && g_backend->IsMvfgOnly()) || mvfg_flag ||
+                                     (g_fg_hdr && (!g_fg_lsfg_hdr || lsfg_hdr_unavailable())));
     g_fg_copy = !g_fg_hdr_voted;
     if (want == g_fg_on)
         return;

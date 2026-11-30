@@ -88,8 +88,9 @@ static void flag_set(const char *name, bool on)
 /* the items' values from the switches as they are */
 static void menu_read_switches(void)
 {
+    const bool mvfg_only = (g_backend && g_backend->IsMvfgOnly());
     g_mval[MI_GEN] = flag_on("gens0") ? 2 : flag_on("gens1") ? 1 : 0;
-    g_mval[MI_ENGINE] = flag_on("mvfg") ? 0 : 1;
+    g_mval[MI_ENGINE] = (mvfg_only || flag_on("mvfg")) ? 0 : 1;
     g_mval[MI_HUDBOX] = flag_on("huddetect") ? 1 : 0;
     g_mval[MI_STALE] = flag_on("nostale") ? 1 : 0;
     g_mval[MI_CUT] = flag_on("nocut") ? 1 : 0;
@@ -111,7 +112,8 @@ static void menu_write_switches(void)
 {
     flag_set("gens0", g_mval[MI_GEN] == 2);
     flag_set("gens1", g_mval[MI_GEN] == 1);
-    flag_set("mvfg", g_mval[MI_ENGINE] == 0);
+    if (!(g_backend && g_backend->IsMvfgOnly()))
+        flag_set("mvfg", g_mval[MI_ENGINE] == 0);
     flag_set("huddetect", g_mval[MI_HUDBOX] == 1);
     flag_set("nostale", g_mval[MI_STALE] == 1);
     flag_set("nocut", g_mval[MI_CUT] == 1);
@@ -281,6 +283,8 @@ static void menu_input(uint32_t b, uint64_t now)
     const int d = (pressed & (MB_RIGHT | MB_CROSS)) ? 1 : (pressed & MB_LEFT) ? -1 : 0;
     if (d)
     {
+        if (!g_menu_page && s == MI_ENGINE && g_backend && g_backend->IsMvfgOnly())
+            return;
         const int n = items[s].nvals;
         vals[s] = (vals[s] + n + d) % n;
         g_menu_values++;
@@ -691,6 +695,7 @@ static void *menu_thread(void *arg)
                 v.vals[i] = v.page ? g_pval[i] : g_mval[i];
             v.real_fps = g_mstat_real, v.gen_fps = g_mstat_gen;
             v.hdr = hdr;
+            v.mvfg_only = (g_backend && g_backend->IsMvfgOnly());
             const uint64_t t0 = tsc();
             md_render(g_mpic.cv, v);
             const uint64_t t1 = tsc();
