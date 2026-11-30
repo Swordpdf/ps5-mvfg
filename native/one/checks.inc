@@ -9,6 +9,8 @@
  *    The code cave must still be empty even under ONE_DIAG (a non-empty cave = a module already resident).
  *  tester_dll_ok (ONE_TESTER builds, which carry no Lossless.dll): the player's own Lossless.dll must be in
  *    /data/ps5-lsfg and be the version this was built and tested with. */
+#include <sys/stat.h>
+
 #include "fingerprint.h"
 #if ONE_DIAG
 #include "fingerprint_bytes.h" /* raw game bytes, git-ignored (eboot_fingerprint.py); diagnostic build only */
@@ -75,10 +77,16 @@ int one_verify_game(int pid, uintptr_t base) {
     const int fp_ok = h == FP_HASH && mismatch == 0;
     out("game check: code fingerprint %016lx (expected %016lx), %d region(s) differ, code cave %s\n",
         (unsigned long)h, (unsigned long)FP_HASH, mismatch, cave_ok ? "empty" : "NOT EMPTY");
-    if (pssr_diff && !other_diff)
-        out("game check: only the PSSR check differs: this console's eboot keeps PSSR on. Apply \"PSSR off\" once "
-            "(patches/PPSA38500.xml in the PS Patch System, or native/patch/pssroff.elf), or create "
-            "/data/ps5-fg-patch-pssr-off (the one payload applies it at launch), then launch the game again.\n");
+    if (pssr_diff && !other_diff) {
+        struct stat st;
+        if (stat("/data/ps5-fg-patch-pssr-off", &st) == 0)
+            out("game check: only the PSSR check differs, and \"PSSR off\" is switched on: the patch was skipped - see "
+                "the game patches line above (its site does not hold the bytes it expects)\n");
+        else
+            out("game check: only the PSSR check differs: this console's eboot keeps PSSR on. Create "
+                "/data/ps5-fg-patch-pssr-off (the one payload applies \"PSSR off\" at launch, before this check), then "
+                "launch the game again. The PS Patch System's \"PSSR off\" entry does the same.\n");
+    }
 #if ONE_DIAG
     if (!cave_ok) {
         out("game check: a module is already resident (cave not empty) -> refusing even in diagnostic mode\n");
