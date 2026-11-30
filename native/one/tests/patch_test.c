@@ -277,7 +277,27 @@ int main(void) {
     for (int i = 0; i < GP_COUNT; i++)
         flag(GP_PATCHES[i].id, 0);
 
-    /* 11. the header comment's promise: the writes happen with the game stopped, and it is resumed */
+#if TEST_BASE
+    /* 11. base build, the prerequisite already in the game (PS Patch System): nothing written, switch created anyway */
+    img_reset();
+    for (uint32_t l = 0; l < patch_by_id("gpumem")->nlines; l++) {
+        const struct gp_line *ln = &patch_by_id("gpumem")->lines[l];
+        memcpy(line_addr("gpumem", l), ln->patch, ln->len);
+    }
+    flag("gpumem", 0);
+    h0 = img_hash();
+    CHECK(one_patch_game(999999) == 1);
+    CHECK(img_hash() == h0);
+    {
+        char fp[300];
+        struct stat st;
+        snprintf(fp, sizeof(fp), "%s/ps5-fg-patch-gpumem", g_flags);
+        CHECK(stat(fp, &st) == 0);
+    }
+    flag("gpumem", 0);
+#endif
+
+    /* 12. the header comment's promise: the writes happen with the game stopped, and it is resumed */
     CHECK(g_wr_unstopped == 0);
     CHECK(g_stopped_now == 0);
 

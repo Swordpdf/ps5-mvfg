@@ -30,6 +30,14 @@ static int gp_on(const char *id) {
     struct stat st;
     return stat(p, &st) == 0;
 }
+#ifdef GP_BASE_NEEDS_GPUMEM
+/* the switch the menu reads: created when the base build applies its prerequisite, so the menu shows it on */
+static void gp_make_switch(const char *id) {
+    char p[64];
+    snprintf(p, sizeof(p), GP_FLAG_DIR "/ps5-fg-patch-%s", id);
+    (void)mkdir(p, 0777);
+}
+#endif
 static int gp_is_fps(const char *id) {
     return strncmp(id, "fps-", 4) == 0 && strcmp(id, "fpscounter") != 0;
 }
@@ -64,7 +72,7 @@ int one_patch_game(int pid) {
     }
 #ifdef GP_BASE_NEEDS_GPUMEM
     if (made_gpumem)
-        out("game patches: base build - \"GPU memory -1 GiB\" is required, switched on\n");
+        out("game patches: base build - \"GPU memory -1 GiB\" is required: on by default\n");
 #endif
     uint8_t cur[64];
     for (int i = 0; i < GP_COUNT; i++) /* readable yet? */
@@ -89,8 +97,13 @@ int one_patch_game(int pid) {
             already += memcmp(cur, ln->patch, ln->len) == 0;
         }
         const char *what;
-        if (already == p->nlines)
+        if (already == p->nlines) {
             what = "already in place";
+#ifdef GP_BASE_NEEDS_GPUMEM
+            if (made_gpumem && strcmp(p->id, "gpumem") == 0)
+                gp_make_switch(p->id); /* in effect anyway: the menu must show it */
+#endif
+        }
         else if (orig + already != p->nlines)
             what = "SKIPPED: the game's bytes differ (another build or another patch)";
         else {
@@ -104,11 +117,8 @@ int one_patch_game(int pid) {
             if (ok == p->nlines) {
                 applied++;
 #ifdef GP_BASE_NEEDS_GPUMEM
-                if (made_gpumem && strcmp(p->id, "gpumem") == 0) {
-                    char fp[64];
-                    snprintf(fp, sizeof(fp), GP_FLAG_DIR "/ps5-fg-patch-gpumem");
-                    (void)mkdir(fp, 0777); /* the menu shows it on, and it stays on for later launches */
-                }
+                if (made_gpumem && strcmp(p->id, "gpumem") == 0)
+                    gp_make_switch(p->id); /* the menu shows it on, and it stays on for later launches */
 #endif
                 if (strlen(done) + strlen(p->id) + 3 < sizeof(done))
                     snprintf(done + strlen(done), sizeof(done) - strlen(done), "%s%s", done[0] ? ", " : "", p->id);
