@@ -55,6 +55,11 @@ static const struct fw_profile FW_PROFILES[] = {
      * (the fg-mvfg flag directory: 30.0 + 29.9). Without a backport 13.60 leaves ~135 MiB after the game's blocks
      * (PSSR off alone does not change that), so the backport is required. Short sessions only, so tested stays 0. */
     {0x13600000u, "13.60", 0, UINT64_C(0x800299610), 4, 12, 0},
+    /* PS5 Pro, 13.20 (2026-11-30, issue #28): two fwprobe runs passed the game fingerprint, selected the fallback
+     * upscaler, and resolved the second allocator slot to 0x800299610 at arm; the second run held it for 240 s.
+     * The PSSR check was already patched as on 13.00. One 123 s frame-generation session ran at 40 -> 73 generated
+     * fps / 119.84 Hz; minor HUD and shadow artifacts remain. Keep tested at 0 pending a longer session. */
+    {0x13200000u, "13.20", 0, UINT64_C(0x800299610), 4, 12, 0},
     /* (after the existing rows: tests/hook_fw_test.c expects 13.00 first and 11.60 second)
      * Base PS5, 4.50 (raw 0x04500005, 2026-11-30): two read-only fwprobe launches observed a
      * matching game fingerprint, the fallback upscaler, and the second allocator already resolved
