@@ -175,6 +175,15 @@ int one_patch_game(int pid) {
                     out("game patches: \"%s\" switched on automatically (frame generation uses the non-PSSR upscaler; "
                         "/data/ps5-fg-keep-pssr turns this off, experimental)\n", GP_PATCHES[i].name);
             }
+            /* 13.60: this is an unguarded launch-time write. Hand it - switched on or automatic, decided above - to
+             * the guarded early path (one_early / VA_PSSR_STUB), which writes only once the game's code is mapped,
+             * before the game has asked, and must read back (issue #7's "no late stub"). Every other firmware applies
+             * pssr-off here as before. */
+            if (want[i] && pssr_live_fw()) {
+                if (!said)
+                    out("game patches: pssr-off left to the guarded early stub (one_early, 13.60)\n");
+                want[i] = 0;
+            }
         }
         n += want[i];
     }

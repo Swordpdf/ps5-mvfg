@@ -11,6 +11,7 @@
  *    it) is hashed as stubbed, then gets the 3-byte stub, which must read back before the check passes (VA_PSSR_STUB).
  *  tester_dll_ok (ONE_TESTER builds, which carry no Lossless.dll): the player's own Lossless.dll must be in
  *    /data/ps5-lsfg and be the version this was built and tested with. */
+#include <sys/stat.h>
 #include "fingerprint.h"
 #if ONE_DIAG
 #include "fingerprint_bytes.h" /* raw game bytes, git-ignored (eboot_fingerprint.py); diagnostic build only */
@@ -38,6 +39,11 @@ static int g_pssr_stubbed_here = 0; /* 1 = this run wrote the stub */
 static int pssr_live_fw(void) {
     return (kernel_get_fw_version() & 0xffff0000u) == PSSR_LIVE_FW;
 }
+/* /data/ps5-fg-keep-pssr (v0.5, experimental: PSSR stays on, patches.inc): then the guarded stub stays out too */
+static int pssr_keep_wanted(void) {
+    struct stat st;
+    return stat("/data/ps5-fg-keep-pssr", &st) == 0;
+}
 
 /* a few code bytes, written with the game stopped (as set_ptr) */
 __attribute__((unused)) static int wr_stopped(pid_t pid, uintptr_t at, const void *src, size_t n) {
@@ -63,6 +69,12 @@ __attribute__((unused)) static int wr_stopped(pid_t pid, uintptr_t at, const voi
  * #7's start-up crash), so the copy is refused and nothing is written. Otherwise the 3 bytes go in and must read
  * back 31 c0 c3. 1 = the stub is in, 0 = refuse the game, -1 = could not write or read it back (one_early retries). */
 static int pssr_stub_in(pid_t pid, uintptr_t base) {
+    if (pssr_keep_wanted()) {
+        static int said;
+        if (!said++)
+            out("game check: 13.60, the PSSR check is live and /data/ps5-fg-keep-pssr is there - PSSR stays on (no stub)\n");
+        return 1;
+    }
     const int stopped = (kill(pid, SIGSTOP) == 0);
     if (stopped)
         for (int i = 0; i < 50 && proc_stopped(pid) != 1; i++)

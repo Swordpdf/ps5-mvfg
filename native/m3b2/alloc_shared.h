@@ -57,8 +57,6 @@ struct alloc_shared {
     uint64_t image_ready;    /* payload: the image file is complete, read it now */
     uint64_t image_loaded;   /* thread: 1 = full read, 2 = short read, 3 = open failed */
     uint64_t image_checksum; /* thread: fnv1a-64 of the bytes it read (the payload verifies) */
-    uint64_t dll_read;       /* module: 1 = module_start has read Lossless.dll (after LoadShaderModules); the
-                              * loader restores the lent sandbox root as soon as it sees this, not after all of module_start */
     /* 13.00: a big direct-memory pool the reghook mapped early; the module hands it to the driver
      * (ps5vk_ps5_set_pool) so device memory is bump-allocated from it, not mapped late (which EAGAINs). */
     uint64_t pool_base;
@@ -91,4 +89,8 @@ struct alloc_shared {
     uint64_t fn_thread_name; /* int sceKernelGetThreadName(uint32_t tid, char *name) */
     uint64_t fn_soc_clock;   /* int sceKernelGetSocClock(uint32_t domains[32]) - [20] = GPU MHz */
     uint64_t fn_soc_power;   /* int sceKernelGetSocPowerConsumption(uint32_t raw[28]) - mW in raw[lane * 3] */
+    /* Appended last so every field above keeps its byte offset (the pinned 30->60 multigen module reads the earlier
+     * layout at fixed offsets). module: 1 = module_start has read Lossless.dll (after LoadShaderModules); the loader
+     * restores the lent sandbox root as soon as it sees this, not after all of module_start. */
+    uint64_t dll_read;
 };

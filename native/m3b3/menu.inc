@@ -73,7 +73,7 @@ static bool flag_on(const char *name)
     char p[64];
     snprintf(p, sizeof(p), "/data/ps5-fg-%s", name);
     struct stat st;
-    return stat(p, &st) == 0;
+    return fg_stat(p, &st) == 0; /* snapshot-backed: survives the 13.60 sandbox restore (fgflags.inc) */
 }
 static void flag_set(const char *name, bool on)
 {
