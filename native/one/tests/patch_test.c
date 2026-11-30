@@ -8,7 +8,8 @@
  *   - two frame-rate patches switched on at once: the first in GP_PATCHES order wins, the other is skipped;
  *   - a patch that is already in place is left alone, and a half-applied one is completed;
  *   - a site that cannot be read stops the call (0 = the game is not readable yet) and writes nothing;
- *   - the addresses are eboot-relative: they land at base + (addr - 0x400000), not at the raw XML address.
+ *   - the addresses are eboot-relative: they land at base + (addr - 0x400000), not at the raw XML address;
+ *   - every write happens with the game stopped, and the game is resumed afterwards (the kill stub).
  * Build and run: bash native/one/tests/run_patch_test.sh */
 #include <signal.h>
 #include <stdarg.h>
@@ -29,6 +30,8 @@ static uintptr_t g_base;      /* what the fake kernel returns: not 0x400000, so 
 static uintptr_t g_rd_fail;   /* this address cannot be read (0 = none) */
 static int g_fails;
 static char g_flags[256];
+static int g_stopped_now;     /* the kill stub: 1 between SIGSTOP and SIGCONT */
+static int g_wr_unstopped;    /* writes that happened while the game was not stopped */
 
 static void fail(const char *what, int line) {
     fprintf(stderr, "FAIL line %d: %s\n", line, what);
@@ -61,53 +64,76 @@ static int rd(int pid, uintptr_t addr, void *dst, size_t n) {
 }
 static int wr(int pid, uintptr_t addr, const void *src, size_t n) {
     (void)pid;
+    if (!g_stopped_now)
+        g_wr_unstopped++;
     if (!in_img(addr, n))
         return -1;
     memcpy((void *)addr, src, n);
     return 0;
 }
-static int proc_stopped(int pid) { (void)pid; return -1; } /* not stopped: the SIGCONT loop is skipped */
+/* the real kill() would signal a live process on a runner whose pid_max reaches 999999: never call it */
+static int test_kill(int pid, int sig) {
+    (void)pid;
+    if (sig == SIGSTOP)
+        g_stopped_now = 1;
+    else if (sig == SIGCONT)
+        g_stopped_now = 0;
+    return 0;
+}
+#define kill test_kill
+static int proc_stopped(int pid) {
+    (void)pid;
+    return g_stopped_now;
+}
 static void sleep_ms(long ms) { (void)ms; }
 
 #include "../patches.inc"
 
 /* ---- the fake eboot ---- */
-static uint8_t *at(uint32_t va) { return g_img + (va - IMG_BASE); }
-
+static const struct gp_patch *patch_by_id(const char *id) {
+    for (int i = 0; i < GP_COUNT; i++)
+        if (strcmp(GP_PATCHES[i].id, id) == 0)
+            return &GP_PATCHES[i];
+    return 0;
+}
+/* the address of one site, from the table (never a literal: make_xml.py may reorder the patches) */
+static uint8_t *line_addr(const char *id, uint32_t line) {
+    const struct gp_patch *p = patch_by_id(id);
+    return p && line < p->nlines ? g_img + (p->lines[line].addr - IMG_BASE) : 0;
+}
 static void img_reset(void) {
     memset(g_img, 0xcc, IMG_BYTES);
     for (int p = 0; p < GP_COUNT; p++)
         for (uint32_t l = 0; l < GP_PATCHES[p].nlines; l++) {
             const struct gp_line *ln = &GP_PATCHES[p].lines[l];
-            memcpy(at(ln->addr), ln->orig, ln->len);
+            memcpy(line_addr(GP_PATCHES[p].id, l), ln->orig, ln->len);
         }
     g_rd_fail = 0;
 }
 static int site_is(const char *id, uint32_t line, int patched) {
-    const struct gp_patch *p = 0;
-    for (int i = 0; i < GP_COUNT; i++)
-        if (strcmp(GP_PATCHES[i].id, id) == 0)
-            p = &GP_PATCHES[i];
+    const struct gp_patch *p = patch_by_id(id);
     if (!p || line >= p->nlines)
         return 0;
     const struct gp_line *ln = &p->lines[line];
-    return memcmp(at(ln->addr), patched ? ln->patch : ln->orig, ln->len) == 0;
+    return memcmp(line_addr(id, line), patched ? ln->patch : ln->orig, ln->len) == 0;
 }
 /* all sites hold the original bytes, except `skip` (a corrupted or already-patched site) */
 static int patch_orig_except(const char *id, uint32_t skip) {
-    for (int i = 0; i < GP_COUNT; i++)
-        if (strcmp(GP_PATCHES[i].id, id) == 0)
-            for (uint32_t l = 0; l < GP_PATCHES[i].nlines; l++)
-                if (l != skip && !site_is(id, l, 0))
-                    return 0;
+    const struct gp_patch *p = patch_by_id(id);
+    if (!p)
+        return 0;
+    for (uint32_t l = 0; l < p->nlines; l++)
+        if (l != skip && !site_is(id, l, 0))
+            return 0;
     return 1;
 }
 static int patch_is(const char *id, int patched) {
-    for (int i = 0; i < GP_COUNT; i++)
-        if (strcmp(GP_PATCHES[i].id, id) == 0)
-            for (uint32_t l = 0; l < GP_PATCHES[i].nlines; l++)
-                if (!site_is(id, l, patched))
-                    return 0;
+    const struct gp_patch *p = patch_by_id(id);
+    if (!p)
+        return 0;
+    for (uint32_t l = 0; l < p->nlines; l++)
+        if (!site_is(id, l, patched))
+            return 0;
     return 1;
 }
 static uint64_t img_hash(void) {
@@ -145,8 +171,7 @@ int main(void) {
     flag("fps-40", 1);
     CHECK(one_patch_game(999999) == 1);
     CHECK(patch_is("fps-40", 1)); /* fps-unlock shares 3 sites and must not have written its own value */
-    CHECK(site_is("fps-40", 0, 1)); /* 0x045ec831: the first byte of the patched site, through the base offset */
-    CHECK(*at(0x045ec831) == GP_PATCHES[6].lines[0].patch[0]);
+    CHECK(site_is("fps-40", 0, 1)); /* the first site, through the base offset */
     flag("fps-40", 0);
 
     /* 3. two frame-rate patches: the first in GP_PATCHES order wins, the other is skipped */
@@ -160,16 +185,16 @@ int main(void) {
 
     /* 4. one different byte: the whole patch is skipped, nothing of it written */
     img_reset();
-    *at(0x08922321) ^= 0xff; /* the last site of fps-40 */
+    *line_addr("fps-40", 5) ^= 0xff; /* its last site */
     flag("fps-40", 1);
     CHECK(one_patch_game(999999) == 1);
     CHECK(patch_orig_except("fps-40", 5)); /* the other 5 sites untouched: no partial write */
-    CHECK(*at(0x08922321) == (uint8_t)(GP_PATCHES[6].lines[5].orig[0] ^ 0xff));
+    CHECK(*line_addr("fps-40", 5) == (uint8_t)(patch_by_id("fps-40")->lines[5].orig[0] ^ 0xff));
     flag("fps-40", 0);
 
     /* 5. ... and it does not stop the other patches */
     img_reset();
-    *at(0x08922321) ^= 0xff;
+    *line_addr("fps-40", 5) ^= 0xff;
     flag("fps-40", 1);
     flag("pssr-off", 1);
     CHECK(one_patch_game(999999) == 1);
@@ -192,8 +217,8 @@ int main(void) {
     img_reset();
     flag("gpumem", 1);
     for (uint32_t l = 0; l < 4; l++) {
-        const struct gp_line *ln = &GP_PATCHES[3].lines[l];
-        memcpy(at(ln->addr), ln->patch, ln->len);
+        const struct gp_line *ln = &patch_by_id("gpumem")->lines[l];
+        memcpy(line_addr("gpumem", l), ln->patch, ln->len);
     }
     CHECK(one_patch_game(999999) == 1);
     CHECK(patch_is("gpumem", 1));
@@ -202,21 +227,21 @@ int main(void) {
     /* 8. a site that cannot be read: stop (0 = call again), write nothing */
     img_reset();
     flag("fps-40", 1);
-    g_rd_fail = (uintptr_t)at(0x045ec831);
+    g_rd_fail = (uintptr_t)line_addr("fps-40", 0);
     h0 = img_hash();
     CHECK(one_patch_game(999999) == 0);
     CHECK(img_hash() == h0);
     g_rd_fail = 0;
     flag("fps-40", 0);
 
-    /* 9. the GPU memory patch changes exactly one byte per site: 6236 MiB -> 5204 MiB (-1 GiB) */
+    /* 9. the GPU memory patch changes exactly one byte per site: 6236 MiB -> 5212 MiB (-1 GiB) */
     img_reset();
     flag("gpumem", 1);
     CHECK(one_patch_game(999999) == 1);
     {
         const uint64_t after = 0x145c00000ull; /* 6236 MiB - 1 GiB, little-endian at the first gpumem site */
         uint64_t v = 0;
-        memcpy(&v, at(0x0107a3e1), sizeof(v));
+        memcpy(&v, line_addr("gpumem", 0), sizeof(v));
         CHECK(v == after);
     }
     flag("gpumem", 0);
@@ -233,6 +258,10 @@ int main(void) {
             CHECK(patch_is(GP_PATCHES[i].id, 1));
     for (int i = 0; i < GP_COUNT; i++)
         flag(GP_PATCHES[i].id, 0);
+
+    /* 11. the header comment's promise: the writes happen with the game stopped, and it is resumed */
+    CHECK(g_wr_unstopped == 0);
+    CHECK(g_stopped_now == 0);
 
     if (g_fails) {
         fprintf(stderr, "%d check(s) FAILED\n", g_fails);
