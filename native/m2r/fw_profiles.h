@@ -69,6 +69,13 @@ static const struct fw_profile FW_PROFILES[] = {
      * timeouts or command-build failures. Short session, visual quality unconfirmed: tested stays 0.
      * Base-console builds require SF_POOL_BYTES=0 and the base PS5 GPU-memory game patch. */
     {0x04500000u, "4.50", 0, 0, 4, 12, 0},
+    /* Base PS5 Slim, 13.42: two fwprobe runs resolved the second allocator to 0x800299610; the full 240 s watch
+     * held that address. The fallback upscaler was active and the code cave empty. The PSSR check passes after the
+     * payload's PSSR-off patch. Keep the Base PS5 recipe (4 buffers, type 12, no early region). One 113.8 s
+     * SF_POOL_BYTES=0 tester session ran MVFG (8,320/8,320 submissions OK, no bad builds/timeouts; 119.91 Hz
+     * output), but sampled OSD/video showed about 30-37 real and 90-110 total FPS. Artifacts and startup audio stutter
+     * remain; tested stays 0 until clean, sustained 120 FPS is confirmed. */
+    {0x13420000u, "13.42", 0, UINT64_C(0x800299610), 4, 12, 0},
 };
 static const struct fw_profile FW_GENERIC = {0, "unknown", 0, 0, 4, 12, 0};
 
