@@ -16,6 +16,7 @@ flow = 0                    # Lossless Scaling's optical-flow scale in percent: 
 # --- 40 -> 120 build ---
 hdr = auto                  # HDR output (10-bit display buffers): auto = found from the game's picture, or on / off.
                             #   With HDR the motion-vector generator is used whatever mvfg says (LSFG cannot read them)
+hdr_packed = auto           # HDR output: auto = by console (packed 10-bit on a base PS5, 8-bit on a Pro), on / off force
 mvfg = on                   # motion-vector frame generation; off = Lossless Scaling's
 suspend_points = off        # the driver's suspend point after each step (off is what the 40 -> 120 build was tuned with)
 gens = -1                   # generated frames per real frame: -1 = from the display (2 at 120 Hz), or 0, 1, 2

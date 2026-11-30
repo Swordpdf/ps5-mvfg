@@ -381,6 +381,7 @@ static int try_install(pid_t pid, uintptr_t *data_out) {
     s.late_done = 1; /* control build: hook2 only logs the game's requests, it allocates nothing of ours */
 #endif
     s.buf_reserve = reserve_mib() << 20;
+    s.console_pro = (uint64_t)console_is_pro();
     if (wr(pid, data, &s, sizeof(s)) != 0 || wr_code(pid, cave, blob, reghook_blob_len) != 0)
         return 0;
     if (set_got(pid, got, cave) != 0)

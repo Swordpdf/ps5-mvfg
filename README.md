@@ -60,7 +60,7 @@ If the patch already lowered it, the hook leaves it alone. Tested on a base PS5,
 in alpha) and every pass unpacks the packed `2:10:10:10` words. How the result has to be written depends on the
 console: on a PS5 Pro it is written 8-bit and the driver converts on present (packing it ourselves double-converts:
 the hue-scrambling bug); on a base PS5 (4.51, 8.00) it has to be packed back to `2:10:10:10` (8-bit out gives an
-acid-wash picture there). `hdr_output = auto` picks by console; `packed` / `8bit` force one. mvfg is selected
+acid-wash picture there). `hdr_packed = auto` picks by console; `on` / `off` force one. mvfg is selected
 automatically in HDR; the LSFG 30 → 60 path cannot be used there (it blends the packed words as four bytes).
 
 **11.60 backports that keep PSSR** (the game check fails and the game uses PSSR's upscaler instead of the fallback

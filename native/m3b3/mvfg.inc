@@ -65,6 +65,7 @@ static uint64_t g_fg_res_changes = 0, g_fg_res_bad = 0;
 /* the fixed HUD rectangles (minimap, compass) shown from the nearer real frame; /data/ps5-fg-nohudmask turns it off */
 static volatile bool g_fg_hud_mask = true;
 static volatile bool g_fg_hud_rects = false; /* config hud_rects: the fixed minimap / compass rectangles too */
+static volatile bool g_fg_hdr_packed = true; /* HDR out: packed 2:10:10:10 (base PS5) or 8-bit (PS5 Pro) - mvfg.comp bytes() */
 /* HDR output (after Swordpdf/ps5-mvfg PR #8): the game's display buffers are 2:10:10:10 words instead of four bytes,
  * and the shaders unpack them (mvfg.comp px()). config hdr = auto (default: found from the game's buffer), on, off.
  * LSFG's passes do not know the layout, so with HDR output only the motion-vector generator gives a correct picture. */
@@ -436,6 +437,20 @@ static void mvfg_poll(void)
         flog("/data/ps5-worker.txt", "live: mvfg HUD from the alpha channel %s\n",
              mask ? "shown from the nearer real frame" : "interpolated like the rest");
     }
+    {
+        /* hdr_packed: auto (any value but on/off) = by console - packed on a base PS5, 8-bit on a PS5 Pro */
+        const volatile struct reg_shared *reg = (const volatile struct reg_shared *)REG_STRUCT_ADDR;
+        const bool pro = reg->magic == REG_MAGIC_MIRROR && reg->console_pro != 0;
+        const int force = fgcfg_int("hdr_packed", -1);
+        const bool packed = force >= 0 ? force != 0 : !pro;
+        if (packed != g_fg_hdr_packed)
+        {
+            g_fg_hdr_packed = packed;
+            flog("/data/ps5-worker.txt", "live: mvfg HDR output %s (%s)\n",
+                 packed ? "packed 2:10:10:10" : "8-bit, the driver converts on present",
+                 force >= 0 ? "config hdr_packed" : (pro ? "auto: a PS5 Pro" : "auto: a base PS5"));
+        }
+    }
     const bool rects = fgcfg_bool("hud_rects", 0);
     if (rects != g_fg_hud_rects)
     {
@@ -633,7 +648,7 @@ static bool mvfg_record(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, uint32
     pc.t0 = gens == 2 ? 1.0f / 3.0f : 0.5f;
     pc.t1 = 2.0f / 3.0f;
     pc.hud_mask = (g_fg_hud_mask ? 1u : 0u) | (g_fg_blend_fallback ? 2u : 0u) | (g_fg_nozero ? 4u : 0u) | (g_fg_notrail ? 8u : 0u) | (g_fg_debugview ? 16u : 0u) | (g_fg_nocrack ? 32u : 0u) | (g_fg_nowide ? 64u : 0u) | (g_fg_hdr ? 512u : 0u) |
-                  (g_fg_hud_rects ? 1024u : 0u);
+                  (g_fg_hud_rects ? 1024u : 0u) | (g_fg_hdr_packed ? 4096u : 0u);
     /* did the game run its upscaler (new motion) since the last block? */
     const uint64_t calls = g_mv_calls;
     const uint64_t new_calls = calls - g_fg_calls_seen;
