@@ -1,0 +1,2 @@
+MATCH (xor eax,eax; ret, rest original): 31 c0 c3 33 48 01 68 06 01 00 00 e9 80 ef ff ff
+1 match(es)

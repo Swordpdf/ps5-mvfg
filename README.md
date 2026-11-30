@@ -62,6 +62,7 @@ fit and the game's own large GPU block no longer does, so the game stops at star
 | 11.60 | runs (one PS5 Pro, 40 → 120), with "PSSR off" on backports that keep PSSR; flicker and FPS drops not solved yet, so `tested = 0` |
 | 11.40 (base PS5) | tested (one base PS5, 40 → 120 at 2560x1440, HDR auto-detected: 28.9 real + 28.6 generated fps over 228 s). Needs the **"GPU memory -1 GiB (base PS5)"** patch and a build with `SF_POOL_BYTES=0`, see below |
 | 13.60 (PS5 Pro) | runs (one PS5 Pro, 30 → 60 on a 60 Hz TV, SDR: LSFG 29.4 + 29.3 fps, mvfg 30.0 + 29.9 fps). Needs the 5.xx+ backport with the bp_helper shim (PSSR already stubbed); without a backport only ~135 MiB stay free. Short sessions only, so `tested = 0` |
+| 10.01, 11.00, 11.20, 12.40, 12.02 (base PS5) | rows from their owners' `fwprobe` runs (issues #37, #64, #89; 12.02 in `docs/base-ps5-12.02/`), no full session yet, so `tested = 0`. Each needs "PSSR off" before the game check passes, and VI-Patch's FOV / Weather fix / Unlock hidden settings must be off (they use the code cave); 12.40 also carries the allocator fallback (0x80029d610, seen in two runs) |
 
 **Base PS5.** Its direct memory is ~12.1 GiB and the game reserves one 6236 MiB GPU block, leaving ~76 MiB: too
 little for the four extra display buffers, so the game stops at start-up. Apply **"GPU memory -1 GiB (base PS5 frame

@@ -69,6 +69,39 @@ static const struct fw_profile FW_PROFILES[] = {
      * timeouts or command-build failures. Short session, visual quality unconfirmed: tested stays 0.
      * Base-console builds require SF_POOL_BYTES=0 and the base PS5 GPU-memory game patch. */
     {0x04500000u, "4.50", 0, 0, 4, 12, 0},
+    /* Base PS5 firmwares whose owners posted fwprobe runs but have not had a full session yet (tested = 0). The
+     * allocator value only goes in as the fallback when the probe saw the same address more than once; the other
+     * three values are 13.00's recipe (4 buffers, memory type 12, no early region), copied. All of them need the
+     * PSSR stub patched (native/patch/pssroff.elf, or the ps5-fg-patch-pssr-off switch) before the game check
+     * passes: the probe saw the unpatched import stub on every one. Appended after 4.50 so FW_PROFILES[0] (13.00)
+     * and [1] (11.60) keep their places (native/m2r/tests/hook_fw_test.c). */
+    /* Base PS5, 10.01 (raw 0x10010000; issue #64, 2026-11-30, one valid run - the second attached to a game it had
+     * not hooked): the second allocator's slot was already RESOLVED at the arm moment (0x80028d670, 184 ms after the
+     * process appeared), then EMPTY while the game ran, so m2inj arms hook2 with the address at once and the row
+     * needs no fallback (0). The fallback upscaler was active after ~3.5 s. */
+    {0x10010000u, "10.01", 0, 0, 4, 12, 0},
+    /* Base PS5, 11.00 (raw 0x11000043; issue #89, 2026-11-30, one run): slot already RESOLVED at arm (0x800295610,
+     * 122 ms) and still that address after 240 s (0 changes). One run only, so 0x800295610 stays out of the
+     * fallback; hook2 uses the resolved slot anyway. The fallback upscaler was active after ~39 s. */
+    {0x11000000u, "11.00", 0, 0, 4, 12, 0},
+    /* Base PS5, 11.20 (raw 0x11200005; issue #37, 2026-11-11, one run): slot already RESOLVED at arm (0x800295610,
+     * the address 11.00 and 11.40 also report, 125 ms), EMPTY later (1 change: hook2 keeps the address it was
+     * given). 0 fallback. The fallback upscaler was active after ~3.3 s. */
+    {0x11200000u, "11.20", 0, 0, 4, 12, 0},
+    /* Base PS5, 12.40 (raw 0x12400009; issue #64, 2026-11-30, two runs: the probe's history on that console already
+     * held the first): slot RESOLVED at arm to 0x80029d610 both times (153 ms) and unchanged after 240 s, so it goes
+     * in as the fallback too (a lazily-linked slot on a later boot). The same address as 12.70 (#87). The fallback
+     * upscaler was active after ~3.2 s. The regions file of the same run (game check FAIL only on the PSSR stub) is
+     * attached to #64 for fp_solve if the 12.40 backport differs. */
+    {0x12400000u, "12.40", 0, UINT64_C(0x80029d610), 4, 12, 0},
+    /* Base PS5, 12.02 (raw 0x12020000; this console, 2026-11-30, one run): slot RESOLVED at arm to 0x80029d610
+     * (153 ms after the process appeared, the address 12.40 and 12.70 also report) and unchanged after 240 s
+     * (0 changes), so it is left out of the fallback (0) until a second run sees it again. The fallback upscaler was
+     * active after ~39 s. The game check FAILED only because this backport leaves the PSSR check alone (fp_solve on
+     * the dumped bytes: 31 c0 c3 there is the only difference; every other checked region matches FP_HASH) and
+     * because VI-Patch's FOV / Weather fix / Unlock hidden settings were in the code cave; both have to be off
+     * ("PSSR off" applied, VI-Patch patches disabled) before the check passes. */
+    {0x12020000u, "12.02", 0, 0, 4, 12, 0},
 };
 static const struct fw_profile FW_GENERIC = {0, "unknown", 0, 0, 4, 12, 0};
 
