@@ -54,6 +54,9 @@ static const struct fw_profile FW_PROFILES[] = {
     {0x04510000u, "4.51", 1, 0, 4, 12, 0},
     /* 8.00: the 4.51 / 11.40 recipe (alloc2 fallback 0 is always safe); not run yet, so tested = 0 */
     {0x08000000u, "8.00", 0, 0, 4, 12, 0},
+    /* 6.02 (2026-11-30, a tester on PR #19, base PS5): the same recipe ran 40 -> 120 with motion vectors (tile heap
+     * 6236 -> 4956 MiB at all 10 sites, 316 imports, pssroff.elf sent first); one report, so tested = 0 as 8.00 */
+    {0x06020000u, "6.02", 0, 0, 4, 12, 0},
 };
 static const struct fw_profile FW_GENERIC = {0, "unknown", 0, 0, 4, 12, 0};
 

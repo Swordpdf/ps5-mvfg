@@ -41,6 +41,7 @@ Only the launch hook's memory recipe, one row per firmware in `native/m2r/fw_pro
 |---|---|
 | 13.00 | tested (the original values) |
 | 4.51 | tested (base PS5, 40 → 120 with motion vectors, SDR and HDR, VI-Patch loaded) |
+| 6.02 | runs (base PS5, 40 → 120 with motion vectors, `pssroff.elf` sent first; reported by a tester), so `tested = 0` |
 | 8.00 | runs (base PS5, 40 → 120 at 120 Hz; its backport leaves the PSSR check live, accepted on a base PS5), so `tested = 0` |
 | 11.60 | runs (one PS5 Pro, 40 → 120), with "PSSR off" on backports that keep PSSR; flicker and FPS drops not solved yet, so `tested = 0` |
 | 11.40 (base PS5) | tested (one base PS5, 40 → 120 at 2560x1440, HDR auto-detected: 28.9 real + 28.6 generated fps over 228 s). Needs the **"GPU memory -1 GiB (base PS5)"** patch and a build with `SF_POOL_BYTES=0`, see below |
