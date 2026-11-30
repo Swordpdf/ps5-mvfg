@@ -1,0 +1,80 @@
+ps5-fg: one payload (40->120, motion-vector frame generation, tester build) - catch the launch, wait for the game world, load frame generation
+Lossless.dll: Lossless Scaling 3.2.2.0, OK
+m2inj: launch-time injector. Close the game, then launch it now. Waiting up to 120 s...
+m2inj: firmware 0x12700001 -> profile 12.70
+game patches: PSSR off (frame generation on backports that keep PSSR) (1 sites): applied
+game patches: GPU memory -1 GiB (base PS5 frame generation) (10 sites): applied
+game patches: Motion blur off (cleaner generated frames) (2 sites): applied
+game patches: Skip intro logos (2 sites): applied
+game patches: Close game fix (1 sites): applied
+game patches: 5 applied: pssr-off, gpumem, noblur, skipintro, closefix
+game check: code fingerprint f0dbef4206a1328c (expected f0dbef4206a1328c), 0 region(s) differ, code cave empty
+game check: the build this was made for
+m2inj: blob placeholders patched: 2
+m2inj: second allocator GOT 0xa7eb400 = 0x80029d610 -> fn_alloc2 0x80029d610 (resolved)
+m2inj: hooked pid 117 (installed before/at startup)
+m2inj: waiting for the game's startup registration (up to 90 s)...
+m2inj: seen_calls 1
+m2inj: game call: handle 0x4e100200 set 0 start 0 count 2 attr 0x7ee882e10; game buffers 0x1055c20000 0x1057c00000
+m2inj:   our buf[0] alloc_rc 0 phys 0x182800000 map_rc 0 virt 0x200020000
+m2inj:   our buf[1] alloc_rc 0 phys 0x1847e0000 map_rc 0 virt 0x202000000
+m2inj:   our buf[2] alloc_rc 0 phys 0x1867c0000 map_rc 0 virt 0x203fe0000
+m2inj:   our buf[3] alloc_rc 0 phys 0x1887a0000 map_rc 0 virt 0x205fc0000
+m2inj: game record dump (first 96 bytes of its buffer array, as u64):
+m2inj:   [ 0] 0x0000001055c20000 000000000000000000 000000000000000000 000000000000000000
+m2inj:   [ 4] 0x0000001057c00000 000000000000000000 000000000000000000 000000000000000000
+m2inj:   [ 8] 000000000000000000 000000000000000000 000000000000000000 000000000000000000
+m2inj: module region (pre-allocated early, mem_type 12): virt 0 bytes 0 alloc_rc 0 map_rc 0
+m2inj: dms probe: dms 0x309600000 (12438 MiB) avail_rc 0; largest free run after our buffers: at phys 0x18a800000, 0x17ee00000 bytes (6126 MiB)
+m2inj: top placement: top_use 0; pool at 0 phys 0
+m2inj: second-allocator hook: installed 1 got2 0xa7eb400 -> hook2 0x936ac80 (fn 0x80029d610, mprotect 0x800000840)
+m2inj: device-memory pool (early, type 12): base 0 bytes 0 alloc_rc 0 map_rc 0
+m2inj: combined registration: count 6, rc 0 (0)
+m2inj: SUCCESS: 6 buffers registered in one call; our 4 are at indices 2..5. We can flip them for generated frames.
+m2inj: done
+launch hooked: pid 117, 6 display buffers
+registration #1 (at launch): handle 0x4e100200 set 0 start 0 count 2 attr 0x7ee882e10 | ours: expanded 1 at index 2, total 6, appended to 1 registration(s) so far (last rc 0)
+  attribute bytes: 00000007ee882e90 0000000003d4a2c1 243a79726f6d656d 2c30653063666561 302c373135343431 000000000a06003a 0000000000000000 0000000800564a30
+waiting for the game world (counting the upscaler's calls; menus and loading do not call it)...
+  game alloc #0: 5212 MiB (0x145c00000) type 1 in [0, 0x309600000) -> rc 0 phys 0x18a800000; then largest free run 914 MiB at 0x2d0400000 (rc 0)
+...still waiting for the world (10 s, upscaler calls so far 0)
+in the world (upscaler calls 147); slot restored -> loading frame generation
+stats overlay: no auto-launcher running - this payload stays and reads the sensors while the game runs
+upscaler inputs at call 40 (camera cuts so far 0), upscaler 0xb7d2db0:
+  in[+0000] 000000100624f810 0000001006242ea0 0000001005c8f040 0000001019b71b00
+  in[+0x20] 0000001019c3e780 0000001019d33620 0000001019b70600 0000000041ff847c
+  in[+0x40] 461c40003d4ccccd 000000003f5d648c 3eabc000beaf9000 00000000388f0000
+  in[+0x60] 0000000000000000 0000000000000000 000000101ba24ae0 000000101b9be9e0
+  in[+0x80] 0000000000000000 000000101ba24ff0 000000101b9bea00 0000000000000000
+  in[+0xa0] 0000000000000000 0000000000000000
+  floats +0x38 31.9397 | +0x40 0.05 +0x44 10000 +0x48 0.864815 +0x4c 0 | +0x50 -0.342896 +0x54 0.335449 +0x58 6.81877e-05 +0x5c 0; bytes +0x3c..+0x3f 00 00 00 00 (+0x3d = history reset)
+  upscaler +0xa0 (last field of view) 0.864815, +0xa4 (cut threshold) 0.2
+  +0000 obj 0x100624f810: 000000000a798cf8 000000100625ca80 000000000a010001 0000ffffffffffff 105c660000000318 000000000000031b 000407300000031c 000000000000031d
+      via +8,+0x28,+0x18 -> desc 0x100427a3c0: base 0x105c660000 2560x1440 format 71 sw_mode 27 type 9 dst_sel 0xfac | c4700000105c6600 91b00fac0167c27f 0070000000000000 0000000000000000
+  +0x08 obj 0x1006242ea0: 000000000a798d78 000000100625d880 0000000014000001 0000ffffffffffff 2290098300000010 2000018100000011 105ef60000000012 105fe60000000013
+      via +8,+0x28,+0x18 -> desc 0x100427a660: base 0x105ef60000 2560x1440 format 22 sw_mode 24 type 9 dst_sel 0x204 | c1600000105ef600 918002040167c27f 0070000000000000 0010602200280000
+  +0x10 obj 0x1005c8f040: 000000000a798de0 000000100625d880 1001002100100241 000000100427a680 000000000a798db8 000000100625e200 0000000010000001 0000ffffffffffff
+      via +8,+0x28,+0x18 -> desc 0x100427a660: base 0x105ef60000 2560x1440 format 22 sw_mode 24 type 9 dst_sel 0x204 | c1600000105ef600 918002040167c27f 0070000000000000 0010602200280000
+      via +0x28,+0x18 -> desc 0x1060460000: base 0xf441c57c7600 51134x1820 format 97 sw_mode 1 type 4 dst_sel 0x9f4 | 461c09f441c57c76 461c09f441c6f1ef 461c09f441bab750 461c09f441b95c01
+  +0x18 obj 0x1019b71b00: 000000000a798c50 01a80004003c3c00 0000000001300981 000000fba6cc0000 0000000000000000 0000001019b71b60 000000101132c570 1d01000105a00a00
+      via +0x28,+0x18 -> desc 0x100429ea00: base 0xfba6cc0000 2560x1440 format 130 sw_mode 27 type 9 dst_sel 0xfac | c8200000fba6cc00 91b00fac0167c27f 0070000000000000 00fba7bc006b0000
+  +0x20 obj 0x1019c3e780: 000000000a798c50 0088000100384000 0000000000af0981 000000fbba060000 0000000000000000 0000001019c3e7e0 0000001010df6880 3d01000105a00a00
+      via +0x28,+0x18 -> desc 0x100429f440: base 0xfbba060000 2560x1440 format 1 sw_mode 1 type 9 dst_sel 0x204 | c0100000fbba0600 901002040167c27f 0070000000000000 0000000000000000
+  +0x28 obj 0x1019d33620: 000000000a798cf8 0000001019b71d80 0000000022010001 0000ffffffffffff fba2170000000318 000000000000031b 100407140000031c 000000000000031d
+      via +8,+0x28,+0x18 -> desc 0x100429e960: base 0xfba2170000 2560x1440 format 29 sw_mode 27 type 9 dst_sel 0x22c | c1d00000fba21700 91b0022c0167c27f 0070000000000000 00fba307006b0000
+  +0x30 obj 0x1019b70600: 000000000a798c50 0128001000000010 0000000001070995 000000107ba76a00 0000000000000000 0000001019b70660 0000000000000000 0201000100010001
+      via +0x28,+0x18 -> desc 0x100427e320: base 0x107ba76a00 1x1 format 77 sw_mode 0 type 9 dst_sel 0xfac | 04d00000107ba76a 90000fac00000000 0070000000000000 0000000000000000
+  +0x70 obj 0x101ba24ae0: 000000000a798cf8 000000101b99bc00 000000001c010001 0000ffffffffffff fb59c10000000318 000000000000031b 000080280000031c 000000000000031d
+      via +8,+0x28,+0x18 -> desc 0x100429d440: base 0xfb59c10000 2560x1440 format 56 sw_mode 27 type 9 dst_sel 0xfac | c3800000fb59c100 91b00fac0167c27f 0070000000000000 0000000000000000
+  +0x78 obj 0x101b9be9e0: 000000000a695f50 000000101b99bc00 ffffffffffff0341 00000010042a3400 000000000a695f50 000000101b99bc80 ffffffffffff0341 00000010042a33e0
+      via +8,+0x28,+0x18 -> desc 0x100429d440: base 0xfb59c10000 2560x1440 format 56 sw_mode 27 type 9 dst_sel 0xfac | c3800000fb59c100 91b00fac0167c27f 0070000000000000 0000000000000000
+      via +0x28,+0x18 -> desc 0xfb59490000: base 0xc40000000000 38673x35659 format 45 sw_mode 13 type 2 dst_sel 0x5c4 | 22d2a5c400000000 22d2a5c422d2a5c4 0000000000000000 236ee9e71c0996b7
+  +0x88 obj 0x101ba24ff0: 000000000a798cf8 000000101b99bc80 0000000031010001 0000ffffffffffff fb59490000000318 000000000000031b 0000800c0000031c 000000000000031d
+      via +8,+0x28,+0x18 -> desc 0x100429d420: base 0xfb59490000 2560x1440 format 14 sw_mode 27 type 9 dst_sel 0x22c | c0e00000fb594900 91b0022c0167c27f 0070000000000000 0000000000000000
+  +0x90 obj 0x101b9bea00: 000000000a695f50 000000101b99bc80 ffffffffffff0341 00000010042a33e0 000000000a798de0 000000101b99bd00 1001002100100241 000000100429d3e0
+      via +8,+0x28,+0x18 -> desc 0x100429d420: base 0xfb59490000 2560x1440 format 14 sw_mode 27 type 9 dst_sel 0x22c | c0e00000fb594900 91b0022c0167c27f 0070000000000000 0000000000000000
+      via +0x28,+0x18 -> desc 0xfb58180000: base 0xffff80000 4096x65529 format 384 sw_mode 31 type 0 dst_sel 0x800 | f8003c000ffff800 0ffff800fffe03ff 18ec2002fc853fd2 f8003c00c005f94d
+sensors: cpu temp rc 0 | soc temp rc 0 | fan rc 0 | cpu usage rc 0 idle cores 0xff | soc clock rc 0 | power rc 0 -> t=1796069678 cpu_c=76 gpu_c=61 cpu_pct=63 gpu_mhz=2203 fan_pct=23 power_w=201
+stats overlay: the game closed - the sensor readings stop
+module loader returned 0
+ps5-fg: done

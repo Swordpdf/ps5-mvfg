@@ -1,0 +1,3 @@
+pssroff: PSSR off for the game 01.002.001 (eboot+0x8f67550 -> 31 c0 c3), firmware 0x12700001
+pid 103: PSSR off applied
+pid 118: PSSR off applied

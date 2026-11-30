@@ -1,0 +1,8 @@
+flips=120 gen=99 sub=100 ok=99 lastrc=0 submit_rc=0 queue=36507348912 copyin_us=568797 gpu_us=0 copyout_us=2593598 ping_us=0 present_us=0 total_us min=18446744073709551 max=0 avg=0.0 frames=unseen hook=120 skipped=0 worker=0 present=2 | elapsed_ms=6277 game_fps=19.1 gen_fps=15.8 limited=114 limit_wait_ms=1412 rate_rc=0 rate_calls=108 restore_rc=0 running
+inline: on cmd_ring on (switches 0) calls 104 misses 16 bad 0 build_fails 0 avg_words 1477 nop_delta 25 | marker_wait_ms 1941 marker_timeouts 0 | copy_flag 120 chain_marker 119
+mvfg: ON ready 1 switches 1 blocks 99 generating 97 | stale on blocks 0 (no new motion: menus) upscaler calls 197, per block 0:0 1:97 2:0 3+:2 | cuts on 0 (flag 0, fov 0) blocks 0 | display 10-bit, ours registered 10-bit, format pauses 0
+lsfg-hdr: off (the default) | on blocks 0 self-test blocks 0 | now parked (mvfg), display buffers 10-bit | switches 0 refused 0 no-path 0 pending 0 | raw views 0/5 (not needed yet)
+pipeline: present thread on jobs 119 torn_skips 0 ring_waits 0 (0 ms) queue_max 2 direct 14 last_present_us 15425 | copies 325 flush_ms 250 stream_ms 1333
+multi: gens 1 vblank_us 16674 period_ticks 53235126 refresh_rc 0x00000000 restore_rate 1 | made by gens: 0:19 1:100 2:0 | gate n/a waits 0 wait_ms 0 timeouts 0 rearms 0 | gens changes 0
+pacing: tsc_hz 1596300168 pending_now 3 pending_max 4 bp_waits 53 bp_wait_ms 252 guard_waits 25 guard_timeouts 0 flip_retries 0 vo_flips 219
+label loop: state ON arms 2 pauses 1 real_fallback_flips 0 | compute_barrier 1 published 120 worker_done 119 real_flips 119 (last rc 0) real_only 19 label_wait_ms 1955 label_timeouts 0 fallbacks 1 label_now 120

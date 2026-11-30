@@ -47,6 +47,7 @@ Only the launch hook's memory recipe, one row per firmware in `native/m2r/fw_pro
 | 11.60 | runs (one PS5 Pro, 40 → 120), with "PSSR off" on backports that keep PSSR; flicker and FPS drops not solved yet, so `tested = 0` |
 | 11.40 (base PS5) | tested (one base PS5, 40 → 120 at 2560x1440, HDR auto-detected: 28.9 real + 28.6 generated fps over 228 s). Needs the **"GPU memory -1 GiB (base PS5)"** patch and a build with `SF_POOL_BYTES=0`, see below |
 | 13.60 (PS5 Pro) | runs (one PS5 Pro, 30 → 60 on a 60 Hz TV, SDR: LSFG 29.4 + 29.3 fps, mvfg 30.0 + 29.9 fps). Needs the 5.xx+ backport with the bp_helper shim (PSSR already stubbed); without a backport only ~135 MiB stay free. Short sessions only, so `tested = 0` |
+| 12.70 (base PS5) | tested (one base PS5, 30 → 60 at 60 Hz, HDR 10-bit: a full session showed 30 real + 30 generated fps in the menu counter, in-game menu and the game patches working). Needs `/data` visible inside the game sandbox (e.g. ShadowMount+), the **"GPU memory -1 GiB (base PS5)"** patch and `SF_POOL_BYTES=0`; see `docs/base-ps5-12.70/`. The ShadowMount+ check was short and not timed |
 
 **Base PS5.** Its direct memory is ~12.1 GiB and the game reserves one 6236 MiB GPU block, leaving ~76 MiB: too
 little for the four extra display buffers, so the game stops at start-up. Apply **"GPU memory -1 GiB (base PS5 frame
