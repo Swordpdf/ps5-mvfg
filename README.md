@@ -4,6 +4,13 @@ Frame generation injected into a PS5 game on a jailbroken PS5 Pro: 40 -> 120 fps
 generation (the game's motion vectors and depth, like FSR 3 / DLSS frame generation), and 30 -> 60 with Lossless
 Scaling's frame generation. Research code.
 
+> **Published builds (v0.2):** `lsfg60.elf` (30 → 60) uses Lossless Scaling. The published
+> `mvfg120.elf` and `baseps5.elf` also require `Lossless.dll`. See the
+> [v0.2 release notes](https://github.com/Swordpdf/ps5-mvfg/releases/tag/v0.2) for per-build requirements.
+>
+> A DLL-free MihawkGen option has been announced and is separate from these release builds.
+> The [DLL-free MVFG change under review](https://github.com/Swordpdf/ps5-mvfg/pull/40) is also separate from MihawkGen.
+
 **License: GPL-3.0-or-later** (see `LICENSE`). The payload links the GPL-3.0 PS5 Vulkan driver in `driver/`
 (`Copyright (C) 2026 Mihawk-99`), so the whole work is GPL-3.0. **Building: see `BUILD.md`.**
 
