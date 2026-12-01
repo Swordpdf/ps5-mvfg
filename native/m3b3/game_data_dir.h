@@ -218,8 +218,17 @@ static inline int game_data_seed_switches(const char *src, const char *dst, size
         if ((size_t)st.st_size > max_bytes || total + (size_t)st.st_size > max_bytes)
             continue;
         struct stat dst_st;
-        if (lstat(d_path, &dst_st) == 0)
+        if (lstat(d_path, &dst_st) == 0) {
+            /* already there (the game's own, or a copy an older build made): record it, so a later switch off in
+             * the menu is not undone by seeing it "missing" from a record that never had it */
+            if (game_seed_find(rec, nrec, e->d_name) < 0 && nrec < GAME_SEED_MAX) {
+                snprintf(rec[nrec].name, sizeof(rec[nrec].name), "%s", e->d_name);
+                rec[nrec].size = (long)st.st_size;
+                rec[nrec].mtime = (long long)st.st_mtime;
+                nrec++;
+            }
             continue; /* the game's own copy: the menu owns it */
+        }
         const int idx = game_seed_find(rec, nrec, e->d_name);
         if (idx >= 0 && rec[idx].size == (long)st.st_size && rec[idx].mtime == (long long)st.st_mtime)
             continue; /* seeded before and deleted there since: a menu switch off, not a missing file */

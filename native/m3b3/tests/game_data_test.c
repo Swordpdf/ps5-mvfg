@@ -210,6 +210,28 @@ int main(void) {
         check(stat(b, &st) == 0, "record: the updated switch is back");
     }
 
+    /* 9. a switch already in the game folder before this build (an older copy) is recorded without copying it, so
+     *    the first time the menu turns it off after the update it is respected */
+    {
+        char src[1024], dst[1024], a[1600], b[1600];
+        snprintf(src, sizeof(src), "%s/real-3", root);
+        mkdir(src, 0777);
+        snprintf(dst, sizeof(dst), "%s/game-3", root);
+        mkdir(dst, 0777);
+        snprintf(a, sizeof(a), "%s/ps5-fg-hud", src);
+        FILE *f = fopen(a, "w");
+        check(f != NULL, "update: create the source switch");
+        if (f) { fputs("1\n", f); fclose(f); }
+        snprintf(b, sizeof(b), "%s/ps5-fg-hud", dst);
+        f = fopen(b, "w");
+        check(f != NULL, "update: the game folder already has it");
+        if (f) { fputs("1\n", f); fclose(f); }
+        check(game_data_seed_switches(src, dst, 64u << 10) == 0, "update: nothing copied (it is already there)");
+        check(unlink(b) == 0, "update: the menu turns it off");
+        check(game_data_seed_switches(src, dst, 64u << 10) == 0, "update: it is not seeded back after the update");
+        check(stat(b, &st) != 0, "update: it stays off");
+    }
+
     printf("%s\n", fails ? "game_data_test: FAILED" : "game_data_test: all checks passed");
     return fails ? 1 : 0;
 }
