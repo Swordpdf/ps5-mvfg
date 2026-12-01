@@ -35,3 +35,6 @@ jobs:
 
       - name: Code area layout host test
         run: bash native/one/tests/run_cave_layout_test.sh
+
+      - name: Game data folder host test
+        run: bash native/m3b3/tests/run_game_data_test.sh

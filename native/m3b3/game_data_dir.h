@@ -1,0 +1,79 @@
+/* game_data_dir.h - where the game's own /data is (issues #76, #79). No PS5 headers: built by the loader and by a
+ * host test (native/m3b3/tests/game_data_test.c).
+ *
+ * With a HEN that does not bind /data into the game's sandbox, the in-game thread's open("/data/...") fails:
+ * /mnt/sandbox/<TITLE>_000 has app0/, download0/, ... and no data/. The module and the thread open /data/... by
+ * absolute path, so instead of rewriting every path: create "data" inside the sandbox as a link to download0 (which
+ * the game can write) and keep writing through it from the host side. The link costs no space (the sandbox root is a
+ * small tmpfs) and a real /data, when the sandbox has one, is left exactly as it was. */
+#ifndef GAME_DATA_DIR_H
+#define GAME_DATA_DIR_H
+
+#include <errno.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#define GAME_DATA_NOT_READY 0 /* the sandbox is not there: the game is not up, nothing decided */
+#define GAME_DATA_PICKED 1
+
+/* 1: *out is the folder the game's /data resolves to ("/data", or <sandbox>/download0 when the sandbox has no data);
+ * 0: the sandbox is not there yet. A symlink named data is ours (the link below) only when it points at download0;
+ * any other data (a real directory, a HEN's own link) means the game already sees /data. */
+static inline int game_data_pick(const char *sandbox, char *out, size_t n) {
+    struct stat st, lst;
+    char p[512], tgt[64];
+    if (stat(sandbox, &st) != 0 || !S_ISDIR(st.st_mode))
+        return GAME_DATA_NOT_READY;
+    snprintf(p, sizeof(p), "%s/data", sandbox);
+    if (lstat(p, &lst) == 0) {
+        int ours = 0;
+        if (S_ISLNK(lst.st_mode)) {
+            const ssize_t r = readlink(p, tgt, sizeof(tgt) - 1);
+            if (r > 0) {
+                tgt[r] = 0;
+                ours = strcmp(tgt, "download0") == 0;
+            }
+        }
+        if (!ours) {
+            snprintf(out, n, "/data");
+            return GAME_DATA_PICKED;
+        }
+    }
+    snprintf(p, sizeof(p), "%s/download0", sandbox);
+    if (stat(p, &st) == 0 && S_ISDIR(st.st_mode))
+        snprintf(out, n, "%s", p);
+    else
+        snprintf(out, n, "/data");
+    return GAME_DATA_PICKED;
+}
+
+#define GAME_DATA_PRESENT 0     /* a data entry is already there (a real one, or the link from before) */
+#define GAME_DATA_LINKED 1      /* the link was created */
+#define GAME_DATA_LINK_FAILED (-1)
+#define GAME_DATA_NO_DOWNLOAD0 (-2)
+#define GAME_DATA_NO_SANDBOX (-3)
+
+/* create <sandbox>/data -> download0 when the sandbox has no data */
+static inline int game_data_link(const char *sandbox) {
+    struct stat st;
+    char p[512];
+    if (stat(sandbox, &st) != 0 || !S_ISDIR(st.st_mode))
+        return GAME_DATA_NO_SANDBOX;
+    snprintf(p, sizeof(p), "%s/data", sandbox);
+    if (lstat(p, &st) == 0)
+        return GAME_DATA_PRESENT;
+    snprintf(p, sizeof(p), "%s/download0", sandbox);
+    if (stat(p, &st) != 0 || !S_ISDIR(st.st_mode))
+        return GAME_DATA_NO_DOWNLOAD0;
+    snprintf(p, sizeof(p), "%s/data", sandbox);
+    if (symlink("download0", p) != 0) {
+        if (errno == EEXIST && lstat(p, &st) == 0)
+            return GAME_DATA_PRESENT;
+        return GAME_DATA_LINK_FAILED;
+    }
+    return GAME_DATA_LINKED;
+}
+
+#endif

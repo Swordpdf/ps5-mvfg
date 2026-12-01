@@ -37,6 +37,7 @@
 
 #include "threadblob_blob.h"
 #include "alloc_shared.h"
+#include "game_data_dir.h" /* where the game sees /data (#76, #79), and the link when its sandbox has none */
 #include "reg_shared.h" /* the reghook's struct: read mod_region (the pre-allocated module region) */
 
 /* the embedded ps5vk module (mod-native.elf) as a raw binary object (ld -r -b binary) */
@@ -53,6 +54,7 @@ extern const unsigned char _binary_lossless_bin_end[];
 #endif
 
 #define TITLE_ID "PPSA38500"
+#define SANDBOX_ROOT "/mnt/sandbox/" TITLE_ID "_000"
 #define AUTHID_DEBUGGER UINT64_C(0x4800000000010003)
 #define VA_SF_STUB 0x8f69210u
 #define VA_SF_GOT 0xa3eb6c0u
@@ -62,7 +64,7 @@ extern const unsigned char _binary_lossless_bin_end[];
 #define VA_REG_DATA 0xe7c6000u /* the reghook's reg_shared (m2r), for the pre-allocated module region */
 #define VA_EBOOT_END 0xe7c8000u
 #define THREAD_ENTRY_OFF 0x400u
-#define MARKER_PATH "/data/ps5-lsfg-ok.txt"
+/* the marker as the module opens it (in the game); this payload reads it through m3b3c_game_data_dir() */
 #define RUN_ENTRY 1 /* 0 = dry run: load + relocate + resolve imports, but do NOT call module_start */
 /* M3e in-process load (default 1): build the fully-relocated image in the payload's OWN memory, write
  * it to a file, and let the in-game thread read() it into its region - instead of writing the region
@@ -196,6 +198,77 @@ static void sleep_ms(long ms) {
     struct timespec ts = {ms / 1000, (ms % 1000) * 1000000L};
     nanosleep(&ts, NULL);
 }
+
+/* ---- where the game's own /data is (issues #76, #79; the decision is in game_data_dir.h) ---- */
+static char g_data_dir[256]; /* host path of the folder the game sees as /data; empty until decided */
+
+const char *m3b3c_game_data_dir(void);
+const char *m3b3c_game_data_dir(void) {
+    char dir[sizeof(g_data_dir)];
+    if (g_data_dir[0])
+        return g_data_dir;
+    if (!game_data_pick(SANDBOX_ROOT, dir, sizeof(dir)))
+        return "/data"; /* the game is not up: do not decide yet */
+    snprintf(g_data_dir, sizeof(g_data_dir), "%s", dir);
+    return g_data_dir;
+}
+
+/* create the link, once, before anything is written for the module */
+static void link_game_data_dir(void) {
+    switch (game_data_link(SANDBOX_ROOT)) {
+    case GAME_DATA_LINKED:
+        out("data folder: the game's sandbox has no /data -> " SANDBOX_ROOT "/data now points at download0\n");
+        break;
+    case GAME_DATA_PRESENT:
+        break;
+    case GAME_DATA_NO_SANDBOX:
+        out("data folder: the game's sandbox " SANDBOX_ROOT " is not there yet; using /data as it is\n");
+        break;
+    case GAME_DATA_NO_DOWNLOAD0:
+        out("data folder: " SANDBOX_ROOT " has neither data nor download0; nothing to link\n");
+        break;
+    default:
+        out("data folder: the sandbox has no /data and " SANDBOX_ROOT "/data could not be linked to download0 "
+            "(errno %d); the in-game thread will fail to open /data/...\n", errno);
+        break;
+    }
+}
+
+/* copy a file (a tester build's own Lossless.dll into the sandbox, where the game can see it) */
+static int copy_file(const char *src, const char *dst) {
+    const int in = open(src, O_RDONLY);
+    if (in < 0)
+        return -1;
+    const int dst_fd = open(dst, O_WRONLY | O_CREAT | O_TRUNC, 0777);
+    if (dst_fd < 0) {
+        close(in);
+        return -1;
+    }
+    static uint8_t buf[1 << 16];
+    ssize_t n = 0;
+    int ok = 1;
+    while ((n = read(in, buf, sizeof(buf))) > 0) {
+        ssize_t off = 0;
+        while (off < n) {
+            const ssize_t w = write(dst_fd, buf + off, (size_t)(n - off));
+            if (w <= 0) {
+                ok = 0;
+                break;
+            }
+            off += w;
+        }
+        if (!ok)
+            break;
+    }
+    if (n < 0)
+        ok = 0;
+    close(dst_fd);
+    close(in);
+    if (!ok)
+        (void)unlink(dst);
+    return ok ? 0 : -1;
+}
+
 static void raise_rights(void) {
     static const uint8_t caps[16] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
                                      0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
@@ -329,15 +402,25 @@ int main(void) {
         out("the game not running\nm3b2c: done\n");
         return 1;
     }
-    (void)unlink(MARKER_PATH);
+    link_game_data_dir();
+    const char *const ddir = m3b3c_game_data_dir(); /* the folder the game's own /data resolves to */
+    char folder[300], marker[320], step[320], img_path[320], dll[320];
+    snprintf(folder, sizeof(folder), "%s/ps5-lsfg", ddir);
+    snprintf(marker, sizeof(marker), "%s/ps5-lsfg-ok.txt", ddir);
+    snprintf(step, sizeof(step), "%s/ps5-lsfg-step.txt", ddir);
+    snprintf(img_path, sizeof(img_path), "%s/module.img", folder);
+    snprintf(dll, sizeof(dll), "%s/Lossless.dll", folder);
+    mkdir(folder, 0777);
+    if (strcmp(ddir, "/data") != 0)
+        out("the game's /data is %s (its sandbox has no data/): the module's files and logs are written there\n", ddir);
+    (void)unlink(marker);
 
-    /* write the player's Lossless.dll to /data so the module can load its shaders */
+    /* write the player's Lossless.dll where the module reads it, so it can load its shaders */
 #if M3B3C_EMBED_DLL
     {
-        mkdir("/data/ps5-lsfg", 0777);
-        int fd = open("/data/ps5-lsfg/Lossless.dll", O_WRONLY | O_CREAT | O_TRUNC, 0777);
+        int fd = open(dll, O_WRONLY | O_CREAT | O_TRUNC, 0777);
         if (fd < 0) {
-            out("WARNING: could not write /data/ps5-lsfg/Lossless.dll (errno %d); the module will fail to load shaders\n", errno);
+            out("WARNING: could not write %s (errno %d); the module will fail to load shaders\n", dll, errno);
         } else {
             const size_t n = (size_t)(_binary_lossless_bin_end - _binary_lossless_bin_start);
             size_t off = 0;
@@ -348,11 +431,19 @@ int main(void) {
                 off += (size_t)w;
             }
             close(fd);
-            out("wrote /data/ps5-lsfg/Lossless.dll (%zu bytes)\n", off);
+            out("wrote %s (%zu bytes)\n", dll, off);
         }
     }
 #else
-    out("using the Lossless.dll already in /data/ps5-lsfg (not embedded in this build)\n");
+    if (strcmp(ddir, "/data") != 0) {
+        /* tester build: the player's own DLL is in the real /data, which the game cannot see; copy it in */
+        if (copy_file("/data/ps5-lsfg/Lossless.dll", dll) == 0)
+            out("copied the player's /data/ps5-lsfg/Lossless.dll to %s\n", dll);
+        else
+            out("no copy of the player's /data/ps5-lsfg/Lossless.dll in %s: the module will fail to load shaders\n", folder);
+    } else {
+        out("using the Lossless.dll already in /data/ps5-lsfg (not embedded in this build)\n");
+    }
 #endif
 
     /* ---- parse the ELF header ---- */
@@ -814,10 +905,9 @@ dyn_done:
     /* ---- in-process load: write the assembled image, then let the in-game thread read it into its
      * own region (no cross-process write of that region). Verify by fnv1a-64 checksum. ---- */
     {
-        mkdir("/data/ps5-lsfg", 0777);
-        int fd = open(IMAGE_PATH, O_WRONLY | O_CREAT | O_TRUNC, 0777);
+        int fd = open(img_path, O_WRONLY | O_CREAT | O_TRUNC, 0777);
         if (fd < 0) {
-            out("ABORT: cannot write %s (errno %d)\n", IMAGE_PATH, errno);
+            out("ABORT: cannot write %s (errno %d)\n", img_path, errno);
             free(img);
             goto restore;
         }
@@ -841,7 +931,7 @@ dyn_done:
         }
         free(img);
         out("  image: %lu bytes -> %s, fnv1a %#lx; signalling the thread to read it\n",
-            (unsigned long)total_size, IMAGE_PATH, (unsigned long)sum);
+            (unsigned long)total_size, img_path, (unsigned long)sum);
         const uint64_t one = 1;
         wr(pid, data + __builtin_offsetof(struct alloc_shared, image_ready), &one, 8, NULL);
         int w2 = 0;
@@ -913,14 +1003,14 @@ dyn_done:
         if (proc_stopped(pid) < 0) {
             out("game gone\n");
             {
-                int fd = open(MARKER_PATH, O_RDONLY);
+                int fd = open(marker, O_RDONLY);
                 if (fd >= 0) {
                     out("  marker WAS written before the crash -> module_start ran open/write/close and crashed after\n");
                     close(fd);
                 } else {
                     out("  marker NOT present -> module_start crashed before/during its open call\n");
                 }
-                fd = open("/data/ps5-lsfg-step.txt", O_RDONLY);
+                fd = open(step, O_RDONLY);
                 if (fd >= 0) {
                     char b[3] = {0, 0, 0};
                     const ssize_t n = read(fd, b, 2);
@@ -936,7 +1026,7 @@ dyn_done:
     out("called %lu call_result %ld (module_start returns 0)\n", (unsigned long)s.called, (long)s.call_result);
 
     {
-        int fd = open(MARKER_PATH, O_RDONLY);
+        int fd = open(marker, O_RDONLY);
         if (fd >= 0) {
             char m[128];
             ssize_t n = read(fd, m, sizeof(m) - 1);
@@ -950,7 +1040,7 @@ dyn_done:
     }
 
     if (s.called && s.call_result == 0) {
-        int fd = open(MARKER_PATH, O_RDONLY);
+        int fd = open(marker, O_RDONLY);
         if (fd >= 0) {
             close(fd);
             g_verdict = 0;
