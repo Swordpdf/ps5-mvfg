@@ -40,6 +40,15 @@ static inline int game_data_pick(const char *sandbox, char *out, size_t n) {
             snprintf(out, n, "/data");
             return GAME_DATA_PICKED;
         }
+        /* our link, but a previous launch's sandbox may still be here with no download0 behind it:
+         * that is not a decision, the game's own sandbox is created at launch - ask again later */
+        {
+            char d[512];
+            struct stat ds;
+            snprintf(d, sizeof(d), "%s/download0", sandbox);
+            if (stat(d, &ds) != 0 || !S_ISDIR(ds.st_mode))
+                return GAME_DATA_NOT_READY;
+        }
     }
     snprintf(p, sizeof(p), "%s/download0", sandbox);
     if (stat(p, &st) == 0 && S_ISDIR(st.st_mode))

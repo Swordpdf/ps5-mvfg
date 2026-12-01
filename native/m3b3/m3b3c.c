@@ -905,6 +905,17 @@ dyn_done:
     /* ---- in-process load: write the assembled image, then let the in-game thread read it into its
      * own region (no cross-process write of that region). Verify by fnv1a-64 checksum. ---- */
     {
+        /* the game is up now: decide the folder here, not when the payload was armed (then the
+         * launch's sandbox did not exist yet and the previous one could still be there) */
+        link_game_data_dir();
+        const char *const ddir_now = m3b3c_game_data_dir();
+        snprintf(folder, sizeof(folder), "%s/ps5-lsfg", ddir_now);
+        snprintf(marker, sizeof(marker), "%s/ps5-lsfg-ok.txt", ddir_now);
+        snprintf(step, sizeof(step), "%s/ps5-lsfg-step.txt", ddir_now);
+        snprintf(img_path, sizeof(img_path), "%s/module.img", folder);
+        mkdir(folder, 0777);
+        if (strcmp(ddir_now, ddir) != 0)
+            out("the game's /data is %s (decided now that it is up): the module's files are written there\n", ddir_now);
         int fd = open(img_path, O_WRONLY | O_CREAT | O_TRUNC, 0777);
         if (fd < 0) {
             out("ABORT: cannot write %s (errno %d)\n", img_path, errno);
