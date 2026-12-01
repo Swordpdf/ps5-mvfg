@@ -185,6 +185,31 @@ int main(void) {
         }
     }
 
+    /* 8. the menu turns a seeded switch off by deleting it: the next launch must not put it back; an FTP change to
+     *    the source (another size) seeds it again */
+    {
+        char src[1024], dst[1024], a[1600], b[1600];
+        snprintf(src, sizeof(src), "%s/real-2", root);
+        mkdir(src, 0777);
+        snprintf(dst, sizeof(dst), "%s/game-2", root);
+        mkdir(dst, 0777);
+        snprintf(a, sizeof(a), "%s/ps5-fg-stats", src);
+        FILE *f = fopen(a, "w");
+        check(f != NULL, "record: create the switch");
+        if (f) { fputs("1\n", f); fclose(f); }
+        check(game_data_seed_switches(src, dst, 64u << 10) == 1, "record: first launch seeds it");
+        snprintf(b, sizeof(b), "%s/ps5-fg-stats", dst);
+        check(stat(b, &st) == 0, "record: the game folder has it");
+        check(unlink(b) == 0, "record: the menu turns it off (deletes it)");
+        check(game_data_seed_switches(src, dst, 64u << 10) == 0, "record: the next launch does not seed it again");
+        check(stat(b, &st) != 0, "record: it stays off");
+        f = fopen(a, "w"); /* an FTP update: same name, new content (another size) */
+        check(f != NULL, "record: update the source");
+        if (f) { fputs("1\n2\n", f); fclose(f); }
+        check(game_data_seed_switches(src, dst, 64u << 10) == 1, "record: a changed source is seeded again");
+        check(stat(b, &st) == 0, "record: the updated switch is back");
+    }
+
     printf("%s\n", fails ? "game_data_test: FAILED" : "game_data_test: all checks passed");
     return fails ? 1 : 0;
 }

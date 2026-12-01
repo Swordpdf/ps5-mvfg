@@ -158,35 +158,75 @@ static inline int game_data_link(const char *sandbox) {
     return GAME_DATA_LINKED;
 }
 
-/* Seed the payload's small /data/ps5-fg-* switches into the folder the game sees as /data, so the module (which
- * opens /data/... inside the game) reads them. One way only, and never over an existing file: the game's folder is
- * where the in-game menu writes (and deletes) switches, so its copy wins; this only fills in what it does not have.
- * A switch removed from the real /data therefore stays until the menu turns it off. Returns how many were copied,
- * or -1 when the source cannot be read. */
+/* Seed the payload's /data/ps5-fg-* switches into the folder the game sees as /data, so the module (which opens
+ * /data/... inside the game) reads them. The game's folder wins: a file it already has is left alone, and a name
+ * recorded as seeded that is now missing was deleted there (the menu turning it off), so it is not put back. A
+ * source file whose size or mtime changed since it was recorded is seeded again (an FTP update). The record is
+ * .ps5-fg-seeded, which does not start with ps5-fg- and so is never mirrored. Returns how many were seeded. */
+#define GAME_SEED_RECORD ".ps5-fg-seeded"
+#define GAME_SEED_MAX 128
+struct game_seed_rec {
+    char name[64];
+    long size;
+    long long mtime;
+};
+
+static inline int game_seed_find(const struct game_seed_rec *rec, int n, const char *name) {
+    for (int i = 0; i < n; i++)
+        if (strcmp(rec[i].name, name) == 0)
+            return i;
+    return -1;
+}
+
 static inline int game_data_seed_switches(const char *src, const char *dst, size_t max_bytes) {
+    struct game_seed_rec rec[GAME_SEED_MAX];
+    int nrec = 0, added = 0;
+    char rec_path[1024];
+    if (game_path(rec_path, sizeof(rec_path), dst, GAME_SEED_RECORD) != 0)
+        return -1;
+    FILE *rf = fopen(rec_path, "r");
+    if (rf) {
+        char line[160];
+        while (nrec < GAME_SEED_MAX && fgets(line, sizeof(line), rf) != NULL) {
+            char nm[64];
+            long sz = 0;
+            long long mt = 0;
+            if (sscanf(line, "%63s %ld %lld", nm, &sz, &mt) != 3)
+                continue;
+            snprintf(rec[nrec].name, sizeof(rec[nrec].name), "%s", nm);
+            rec[nrec].size = sz;
+            rec[nrec].mtime = mt;
+            nrec++;
+        }
+        fclose(rf);
+    }
     DIR *d = opendir(src);
     if (!d)
         return -1;
     struct dirent *e;
-    int n = 0;
     size_t total = 0;
     while ((e = readdir(d)) != NULL) {
         if (e->d_name[0] == '.' || strncmp(e->d_name, "ps5-fg-", 7) != 0)
             continue;
-        char s[1024], t[1024];
-        struct stat st, st_dst;
-        if (game_path(s, sizeof(s), src, e->d_name) != 0 || game_path(t, sizeof(t), dst, e->d_name) != 0)
+        char s_path[1024], d_path[1024];
+        if (game_path(s_path, sizeof(s_path), src, e->d_name) != 0 ||
+            game_path(d_path, sizeof(d_path), dst, e->d_name) != 0)
             continue;
-        if (stat(s, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size < 0)
+        struct stat st;
+        if (stat(s_path, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size < 0)
             continue;
         if ((size_t)st.st_size > max_bytes || total + (size_t)st.st_size > max_bytes)
             continue;
-        if (lstat(t, &st_dst) == 0)
-            continue; /* the game's copy already has it: it wins */
-        FILE *in = fopen(s, "rb");
+        struct stat dst_st;
+        if (lstat(d_path, &dst_st) == 0)
+            continue; /* the game's own copy: the menu owns it */
+        const int idx = game_seed_find(rec, nrec, e->d_name);
+        if (idx >= 0 && rec[idx].size == (long)st.st_size && rec[idx].mtime == (long long)st.st_mtime)
+            continue; /* seeded before and deleted there since: a menu switch off, not a missing file */
+        FILE *in = fopen(s_path, "rb");
         if (!in)
             continue;
-        FILE *out = fopen(t, "wb");
+        FILE *out = fopen(d_path, "wb");
         if (!out) {
             fclose(in);
             continue;
@@ -194,26 +234,40 @@ static inline int game_data_seed_switches(const char *src, const char *dst, size
         char buf[4096];
         size_t r;
         int ok = 1;
-        while ((r = fread(buf, 1, sizeof(buf), in)) > 0) {
+        while ((r = fread(buf, 1, sizeof(buf), in)) > 0)
             if (fwrite(buf, 1, r, out) != r) {
                 ok = 0;
                 break;
             }
-        }
         if (ferror(in))
             ok = 0;
         fclose(in);
         if (fclose(out) != 0)
             ok = 0;
         if (!ok) {
-            (void)unlink(t);
+            (void)unlink(d_path);
             continue;
         }
         total += (size_t)st.st_size;
-        n++;
+        added++;
+        if (idx >= 0) {
+            rec[idx].size = (long)st.st_size;
+            rec[idx].mtime = (long long)st.st_mtime;
+        } else if (nrec < GAME_SEED_MAX) {
+            snprintf(rec[nrec].name, sizeof(rec[nrec].name), "%s", e->d_name);
+            rec[nrec].size = (long)st.st_size;
+            rec[nrec].mtime = (long long)st.st_mtime;
+            nrec++;
+        }
     }
     closedir(d);
-    return n;
+    FILE *w = fopen(rec_path, "w");
+    if (w) {
+        for (int i = 0; i < nrec; i++)
+            fprintf(w, "%s %ld %lld\n", rec[i].name, rec[i].size, rec[i].mtime);
+        fclose(w);
+    }
+    return added;
 }
 
 #endif

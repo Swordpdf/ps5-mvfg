@@ -202,6 +202,7 @@ static void sleep_ms(long ms) {
 /* ---- where the game's own /data is (issues #76, #79; the decision is in game_data_dir.h) ---- */
 static char g_data_dir[256]; /* host path of the folder the game sees as /data; empty until decided */
 static char g_sandbox[512];  /* the running game's sandbox (the index changes at every launch) */
+static int g_link_failed;    /* the link could not be made: /data is the only truthful answer from now on */
 
 /* the sandbox of the game that is up, or NULL while it is not */
 static const char *game_sandbox(void) {
@@ -227,6 +228,8 @@ static const char *game_sandbox_for(pid_t pid) {
 const char *m3b3c_game_data_dir(void);
 const char *m3b3c_game_data_dir(void) {
     char dir[sizeof(g_data_dir)];
+    if (g_link_failed)
+        return "/data";
     if (g_data_dir[0])
         return g_data_dir;
     const char *const sb = game_sandbox();
@@ -240,6 +243,7 @@ void m3b3c_game_data_forget(void);
 void m3b3c_game_data_forget(void) {
     g_data_dir[0] = 0;
     g_sandbox[0] = 0;
+    g_link_failed = 1;
 }
 
 /* create the link, once, before anything is written for the module. Returns the game_data_link status, so a link
@@ -965,6 +969,7 @@ dyn_done:
             if (ns > 0)
                 out("seeded %d /data/ps5-fg-* switch(es) the game's folder did not have (its own copy wins; a switch "
                     "removed from /data stays until the menu turns it off)\n", ns);
+#if !M3B3C_EMBED_DLL
             /* a tester build's own DLL: copied again here, now that the sandbox is known (the first copy runs when
              * the payload is armed, before the launch's sandbox exists) */
             char dll_now[400];
@@ -975,6 +980,7 @@ dyn_done:
                  dst_st.st_mtime < src_st.st_mtime) &&
                 copy_file("/data/ps5-lsfg/Lossless.dll", dll_now) == 0)
                 out("copied the player's Lossless.dll to %s (%ld bytes)\n", dll_now, (long)src_st.st_size);
+#endif
         }
         int fd = open(img_path, O_WRONLY | O_CREAT | O_TRUNC, 0777);
         if (fd < 0) {
