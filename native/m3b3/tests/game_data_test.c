@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -86,6 +87,40 @@ int main(void) {
     check(game_data_pick(sb, out, sizeof(out)) == GAME_DATA_PICKED, "empty sandbox: pick decided");
     check(strcmp(out, "/data") == 0, "empty sandbox: pick is /data");
     check(game_data_link(sb) == GAME_DATA_NO_DOWNLOAD0, "empty sandbox: nothing to link");
+
+    /* 6. the index changes at every launch (seen on a base PS5 12.02): _000 is an empty leftover and the
+     * game is _001; the other title's sandbox is ignored, and with two live ones the newest wins */
+    {
+        char r2[512], a[768], b[768], c[768], d[768];
+        snprintf(r2, sizeof(r2), "%s/mnt-sandbox", root);
+        mkdir(r2, 0777);
+        snprintf(a, sizeof(a), "%s/PPSA38500_000", r2);
+        mkdir(a, 0777);
+        snprintf(b, sizeof(b), "%s/PPSA38500_001", r2);
+        mkdir(b, 0777);
+        snprintf(p, sizeof(p), "%s/download0", b);
+        mkdir(p, 0777);
+        snprintf(c, sizeof(c), "%s/OTHER_001", r2);
+        mkdir(c, 0777);
+        snprintf(p, sizeof(p), "%s/download0", c);
+        mkdir(p, 0777);
+        check(game_data_find(r2, "PPSA38500", out, sizeof(out)) == 1, "find: one live sandbox");
+        check(strcmp(out, b) == 0, "find: skips the empty _000 and the other title");
+        /* a second live sandbox, newer: it is the one the game is running in */
+        snprintf(d, sizeof(d), "%s/PPSA38500_002", r2);
+        mkdir(d, 0777);
+        snprintf(p, sizeof(p), "%s/download0", d);
+        mkdir(p, 0777);
+        {
+            struct timespec ts[2];
+            ts[0].tv_sec = ts[1].tv_sec = 2000000000; /* far future: newer than _001 */
+            ts[0].tv_nsec = ts[1].tv_nsec = 0;
+            (void)utimensat(AT_FDCWD, d, ts, 0);
+        }
+        check(game_data_find(r2, "PPSA38500", out, sizeof(out)) == 1, "find: two live sandboxes");
+        check(strcmp(out, d) == 0, "find: the newest live sandbox wins");
+        check(game_data_find(r2, "NOPE_000", out, sizeof(out)) == 0, "find: no sandbox for another title");
+    }
 
     printf("%s\n", fails ? "game_data_test: FAILED" : "game_data_test: all checks passed");
     return fails ? 1 : 0;
