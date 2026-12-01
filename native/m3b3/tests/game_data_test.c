@@ -301,6 +301,12 @@ int main(void) {
         if (f) fclose(f);
         check(game_data_switch_on(dst, src, "ps5-fg-patch-y") == 1,
               "switch: a name the record does not know falls back to /data");
+        check(game_data_seed_switches(src, dst, 64u << 10) == 1, "switch: seed the later source switch");
+        /* a FIFO with a switch name is not a switch and must not block the check */
+        snprintf(a, sizeof(a), "%s/ps5-fg-patch-z", src);
+        check(mkfifo(a, 0666) == 0, "switch: create a FIFO");
+        check(game_data_switch_on(dst, src, "ps5-fg-patch-z") == 0, "switch: a FIFO is not a switch");
+        check(game_data_seed_switches(src, dst, 64u << 10) == 0, "switch: the seed skips a FIFO");
     }
 
     printf("%s\n", fails ? "game_data_test: FAILED" : "game_data_test: all checks passed");

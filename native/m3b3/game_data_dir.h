@@ -239,9 +239,14 @@ static inline int game_seed_find(const struct game_seed_rec *rec, int n, const c
 /* FNV-1a 64 of a file's content: 0 = read, -1 = could not read it. A hash tells a real FTP change from a touch, and
  * catches a rewrite with the same size and mtime. */
 static inline int game_seed_hash(const char *path, unsigned long long *out) {
-    const int fd = open(path, O_RDONLY);
+    const int fd = open(path, O_RDONLY | O_NONBLOCK);
     if (fd < 0)
         return -1;
+    struct stat st;
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) { /* a FIFO would block; a directory is not a switch */
+        close(fd);
+        return -1;
+    }
     unsigned long long h = 1469598103934665603ULL;
     unsigned char buf[4096];
     ssize_t n;
@@ -459,7 +464,7 @@ static inline int game_data_switch_on(const char *ddir, const char *fallback, co
     if (ddir && ddir[0] && strcmp(ddir, "/data") != 0) {
         if (game_path(p, sizeof(p), ddir, name) != 0)
             return 0;
-        if (stat(p, &st) == 0)
+        if (stat(p, &st) == 0 && S_ISREG(st.st_mode))
             return 1;
         long rsize = 0;
         long long rmtime = 0;
@@ -472,7 +477,7 @@ static inline int game_data_switch_on(const char *ddir, const char *fallback, co
                     changed = game_seed_hash(p, &shash) == 0 && shash != rhash;
                 } else {
                     struct stat src_st; /* an old record without a hash: fall back to size and mtime */
-                    changed = stat(p, &src_st) == 0 &&
+                    changed = stat(p, &src_st) == 0 && S_ISREG(src_st.st_mode) &&
                               ((long)src_st.st_size != rsize || (long long)src_st.st_mtime != rmtime);
                 }
                 if (changed)
@@ -483,7 +488,7 @@ static inline int game_data_switch_on(const char *ddir, const char *fallback, co
     }
     if (!fallback || !fallback[0] || game_path(p, sizeof(p), fallback, name) != 0)
         return 0;
-    return stat(p, &st) == 0;
+    return stat(p, &st) == 0 && S_ISREG(st.st_mode);
 }
 
 #endif
