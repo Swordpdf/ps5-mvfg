@@ -235,6 +235,12 @@ const char *m3b3c_game_data_dir(void) {
     snprintf(g_data_dir, sizeof(g_data_dir), "%s", dir);
     return g_data_dir;
 }
+/* the cached folder must not survive a failed link: every reader would keep using download0 */
+void m3b3c_game_data_forget(void);
+void m3b3c_game_data_forget(void) {
+    g_data_dir[0] = 0;
+    g_sandbox[0] = 0;
+}
 
 /* create the link, once, before anything is written for the module. Returns the game_data_link status, so a link
  * that could not be made can keep the old /data behaviour instead of writing where the game cannot read. */
@@ -430,6 +436,7 @@ int main(void) {
         out("the game not running\nm3b2c: done\n");
         return 1;
     }
+    (void)game_sandbox_for(pid); /* the pid names this launch's sandbox: do it before anything touches the folder */
     link_game_data_dir();
     const char *const ddir = m3b3c_game_data_dir(); /* the folder the game's own /data resolves to */
     char folder[300], marker[320], step[320], img_path[320], dll[320];
@@ -941,6 +948,7 @@ dyn_done:
         const char *ddir_now = m3b3c_game_data_dir();
         if (link_rc == GAME_DATA_LINK_FAILED && strcmp(ddir_now, "/data") != 0) {
             out("the link to download0 failed: writing to /data instead, where the game cannot read it\n");
+            m3b3c_game_data_forget(); /* no other reader may keep using download0 */
             ddir_now = "/data";
         }
         snprintf(folder, sizeof(folder), "%s/ps5-lsfg", ddir_now);
@@ -953,18 +961,20 @@ dyn_done:
         if (strcmp(ddir_now, "/data") != 0) {
             /* the module opens /data/... inside the game, so it cannot see the real /data's switches: copy them in
              * (the in-game menu writes its own to this folder, which the module reads) */
-            const int ns = game_data_mirror_switches("/data", ddir_now, 1u << 20);
-            if (ns >= 0)
-                out("copied %d /data/ps5-fg-* switch(es) to %s (changes made over FTP after this launch do not reach "
-                    "the module)\n", ns, ddir_now);
+            const int ns = game_data_seed_switches("/data", ddir_now, 1u << 20);
+            if (ns > 0)
+                out("seeded %d /data/ps5-fg-* switch(es) the game's folder did not have (its own copy wins; a switch "
+                    "removed from /data stays until the menu turns it off)\n", ns);
             /* a tester build's own DLL: copied again here, now that the sandbox is known (the first copy runs when
              * the payload is armed, before the launch's sandbox exists) */
             char dll_now[400];
             snprintf(dll_now, sizeof(dll_now), "%s/Lossless.dll", folder);
             struct stat dst_st, src_st;
-            if (stat(dll_now, &dst_st) != 0 && stat("/data/ps5-lsfg/Lossless.dll", &src_st) == 0 &&
+            if (stat("/data/ps5-lsfg/Lossless.dll", &src_st) == 0 &&
+                (stat(dll_now, &dst_st) != 0 || dst_st.st_size != src_st.st_size ||
+                 dst_st.st_mtime < src_st.st_mtime) &&
                 copy_file("/data/ps5-lsfg/Lossless.dll", dll_now) == 0)
-                out("copied the player's Lossless.dll to %s\n", dll_now);
+                out("copied the player's Lossless.dll to %s (%ld bytes)\n", dll_now, (long)src_st.st_size);
         }
         int fd = open(img_path, O_WRONLY | O_CREAT | O_TRUNC, 0777);
         if (fd < 0) {

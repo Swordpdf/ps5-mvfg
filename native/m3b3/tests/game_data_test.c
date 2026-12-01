@@ -154,7 +154,7 @@ int main(void) {
         f = fopen(a, "w");
         if (f) { fputs("1\n", f); fclose(f); }
 
-        check(game_data_mirror_switches(src, dst, 64u << 10) == 2, "mirror: two small switches copied");
+        check(game_data_seed_switches(src, dst, 64u << 10) == 2, "mirror: two small switches copied");
         snprintf(b, sizeof(b), "%s/ps5-fg-mvfgonly", dst);
         check(stat(b, &st) == 0, "mirror: the empty switch is there");
         snprintf(b, sizeof(b), "%s/ps5-fg-lsfg", dst);
@@ -171,7 +171,18 @@ int main(void) {
         snprintf(b, sizeof(b), "%s/ps5-fg-dir", dst);
         check(stat(b, &st) != 0, "mirror: folders are not copied");
         snprintf(b, sizeof(b), "%s/ps5-fg-old", dst);
-        check(stat(b, &st) != 0, "mirror: a switch no longer in /data is removed from the copy");
+        check(stat(b, &st) == 0, "seed: a switch the game folder already has is kept (its copy wins)");
+        /* the game's own copy is never overwritten, even with a different value */
+        snprintf(a, sizeof(a), "%s/ps5-fg-mvfgonly", dst);
+        f = fopen(a, "w");
+        if (f) { fputs("game\n", f); fclose(f); }
+        (void)game_data_seed_switches(src, dst, 64u << 10);
+        f = fopen(a, "r");
+        check(f != NULL, "seed: the game's copy is still there");
+        if (f) {
+            check(fgets(buf, sizeof(buf), f) && strcmp(buf, "game\n") == 0, "seed: the game's copy keeps its value");
+            fclose(f);
+        }
     }
 
     printf("%s\n", fails ? "game_data_test: FAILED" : "game_data_test: all checks passed");

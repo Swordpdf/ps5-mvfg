@@ -139,10 +139,12 @@ static inline int game_data_link(const char *sandbox) {
     return GAME_DATA_LINKED;
 }
 
-/* Copy the payload's small /data/ps5-fg-* switches into the folder the game sees as /data, so the module (which
- * opens /data/... inside the game) reads the same switches. A copy, not a link: a link back to /data would point
- * at the sandbox again from inside the game. Returns how many were copied, or -1 when the source cannot be read. */
-static inline int game_data_mirror_switches(const char *src, const char *dst, size_t max_bytes) {
+/* Seed the payload's small /data/ps5-fg-* switches into the folder the game sees as /data, so the module (which
+ * opens /data/... inside the game) reads them. One way only, and never over an existing file: the game's folder is
+ * where the in-game menu writes (and deletes) switches, so its copy wins; this only fills in what it does not have.
+ * A switch removed from the real /data therefore stays until the menu turns it off. Returns how many were copied,
+ * or -1 when the source cannot be read. */
+static inline int game_data_seed_switches(const char *src, const char *dst, size_t max_bytes) {
     DIR *d = opendir(src);
     if (!d)
         return -1;
@@ -153,13 +155,16 @@ static inline int game_data_mirror_switches(const char *src, const char *dst, si
         if (e->d_name[0] == '.' || strncmp(e->d_name, "ps5-fg-", 7) != 0)
             continue;
         char s[1024], t[1024];
-        struct stat st;
-        snprintf(s, sizeof(s), "%s/%s", src, e->d_name);
+        struct stat st, st_dst;
+        if (snprintf(s, sizeof(s), "%s/%s", src, e->d_name) >= (int)sizeof(s) ||
+            snprintf(t, sizeof(t), "%s/%s", dst, e->d_name) >= (int)sizeof(t))
+            continue;
         if (stat(s, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size < 0)
             continue;
         if ((size_t)st.st_size > max_bytes || total + (size_t)st.st_size > max_bytes)
             continue;
-        snprintf(t, sizeof(t), "%s/%s", dst, e->d_name);
+        if (lstat(t, &st_dst) == 0)
+            continue; /* the game's copy already has it: it wins */
         FILE *in = fopen(s, "rb");
         if (!in)
             continue;
@@ -190,23 +195,6 @@ static inline int game_data_mirror_switches(const char *src, const char *dst, si
         n++;
     }
     closedir(d);
-    /* the folder is kept between launches: a switch removed from the real /data must go too, or the module would
-     * keep seeing it (and the menu could not switch a patch off) */
-    d = opendir(dst);
-    if (d) {
-        while ((e = readdir(d)) != NULL) {
-            if (e->d_name[0] == '.' || strncmp(e->d_name, "ps5-fg-", 7) != 0)
-                continue;
-            char s[1024], t[1024];
-            snprintf(s, sizeof(s), "%s/%s", src, e->d_name);
-            struct stat st;
-            if (lstat(s, &st) == 0)
-                continue;
-            snprintf(t, sizeof(t), "%s/%s", dst, e->d_name);
-            (void)unlink(t);
-        }
-        closedir(d);
-    }
     return n;
 }
 
