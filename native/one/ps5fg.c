@@ -283,6 +283,7 @@ static void watch_registrations(pid_t pid, uintptr_t base, const char *when) {
 #include "locks.inc" /* the lock files, with the owner's start time (shared with the auto-launcher) */
 static int one_cave_compute(pid_t pid, uintptr_t base); /* cave.inc: where our code goes (checks.inc asks it) */
 #include "checks.inc"
+#include "game_data_dir.h" /* gp_on: the game's own folder wins over /data once the seed recorded the switch */
 #include "patches.inc" /* the game patches of patches/PPSA38500.xml, applied at launch when switched on */
 #include "cave.inc"    /* v0.6: our code's place in the text padding, around other mods already there */
 #if !ONE_60 && !ONE_CONTROL

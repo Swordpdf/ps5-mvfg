@@ -20,9 +20,9 @@ static void check(int cond, const char *what) {
 
 int main(void) {
     const char *const tmp = getenv("TMPDIR");
-    /* Room for root (up to 511 bytes) plus the longest suffix below, so gcc's -Wformat-truncation is not
-     * triggered by a path that cannot be truncated in practice either. */
-    char root[768], sb[1600], p[1600], q[1600], out[1600];
+    /* The child buffers are larger than any fake sandbox path built below, so GCC's -Wformat-truncation can see
+     * that these paths fit (no suppression needed). */
+    char root[768], sb[1600], p[2048], q[2048], out[2048];
     struct stat st;
     snprintf(root, sizeof(root), "%sgame-data-XXXXXX", tmp && *tmp ? tmp : "/tmp/");
     if (!mkdtemp(root)) {
@@ -42,12 +42,14 @@ int main(void) {
     mkdir(p, 0777);
     check(game_data_pick(sb, out, sizeof(out)) == GAME_DATA_PICKED, "download0 only: pick decided");
     check(strcmp(out, p) == 0, "download0 only: pick is the sandbox's download0");
+    check(game_data_state(sb) == 0, "download0 only: state says there is no data entry");
 
     /* the link is created once, and pick still says download0: the link is ours, not a real /data */
     check(game_data_link(sb) == GAME_DATA_LINKED, "download0 only: link created");
     check(game_data_link(sb) == GAME_DATA_PRESENT, "download0 only: the second call finds the link");
     snprintf(q, sizeof(q), "%s/data", sb);
     check(lstat(q, &st) == 0 && S_ISLNK(st.st_mode), "download0 only: data is a link");
+    check(game_data_state(sb) == 1, "after the link: state says it is ours");
     check(game_data_pick(sb, out, sizeof(out)) == GAME_DATA_PICKED, "after the link: pick decided");
     check(strcmp(out, p) == 0, "after the link: pick is still the sandbox's download0");
 
@@ -65,7 +67,9 @@ int main(void) {
     snprintf(p, sizeof(p), "%s/data", sb);
     mkdir(p, 0777);
     check(game_data_pick(sb, out, sizeof(out)) == GAME_DATA_PICKED, "real data: pick decided");
-    check(strcmp(out, "/data") == 0, "real data: pick is /data");
+    snprintf(p, sizeof(p), "%s/data", sb);
+    check(strcmp(out, p) == 0, "real data: pick is the sandbox's data (the path the game sees)");
+    check(game_data_state(sb) == 2, "real data: state says the game has its own");
     check(game_data_link(sb) == GAME_DATA_PRESENT, "real data: nothing to link");
 
     /* 4. a data link that is not ours (points elsewhere): treat it as a real /data, do not touch it */
@@ -78,8 +82,16 @@ int main(void) {
     snprintf(p, sizeof(p), "%s/data", sb);
     check(symlink("app0", p) == 0, "foreign link: created");
     check(game_data_pick(sb, out, sizeof(out)) == GAME_DATA_PICKED, "foreign link: pick decided");
-    check(strcmp(out, "/data") == 0, "foreign link: pick is /data");
+    snprintf(p, sizeof(p), "%s/data", sb);
+    check(strcmp(out, p) == 0, "foreign link: pick is the sandbox's data link");
     check(game_data_link(sb) == GAME_DATA_PRESENT, "foreign link: not replaced");
+    /* a write through the picked path must land where the game reads (here, the link's target) */
+    check(game_path(q, sizeof(q), out, "seen-by-both") == 0, "foreign link: build the probe path");
+    FILE *ff = fopen(q, "w");
+    check(ff != NULL, "foreign link: write through the picked path");
+    if (ff) fclose(ff);
+    snprintf(q, sizeof(q), "%s/app0/seen-by-both", sb);
+    check(stat(q, &st) == 0, "foreign link: the game and the payload see the same files");
 
     /* 5. a sandbox with neither data nor download0: /data, and nothing to link */
     snprintf(sb, sizeof(sb), "%s/empty_000", root);
@@ -149,7 +161,7 @@ int main(void) {
         }
         snprintf(a, sizeof(a), "%s/ps5-fg-dir", src);
         mkdir(a, 0777);
-        /* a switch from an older launch, no longer in the real /data: the copy must remove it */
+        /* a switch the game folder already has: its copy wins, even if the real /data no longer has it */
         snprintf(a, sizeof(a), "%s/ps5-fg-old", dst);
         f = fopen(a, "w");
         if (f) { fputs("1\n", f); fclose(f); }
@@ -230,6 +242,33 @@ int main(void) {
         check(unlink(b) == 0, "update: the menu turns it off");
         check(game_data_seed_switches(src, dst, 64u << 10) == 0, "update: it is not seeded back after the update");
         check(stat(b, &st) != 0, "update: it stays off");
+    }
+
+    /* 10. the menu's switch off wins over the seeded copy in /data once the seed recorded the name */
+    {
+        char src[1024], dst[1024], a[1600];
+        snprintf(src, sizeof(src), "%s/real-4", root);
+        mkdir(src, 0777);
+        snprintf(dst, sizeof(dst), "%s/game-4", root);
+        mkdir(dst, 0777);
+        snprintf(a, sizeof(a), "%s/ps5-fg-patch-x", src);
+        FILE *f = fopen(a, "w");
+        check(f != NULL, "switch: create the source copy");
+        if (f) fclose(f);
+        check(game_data_switch_on(dst, src, "ps5-fg-patch-x") == 1, "switch: before the seed, /data counts");
+        check(game_data_seed_switches(src, dst, 64u << 10) == 1, "switch: seeded");
+        check(game_data_switch_on(dst, src, "ps5-fg-patch-x") == 1, "switch: on after the seed");
+        snprintf(a, sizeof(a), "%s/ps5-fg-patch-x", dst);
+        check(unlink(a) == 0, "switch: the menu turns it off");
+        check(game_data_switch_on(dst, src, "ps5-fg-patch-x") == 0,
+              "switch: off in the game folder beats the seeded /data copy");
+        /* a source switch the record does not know yet (a later FTP file) still counts until the next seed */
+        snprintf(a, sizeof(a), "%s/ps5-fg-patch-y", src);
+        f = fopen(a, "w");
+        check(f != NULL, "switch: a later source switch");
+        if (f) fclose(f);
+        check(game_data_switch_on(dst, src, "ps5-fg-patch-y") == 1,
+              "switch: a name the record does not know falls back to /data");
     }
 
     printf("%s\n", fails ? "game_data_test: FAILED" : "game_data_test: all checks passed");

@@ -110,16 +110,12 @@ static void gp_pssr_restore(pid_t pid, uintptr_t base) {
  * The menu writes these switches from inside the game, so they land in the game's copy. */
 const char *m3b3c_game_data_dir(void);
 static int gp_on(const char *id) {
-    char p[320];
-    struct stat st;
-    snprintf(p, sizeof(p), "/data/ps5-fg-patch-%s", id);
-    if (stat(p, &st) == 0)
-        return 1;
-    const char *const ddir = m3b3c_game_data_dir();
-    if (strcmp(ddir, "/data") == 0)
+    char name[96];
+    if (snprintf(name, sizeof(name), "ps5-fg-patch-%s", id) >= (int)sizeof(name))
         return 0;
-    snprintf(p, sizeof(p), "%s/ps5-fg-patch-%s", ddir, id);
-    return stat(p, &st) == 0;
+    /* the game's folder wins once the seed has recorded the switch: a patch the menu turned off there must not be
+     * turned back on by the copy in /data. Before the first seed, /data still counts (game_data_switch_on). */
+    return game_data_switch_on(m3b3c_game_data_dir(), "/data", name);
 }
 static int gp_is_fps(const char *id) {
     return strncmp(id, "fps-", 4) == 0 && strcmp(id, "fpscounter") != 0;

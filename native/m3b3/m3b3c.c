@@ -202,6 +202,7 @@ static void sleep_ms(long ms) {
 /* ---- where the game's own /data is (issues #76, #79; the decision is in game_data_dir.h) ---- */
 static char g_data_dir[256]; /* host path of the folder the game sees as /data; empty until decided */
 static char g_sandbox[512];  /* the running game's sandbox (the index changes at every launch) */
+static int g_data_state = -2; /* game_data_state() the cached folder was decided with; -2 = not decided yet */
 static int g_link_failed;    /* the link could not be made: /data is the only truthful answer from now on */
 
 /* the sandbox of the game that is up, or NULL while it is not */
@@ -219,6 +220,7 @@ static const char *game_sandbox_for(pid_t pid) {
         if (strcmp(sb, g_sandbox) != 0) {
             snprintf(g_sandbox, sizeof(g_sandbox), "%s", sb);
             g_data_dir[0] = 0; /* decided from another sandbox: decide again */
+            g_data_state = -2;
         }
         return g_sandbox;
     }
@@ -230,12 +232,19 @@ const char *m3b3c_game_data_dir(void) {
     char dir[sizeof(g_data_dir)];
     if (g_link_failed)
         return "/data";
-    if (g_data_dir[0])
-        return g_data_dir;
     const char *const sb = game_sandbox();
-    if (!sb || !game_data_pick(sb, dir, sizeof(dir)))
+    if (!sb)
         return "/data"; /* the game is not up: do not decide yet */
+    const int state = game_data_state(sb);
+    if (g_data_dir[0] && state == g_data_state)
+        return g_data_dir;
+    if (!game_data_pick(sb, dir, sizeof(dir))) {
+        g_data_dir[0] = 0; /* the entry changed and there is no decision now: ask again later */
+        g_data_state = -2;
+        return "/data";
+    }
     snprintf(g_data_dir, sizeof(g_data_dir), "%s", dir);
+    g_data_state = state;
     return g_data_dir;
 }
 /* the cached folder must not survive a failed link: every reader would keep using download0 */
@@ -243,6 +252,7 @@ void m3b3c_game_data_forget(void);
 void m3b3c_game_data_forget(void) {
     g_data_dir[0] = 0;
     g_sandbox[0] = 0;
+    g_data_state = -2;
     g_link_failed = 1;
 }
 
@@ -306,6 +316,34 @@ static int copy_file(const char *src, const char *dst) {
         (void)unlink(dst);
     return ok ? 0 : -1;
 }
+
+#if M3B3C_EMBED_DLL
+/* write the embedded DLL where the module reads it, and check the whole write: a short one is removed, never left
+ * for the module to load. Called again when the game's folder is known after the first, early write. */
+static int write_embedded_dll(const char *path) {
+    int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0777);
+    if (fd < 0) {
+        out("WARNING: could not write %s (errno %d); the module will fail to load shaders\n", path, errno);
+        return -1;
+    }
+    const size_t n = (size_t)(_binary_lossless_bin_end - _binary_lossless_bin_start);
+    size_t off = 0;
+    while (off < n) {
+        const ssize_t w = write(fd, _binary_lossless_bin_start + off, n - off);
+        if (w <= 0)
+            break;
+        off += (size_t)w;
+    }
+    const int close_rc = close(fd);
+    if (off != n || close_rc != 0) {
+        (void)unlink(path);
+        out("WARNING: could not write the whole %s (%zu/%zu); the module will fail to load shaders\n", path, off, n);
+        return -1;
+    }
+    out("wrote %s (%zu bytes)\n", path, off);
+    return 0;
+}
+#endif
 
 static void raise_rights(void) {
     static const uint8_t caps[16] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
@@ -443,6 +481,9 @@ int main(void) {
     (void)game_sandbox_for(pid); /* the pid names this launch's sandbox: do it before anything touches the folder */
     link_game_data_dir();
     const char *const ddir = m3b3c_game_data_dir(); /* the folder the game's own /data resolves to */
+    /* ddir points into g_data_dir, which a later decision overwrites: keep the early answer to compare with it */
+    char ddir_early[sizeof(g_data_dir)];
+    snprintf(ddir_early, sizeof(ddir_early), "%s", ddir);
     char folder[300], marker[320], step[320], img_path[320], dll[320];
     snprintf(folder, sizeof(folder), "%s/ps5-lsfg", ddir);
     snprintf(marker, sizeof(marker), "%s/ps5-lsfg-ok.txt", ddir);
@@ -456,23 +497,7 @@ int main(void) {
 
     /* write the player's Lossless.dll where the module reads it, so it can load its shaders */
 #if M3B3C_EMBED_DLL
-    {
-        int fd = open(dll, O_WRONLY | O_CREAT | O_TRUNC, 0777);
-        if (fd < 0) {
-            out("WARNING: could not write %s (errno %d); the module will fail to load shaders\n", dll, errno);
-        } else {
-            const size_t n = (size_t)(_binary_lossless_bin_end - _binary_lossless_bin_start);
-            size_t off = 0;
-            while (off < n) {
-                ssize_t w = write(fd, _binary_lossless_bin_start + off, n - off);
-                if (w <= 0)
-                    break;
-                off += (size_t)w;
-            }
-            close(fd);
-            out("wrote %s (%zu bytes)\n", dll, off);
-        }
-    }
+    (void)write_embedded_dll(dll);
 #else
     if (strcmp(ddir, "/data") != 0) {
         /* tester build: the player's own DLL is in the real /data, which the game cannot see; copy it in */
@@ -960,7 +985,7 @@ dyn_done:
         snprintf(step, sizeof(step), "%s/ps5-lsfg-step.txt", ddir_now);
         snprintf(img_path, sizeof(img_path), "%s/module.img", folder);
         mkdir(folder, 0777);
-        if (strcmp(ddir_now, ddir) != 0)
+        if (strcmp(ddir_now, ddir_early) != 0)
             out("the game's /data is %s (decided now that it is up): the module's files are written there\n", ddir_now);
         if (strcmp(ddir_now, "/data") != 0) {
             /* the module opens /data/... inside the game, so it cannot see the real /data's switches: copy them in
@@ -969,17 +994,30 @@ dyn_done:
             if (ns > 0)
                 out("seeded %d /data/ps5-fg-* switch(es) the game's folder did not have (its own copy wins; a switch "
                     "removed from /data stays until the menu turns it off)\n", ns);
-#if !M3B3C_EMBED_DLL
-            /* a tester build's own DLL: copied again here, now that the sandbox is known (the first copy runs when
-             * the payload is armed, before the launch's sandbox exists) */
+        }
+        if (strcmp(ddir_now, ddir_early) != 0)
+            (void)unlink(marker); /* the folder changed: an older launch's marker must not pass for this one */
+        {
             char dll_now[400];
             snprintf(dll_now, sizeof(dll_now), "%s/Lossless.dll", folder);
-            struct stat dst_st, src_st;
-            if (stat("/data/ps5-lsfg/Lossless.dll", &src_st) == 0 &&
-                (stat(dll_now, &dst_st) != 0 || dst_st.st_size != src_st.st_size ||
-                 dst_st.st_mtime < src_st.st_mtime) &&
-                copy_file("/data/ps5-lsfg/Lossless.dll", dll_now) == 0)
-                out("copied the player's Lossless.dll to %s (%ld bytes)\n", dll_now, (long)src_st.st_size);
+#if M3B3C_EMBED_DLL
+            /* the early write went to the folder known at arm time; if this one has no DLL of the right size, write
+             * it here (a partial early write is also replaced) */
+            struct stat dst_st;
+            const size_t dll_size = (size_t)(_binary_lossless_bin_end - _binary_lossless_bin_start);
+            if (stat(dll_now, &dst_st) != 0 || dst_st.st_size != (off_t)dll_size)
+                (void)write_embedded_dll(dll_now);
+#else
+            /* a tester build's own DLL: copied again here, now that the sandbox is known (the first copy runs when
+             * the payload is armed, before the launch's sandbox exists) */
+            if (strcmp(ddir_now, "/data") != 0) {
+                struct stat dst_st, src_st;
+                if (stat("/data/ps5-lsfg/Lossless.dll", &src_st) == 0 &&
+                    (stat(dll_now, &dst_st) != 0 || dst_st.st_size != src_st.st_size ||
+                     dst_st.st_mtime < src_st.st_mtime) &&
+                    copy_file("/data/ps5-lsfg/Lossless.dll", dll_now) == 0)
+                    out("copied the player's Lossless.dll to %s (%ld bytes)\n", dll_now, (long)src_st.st_size);
+            }
 #endif
         }
         int fd = open(img_path, O_WRONLY | O_CREAT | O_TRUNC, 0777);
