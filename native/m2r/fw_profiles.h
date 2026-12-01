@@ -108,6 +108,33 @@ static const struct fw_profile FW_PROFILES[] = {
      * stub, which that backport leaves alone; with "PSSR off" it PASSES (f0dbef4206a1328c), and the row was checked
      * against native/m2r/tests/run_hook_fw_test.sh there. */
     {0x13200000u, "13.20", 0, UINT64_C(0x800299610), 4, 12, 0},
+    /* Base PS5, 4.03 (raw 0x04030000; PR #111, 2026-11-30, two runs across a reboot): the slot resolved at arm to
+     * 0x800209600 both times, unchanged for 240 s, so no fallback is needed (0 is always safe). The fallback upscaler
+     * was active; the game check fails only on the PSSR stub, and passes with "PSSR off". Launch-model console with
+     * umtx2 + kstuff 1.15 + BackPork; session logs in docs/base-ps5-4.03/. */
+    {0x04030000u, "4.03", 0, 0, 4, 12, 0},
+    /* Base PS5, 5.00 (raw 0x05000040; PR #90, 2026-11-30, two read-only runs): the slot resolved at arm to
+     * 0x800211770 both times, stable for 240 s, so no fallback (13.00's 0x800299610 is not a memory function here).
+     * The fallback upscaler was active; the game check fails on the PSSR stub (and VI-Patch's cave patches), and
+     * passes with "PSSR off". */
+    {0x05000000u, "5.00", 0, 0, 4, 12, 0},
+    /* Base PS5, 6.02 (raw 0x06020000; PR #113, 2026-11-30): the slot resolves at arm to 0x8002097b0 every run, so
+     * no fallback. SDR frame generation works (~30 real + ~30 generated at 60 Hz, 1198/1200 frames); HDR is not
+     * usable yet (green frames with 10-bit buffers), so that session is SDR only. tested = 1 for the SDR path. */
+    {0x06020000u, "6.02", 1, 0, 4, 12, 0},
+    /* Base PS5, 10.20 (raw 0x10200006; PR #98, 2026-11-30): the slot resolved at arm to 0x80028d670 in every run,
+     * so it goes in as the fallback too. A 54 s mvfg session at 59.97 Hz ran at 28.9 real + 28.3 generated fps with
+     * no timeouts; that is not a long session, so tested stays 0. PSSR off and GPU memory -1 GiB were required. */
+    {0x10200000u, "10.20", 0, UINT64_C(0x80028d670), 4, 12, 0},
+    /* Base PS5, 12.70 (raw 0x12700001; PR #87, 2026-11-30, two runs): the slot resolved at arm to 0x80029d610 both
+     * times and stayed there for 240 s, so it is the fallback. A full session ran at 60 Hz HDR through ShadowMount+
+     * (the game's sandbox needs /data); tested = 1 for that setup. Without ShadowMount the module cannot open its
+     * files, so the usual /data requirement applies. */
+    {0x12700000u, "12.70", 1, UINT64_C(0x80029d610), 4, 12, 0},
+    /* Base PS5 Slim, 13.42 (raw 0x13420000; PR #112, 2026-11-30, two runs): the slot resolved at arm to
+     * 0x800299610 both times and stayed stable for 240 s, so it is the fallback. That was a short tester session at
+     * 120 Hz with the 40 FPS / 120 Hz patch and GPU memory -1 GiB; tested stays 0. */
+    {0x13420000u, "13.42", 0, UINT64_C(0x800299610), 4, 12, 0},
 };
 static const struct fw_profile FW_GENERIC = {0, "unknown", 0, 0, 4, 12, 0};
 
