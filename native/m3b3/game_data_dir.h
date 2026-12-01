@@ -77,7 +77,7 @@ static inline int game_data_find_pid(int pid, char *out, size_t n) {
  * any other data (a real directory, a HEN's own link) means the game already sees /data. */
 static inline int game_data_pick(const char *sandbox, char *out, size_t n) {
     struct stat st, lst;
-    char p[512], tgt[64];
+    char p[1024], tgt[64];
     if (stat(sandbox, &st) != 0 || !S_ISDIR(st.st_mode))
         return GAME_DATA_NOT_READY;
     snprintf(p, sizeof(p), "%s/data", sandbox);
@@ -121,7 +121,7 @@ static inline int game_data_pick(const char *sandbox, char *out, size_t n) {
 /* create <sandbox>/data -> download0 when the sandbox has no data */
 static inline int game_data_link(const char *sandbox) {
     struct stat st;
-    char p[512];
+    char p[1024];
     if (stat(sandbox, &st) != 0 || !S_ISDIR(st.st_mode))
         return GAME_DATA_NO_SANDBOX;
     snprintf(p, sizeof(p), "%s/data", sandbox);

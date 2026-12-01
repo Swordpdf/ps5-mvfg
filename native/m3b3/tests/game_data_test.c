@@ -22,7 +22,7 @@ int main(void) {
     const char *const tmp = getenv("TMPDIR");
     /* Room for root (up to 511 bytes) plus the longest suffix below, so gcc's -Wformat-truncation is not
      * triggered by a path that cannot be truncated in practice either. */
-    char root[512], sb[768], p[832], q[832], out[832];
+    char root[768], sb[1600], p[1600], q[1600], out[1600];
     struct stat st;
     snprintf(root, sizeof(root), "%sgame-data-XXXXXX", tmp && *tmp ? tmp : "/tmp/");
     if (!mkdtemp(root)) {
@@ -91,7 +91,7 @@ int main(void) {
     /* 6. the index changes at every launch (seen on a base PS5 12.02): _000 is an empty leftover and the
      * game is _001; the other title's sandbox is ignored, and with two live ones the newest wins */
     {
-        char r2[512], a[768], b[768], c[768], d[768];
+        char r2[1024], a[1600], b[1600], c[1600], d[1600];
         snprintf(r2, sizeof(r2), "%s/mnt-sandbox", root);
         mkdir(r2, 0777);
         snprintf(a, sizeof(a), "%s/PPSA38500_000", r2);
@@ -125,7 +125,7 @@ int main(void) {
     /* 7. the module opens /data/... inside the game: the payload's small ps5-fg-* switches are copied into the
      *    folder the game sees, and nothing else (no big files, no folders, no other names) */
     {
-        char src[512], dst[512], a[832], b[832], buf[64];
+        char src[1024], dst[1024], a[1600], b[1600], buf[64];
         snprintf(src, sizeof(src), "%s/real-data", root);
         mkdir(src, 0777);
         snprintf(dst, sizeof(dst), "%s/game-data", root);
