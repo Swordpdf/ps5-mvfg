@@ -34,7 +34,7 @@ static inline int game_data_find(const char *root, const char *title, char *out,
     while ((e = readdir(d)) != NULL) {
         if (e->d_name[0] == '.' || strncmp(e->d_name, title, tl) != 0 || e->d_name[tl] != '_')
             continue;
-        char p[512], dl[512];
+        char p[1024], dl[1024];
         struct stat st;
         snprintf(p, sizeof(p), "%s/%s", root, e->d_name);
         snprintf(dl, sizeof(dl), "%s/download0", p);
