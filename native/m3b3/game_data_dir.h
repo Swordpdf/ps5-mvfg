@@ -14,9 +14,43 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <dirent.h>
+#include <time.h>
 
 #define GAME_DATA_NOT_READY 0 /* the sandbox is not there: the game is not up, nothing decided */
 #define GAME_DATA_PICKED 1
+
+/* the running game's sandbox: /mnt/sandbox/<TITLE>_NNN. The index changes at every launch and a stale one can
+ * stay behind (empty, or with a link from a previous session), so take the newest <TITLE>_* that has a download0.
+ * 1: *out is that folder; 0: none found (the game is not up). */
+static inline int game_data_find(const char *root, const char *title, char *out, size_t n) {
+    DIR *d = opendir(root);
+    if (!d)
+        return 0;
+    const size_t tl = strlen(title);
+    struct dirent *e;
+    time_t best = 0;
+    int found = 0;
+    while ((e = readdir(d)) != NULL) {
+        if (e->d_name[0] == '.' || strncmp(e->d_name, title, tl) != 0 || e->d_name[tl] != '_')
+            continue;
+        char p[512], dl[512];
+        struct stat st;
+        snprintf(p, sizeof(p), "%s/%s", root, e->d_name);
+        snprintf(dl, sizeof(dl), "%s/download0", p);
+        if (stat(dl, &st) != 0 || !S_ISDIR(st.st_mode))
+            continue;
+        if (stat(p, &st) != 0)
+            continue;
+        if (!found || st.st_mtime >= best) {
+            best = st.st_mtime;
+            snprintf(out, n, "%s", p);
+            found = 1;
+        }
+    }
+    closedir(d);
+    return found;
+}
 
 /* 1: *out is the folder the game's /data resolves to ("/data", or <sandbox>/download0 when the sandbox has no data);
  * 0: the sandbox is not there yet. A symlink named data is ours (the link below) only when it points at download0;

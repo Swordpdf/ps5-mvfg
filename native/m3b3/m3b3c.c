@@ -201,13 +201,22 @@ static void sleep_ms(long ms) {
 
 /* ---- where the game's own /data is (issues #76, #79; the decision is in game_data_dir.h) ---- */
 static char g_data_dir[256]; /* host path of the folder the game sees as /data; empty until decided */
+static char g_sandbox[512];  /* the running game's sandbox (the index changes at every launch) */
+
+/* the sandbox of the game that is up, or NULL while it is not */
+static const char *game_sandbox(void) {
+    if (!g_sandbox[0] && !game_data_find("/mnt/sandbox", TITLE_ID, g_sandbox, sizeof(g_sandbox)))
+        return NULL;
+    return g_sandbox;
+}
 
 const char *m3b3c_game_data_dir(void);
 const char *m3b3c_game_data_dir(void) {
     char dir[sizeof(g_data_dir)];
     if (g_data_dir[0])
         return g_data_dir;
-    if (!game_data_pick(SANDBOX_ROOT, dir, sizeof(dir)))
+    const char *const sb = game_sandbox();
+    if (!sb || !game_data_pick(sb, dir, sizeof(dir)))
         return "/data"; /* the game is not up: do not decide yet */
     snprintf(g_data_dir, sizeof(g_data_dir), "%s", dir);
     return g_data_dir;
@@ -215,21 +224,23 @@ const char *m3b3c_game_data_dir(void) {
 
 /* create the link, once, before anything is written for the module */
 static void link_game_data_dir(void) {
-    switch (game_data_link(SANDBOX_ROOT)) {
+    const char *const sb = game_sandbox();
+    if (!sb) {
+        out("data folder: the game's sandbox is not there yet; using /data as it is\n");
+        return;
+    }
+    switch (game_data_link(sb)) {
     case GAME_DATA_LINKED:
-        out("data folder: the game's sandbox has no /data -> " SANDBOX_ROOT "/data now points at download0\n");
+        out("data folder: %s has no /data -> %s/data now points at download0\n", sb, sb);
         break;
     case GAME_DATA_PRESENT:
         break;
-    case GAME_DATA_NO_SANDBOX:
-        out("data folder: the game's sandbox " SANDBOX_ROOT " is not there yet; using /data as it is\n");
-        break;
     case GAME_DATA_NO_DOWNLOAD0:
-        out("data folder: " SANDBOX_ROOT " has neither data nor download0; nothing to link\n");
+        out("data folder: %s has neither data nor download0; nothing to link\n", sb);
         break;
     default:
-        out("data folder: the sandbox has no /data and " SANDBOX_ROOT "/data could not be linked to download0 "
-            "(errno %d); the in-game thread will fail to open /data/...\n", errno);
+        out("data folder: %s has no /data and %s/data could not be linked to download0 (errno %d); "
+            "the in-game thread will fail to open /data/...\n", sb, sb, errno);
         break;
     }
 }
