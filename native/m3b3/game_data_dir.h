@@ -152,7 +152,7 @@ static inline int game_data_mirror_switches(const char *src, const char *dst, si
     while ((e = readdir(d)) != NULL) {
         if (e->d_name[0] == '.' || strncmp(e->d_name, "ps5-fg-", 7) != 0)
             continue;
-        char s[512], t[512];
+        char s[1024], t[1024];
         struct stat st;
         snprintf(s, sizeof(s), "%s/%s", src, e->d_name);
         if (stat(s, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size < 0)
@@ -197,7 +197,7 @@ static inline int game_data_mirror_switches(const char *src, const char *dst, si
         while ((e = readdir(d)) != NULL) {
             if (e->d_name[0] == '.' || strncmp(e->d_name, "ps5-fg-", 7) != 0)
                 continue;
-            char s[512], t[512];
+            char s[1024], t[1024];
             snprintf(s, sizeof(s), "%s/%s", src, e->d_name);
             struct stat st;
             if (lstat(s, &st) == 0)
