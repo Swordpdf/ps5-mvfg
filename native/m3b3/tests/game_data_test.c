@@ -42,7 +42,7 @@ int main(void) {
     mkdir(p, 0777);
     check(game_data_pick(sb, out, sizeof(out)) == GAME_DATA_PICKED, "download0 only: pick decided");
     check(strcmp(out, p) == 0, "download0 only: pick is the sandbox's download0");
-    check(game_data_state(sb) == 0, "download0 only: state says there is no data entry");
+    check(game_data_state(sb) == 4, "download0 only: state says download0 is there without data");
 
     /* the link is created once, and pick still says download0: the link is ours, not a real /data */
     check(game_data_link(sb) == GAME_DATA_LINKED, "download0 only: link created");
@@ -59,7 +59,7 @@ int main(void) {
     snprintf(q, sizeof(q), "%s/download0/ps5-lsfg", sb);
     check(stat(q, &st) == 0 && S_ISDIR(st.st_mode), "after the link: the folder is in download0");
 
-    /* 3. a sandbox with a real data directory (a HEN binds it): /data stays /data and nothing is linked */
+    /* 3. a sandbox with a real data directory (a HEN binds it): the pick is the path the game sees, and nothing is linked */
     snprintf(sb, sizeof(sb), "%s/with-data_000", root);
     mkdir(sb, 0777);
     snprintf(p, sizeof(p), "%s/download0", sb);
@@ -72,7 +72,7 @@ int main(void) {
     check(game_data_state(sb) == 2, "real data: state says the game has its own");
     check(game_data_link(sb) == GAME_DATA_PRESENT, "real data: nothing to link");
 
-    /* 4. a data link that is not ours (points elsewhere): treat it as a real /data, do not touch it */
+    /* 4. a data link that is not ours (points elsewhere): follow the path the game sees, and do not touch the link */
     snprintf(sb, sizeof(sb), "%s/foreign-link_000", root);
     mkdir(sb, 0777);
     snprintf(p, sizeof(p), "%s/download0", sb);
@@ -98,6 +98,7 @@ int main(void) {
     mkdir(sb, 0777);
     check(game_data_pick(sb, out, sizeof(out)) == GAME_DATA_PICKED, "empty sandbox: pick decided");
     check(strcmp(out, "/data") == 0, "empty sandbox: pick is /data");
+    check(game_data_state(sb) == 0, "empty sandbox: state says neither data nor download0");
     check(game_data_link(sb) == GAME_DATA_NO_DOWNLOAD0, "empty sandbox: nothing to link");
 
     /* 6. the index changes at every launch (seen on a base PS5 12.02): _000 is an empty leftover and the
@@ -262,6 +263,13 @@ int main(void) {
         check(unlink(a) == 0, "switch: the menu turns it off");
         check(game_data_switch_on(dst, src, "ps5-fg-patch-x") == 0,
               "switch: off in the game folder beats the seeded /data copy");
+        /* the same switch changed by FTP: on now, because the seed copies it later in this launch */
+        snprintf(a, sizeof(a), "%s/ps5-fg-patch-x", src);
+        f = fopen(a, "w");
+        check(f != NULL, "switch: FTP update of the source");
+        if (f) { fputs("1\n2\n", f); fclose(f); }
+        check(game_data_switch_on(dst, src, "ps5-fg-patch-x") == 1,
+              "switch: an FTP change is on before the next seed");
         /* a source switch the record does not know yet (a later FTP file) still counts until the next seed */
         snprintf(a, sizeof(a), "%s/ps5-fg-patch-y", src);
         f = fopen(a, "w");

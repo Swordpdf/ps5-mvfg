@@ -10,6 +10,7 @@
 #define GAME_DATA_DIR_H
 
 #include <errno.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -22,13 +23,22 @@
 
 /* "<a>/<b>" with the length checked first: no format string, so nothing can be truncated silently. 0 = fits. */
 static inline int game_path(char *out, size_t n, const char *a, const char *b) {
-    const size_t la = strnlen(a, n);
+    const size_t la = strlen(a);
     const size_t lb = strlen(b);
     if (la >= n || lb >= n || la + 1 + lb + 1 > n)
         return -1;
     memcpy(out, a, la);
     out[la] = '/';
     memcpy(out + la + 1, b, lb + 1);
+    return 0;
+}
+
+/* copy a path into a fixed buffer, checking the length like game_path: 0 = fits, -1 = it would be truncated. */
+static inline int game_copy(char *out, size_t n, const char *s) {
+    const size_t l = strlen(s);
+    if (l >= n)
+        return -1;
+    memcpy(out, s, l + 1);
     return 0;
 }
 
@@ -55,8 +65,9 @@ static inline int game_data_find(const char *root, const char *title, char *out,
         if (stat(p, &st) != 0)
             continue;
         if (!found || st.st_mtime >= best) {
+            if (game_copy(out, n, p) != 0)
+                continue; /* the caller's buffer is too small for this path: keep looking, do not truncate */
             best = st.st_mtime;
-            snprintf(out, n, "%s", p);
             found = 1;
         }
     }
@@ -81,8 +92,7 @@ static inline int game_data_find_pid(int pid, char *out, size_t n) {
         return 0;
     if (stat(dl, &st) != 0 || !S_ISDIR(st.st_mode))
         return 0;
-    snprintf(out, n, "%s", buf);
-    return 1;
+    return game_copy(out, n, buf) == 0;
 }
 
 /* 1: *out is the folder the game's /data resolves to (<sandbox>/data when it exists, or <sandbox>/download0 when the
@@ -109,10 +119,12 @@ static inline int game_data_pick(const char *sandbox, char *out, size_t n) {
             /* the game's own data: a real directory or the HEN's own link. Return the path the game sees, so a
              * write through it lands where the game reads, whatever the HEN points at. */
             struct stat ds;
-            if (stat(p, &ds) == 0 && S_ISDIR(ds.st_mode))
-                snprintf(out, n, "%s", p);
-            else
-                snprintf(out, n, "/data"); /* a broken link or not a folder: nothing better than the real /data */
+            if (stat(p, &ds) == 0 && S_ISDIR(ds.st_mode)) {
+                if (game_copy(out, n, p) != 0)
+                    return GAME_DATA_NOT_READY;
+            } else if (game_copy(out, n, "/data") != 0) { /* a broken link or not a folder: the real /data */
+                return GAME_DATA_NOT_READY;
+            }
             return GAME_DATA_PICKED;
         }
         /* our link, but a previous launch's sandbox may still be here with no download0 behind it:
@@ -128,10 +140,12 @@ static inline int game_data_pick(const char *sandbox, char *out, size_t n) {
     }
     if (game_path(p, sizeof(p), sandbox, "download0") != 0)
         return GAME_DATA_NOT_READY;
-    if (stat(p, &st) == 0 && S_ISDIR(st.st_mode))
-        snprintf(out, n, "%s", p);
-    else
-        snprintf(out, n, "/data");
+    if (stat(p, &st) == 0 && S_ISDIR(st.st_mode)) {
+        if (game_copy(out, n, p) != 0)
+            return GAME_DATA_NOT_READY;
+    } else if (game_copy(out, n, "/data") != 0) {
+        return GAME_DATA_NOT_READY;
+    }
     return GAME_DATA_PICKED;
 }
 
@@ -165,10 +179,11 @@ static inline int game_data_link(const char *sandbox) {
     return GAME_DATA_LINKED;
 }
 
-/* the entry <sandbox>/data: 0 = none, 1 = our link to download0, 2 = the game's own (a real directory or another
- * link), 3 = an entry that is not a usable folder (a broken link or a file; the pick keeps /data), -1 = no sandbox.
- * The loader re-decides when this changes, so a data entry that appears (or starts resolving) after the first
- * decision is not missed. */
+/* the layout the pick depends on: 0 = no data and no download0, 1 = our link to download0, 2 = the game's own data
+ * (a real directory or another link), 3 = an entry that is not a usable folder (a broken link or a file; the pick
+ * keeps /data), 4 = no data entry but download0 is there (the pick decides download0), -1 = no sandbox. The loader
+ * re-decides when this changes, so a data entry that appears (or starts resolving) after the first decision is not
+ * missed, and neither is a download0 that comes or goes without a data entry. */
 static inline int game_data_state(const char *sandbox) {
     char p[1024], tgt[64];
     struct stat st, ds;
@@ -176,8 +191,13 @@ static inline int game_data_state(const char *sandbox) {
         return -1;
     if (game_path(p, sizeof(p), sandbox, "data") != 0)
         return -1;
-    if (lstat(p, &st) != 0)
+    if (lstat(p, &st) != 0) {
+        char d[1024];
+        struct stat dds;
+        if (game_path(d, sizeof(d), sandbox, "download0") == 0 && stat(d, &dds) == 0 && S_ISDIR(dds.st_mode))
+            return 4;
         return 0;
+    }
     if (S_ISLNK(st.st_mode)) {
         const ssize_t r = readlink(p, tgt, sizeof(tgt) - 1);
         if (r > 0) {
@@ -217,21 +237,24 @@ static inline int game_data_seed_switches(const char *src, const char *dst, size
     char rec_path[1024];
     if (game_path(rec_path, sizeof(rec_path), dst, GAME_SEED_RECORD) != 0)
         return -1;
-    FILE *rf = fopen(rec_path, "r");
-    if (rf) {
-        char line[160];
-        while (nrec < GAME_SEED_MAX && fgets(line, sizeof(line), rf) != NULL) {
-            char nm[64];
-            long sz = 0;
-            long long mt = 0;
-            if (sscanf(line, "%63s %ld %lld", nm, &sz, &mt) != 3)
-                continue;
-            snprintf(rec[nrec].name, sizeof(rec[nrec].name), "%s", nm);
-            rec[nrec].size = sz;
-            rec[nrec].mtime = mt;
-            nrec++;
+    struct stat rst;
+    if (lstat(rec_path, &rst) != 0 || S_ISREG(rst.st_mode)) {
+        FILE *rf = fopen(rec_path, "r"); /* a symlink, a FIFO or a directory is not our record: do not follow or block */
+        if (rf) {
+            char line[160];
+            while (nrec < GAME_SEED_MAX && fgets(line, sizeof(line), rf) != NULL) {
+                char nm[64];
+                long sz = 0;
+                long long mt = 0;
+                if (sscanf(line, "%63s %ld %lld", nm, &sz, &mt) != 3)
+                    continue;
+                snprintf(rec[nrec].name, sizeof(rec[nrec].name), "%s", nm);
+                rec[nrec].size = sz;
+                rec[nrec].mtime = mt;
+                nrec++;
+            }
+            fclose(rf);
         }
-        fclose(rf);
     }
     DIR *d = opendir(src);
     if (!d)
@@ -306,23 +329,37 @@ static inline int game_data_seed_switches(const char *src, const char *dst, size
         }
     }
     closedir(d);
-    FILE *w = fopen(rec_path, "w");
-    if (w) {
-        for (int i = 0; i < nrec; i++)
-            fprintf(w, "%s %ld %lld\n", rec[i].name, rec[i].size, rec[i].mtime);
-        fclose(w);
+    struct stat wst;
+    if (lstat(rec_path, &wst) != 0 || S_ISREG(wst.st_mode)) {
+        /* O_NOFOLLOW: a symlink planted in the game's folder must not redirect the record (and a FIFO must not
+         * block the payload); a regular record is replaced, as before */
+        const int rfd = open(rec_path, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0666);
+        if (rfd >= 0) {
+            FILE *w = fdopen(rfd, "w");
+            if (w) {
+                for (int i = 0; i < nrec; i++)
+                    fprintf(w, "%s %ld %lld\n", rec[i].name, rec[i].size, rec[i].mtime);
+                fclose(w);
+            } else {
+                close(rfd);
+            }
+        }
     }
     return added;
 }
 
-/* 1: name is in the seed record of dst, so that folder owns the switch and its absence there means the menu turned
- * it off, not that it never arrived. A missing or unreadable record says no (the old /data behaviour). */
-static inline int game_data_seed_known(const char *dst, const char *name) {
+/* 1: name is in the seed record of dst; fills the recorded size/mtime when asked. That folder owns the switch, so
+ * its absence there means the menu turned it off, not that it never arrived. A missing or unreadable record says 0
+ * (the old /data behaviour). */
+static inline int game_data_seed_record(const char *dst, const char *name, long *size, long long *mtime) {
     char rec_path[1024], line[160], nm[64];
     long sz;
     long long mt;
     if (game_path(rec_path, sizeof(rec_path), dst, GAME_SEED_RECORD) != 0)
         return 0;
+    struct stat rst;
+    if (lstat(rec_path, &rst) == 0 && !S_ISREG(rst.st_mode))
+        return 0; /* a symlink, a FIFO or a directory is not our record */
     FILE *rf = fopen(rec_path, "r");
     if (!rf)
         return 0;
@@ -331,6 +368,10 @@ static inline int game_data_seed_known(const char *dst, const char *name) {
         if (sscanf(line, "%63s %ld %lld", nm, &sz, &mt) != 3)
             continue;
         if (strcmp(nm, name) == 0) {
+            if (size)
+                *size = sz;
+            if (mtime)
+                *mtime = mt;
             known = 1;
             break;
         }
@@ -341,7 +382,8 @@ static inline int game_data_seed_known(const char *dst, const char *name) {
 
 /* 1: switch `name` is on. The game's own folder wins once the seed has recorded that name: a switch missing there
  * was turned off in the menu, so /data must not turn it back on. Before that (no record), /data still counts, as it
- * did before this build. */
+ * did before this build. A source changed by FTP while the switch is off is on again: the seed copies it later in
+ * this same launch, so gp_on must not wait one boot for it. */
 static inline int game_data_switch_on(const char *ddir, const char *fallback, const char *name) {
     char p[1024];
     struct stat st;
@@ -350,8 +392,16 @@ static inline int game_data_switch_on(const char *ddir, const char *fallback, co
             return 0;
         if (stat(p, &st) == 0)
             return 1;
-        if (game_data_seed_known(ddir, name))
+        long rsize = 0;
+        long long rmtime = 0;
+        if (game_data_seed_record(ddir, name, &rsize, &rmtime)) {
+            struct stat src_st;
+            if (fallback && fallback[0] && game_path(p, sizeof(p), fallback, name) == 0 &&
+                stat(p, &src_st) == 0 &&
+                ((long)src_st.st_size != rsize || (long long)src_st.st_mtime != rmtime))
+                return 1; /* an FTP change the seed will copy: on now, not next boot */
             return 0; /* seeded before and missing now: the menu turned it off */
+        }
     }
     if (!fallback || !fallback[0] || game_path(p, sizeof(p), fallback, name) != 0)
         return 0;

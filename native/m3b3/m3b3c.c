@@ -284,6 +284,11 @@ static int link_game_data_dir(void) {
 
 /* copy a file (a tester build's own Lossless.dll into the sandbox, where the game can see it) */
 static int copy_file(const char *src, const char *dst) {
+    struct stat ss, ds;
+    if (stat(src, &ss) != 0)
+        return -1;
+    if (stat(dst, &ds) == 0 && ss.st_dev == ds.st_dev && ss.st_ino == ds.st_ino)
+        return 0; /* the same file (the game's /data is the folder we are copying to): copying would truncate it */
     const int in = open(src, O_RDONLY);
     if (in < 0)
         return -1;
@@ -310,7 +315,8 @@ static int copy_file(const char *src, const char *dst) {
     }
     if (n < 0)
         ok = 0;
-    close(dst_fd);
+    if (close(dst_fd) != 0)
+        ok = 0;
     close(in);
     if (!ok)
         (void)unlink(dst);
@@ -492,7 +498,7 @@ int main(void) {
     snprintf(dll, sizeof(dll), "%s/Lossless.dll", folder);
     mkdir(folder, 0777);
     if (strcmp(ddir, "/data") != 0)
-        out("the game's /data is %s (its sandbox has no data/): the module's files and logs are written there\n", ddir);
+        out("the game's /data is %s: the module's files and logs are written there\n", ddir);
     (void)unlink(marker);
 
     /* write the player's Lossless.dll where the module reads it, so it can load its shaders */
