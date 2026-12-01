@@ -265,6 +265,11 @@ int main(void) {
         check(unlink(a) == 0, "switch: the menu turns it off");
         check(game_data_switch_on(dst, src, "ps5-fg-patch-x") == 0,
               "switch: off in the game folder beats the seeded /data copy");
+        /* the in-game menu creates a directory, not a file */
+        snprintf(a, sizeof(a), "%s/ps5-fg-patch-d", dst);
+        check(mkdir(a, 0777) == 0, "switch: the menu creates a directory");
+        check(game_data_switch_on(dst, src, "ps5-fg-patch-d") == 1, "switch: a directory is an enabled switch");
+        check(rmdir(a) == 0, "switch: remove the directory switch");
         /* a touch (only the mtime changes) is not a new switch: the hash is the same and the menu off stands */
         snprintf(a, sizeof(a), "%s/ps5-fg-patch-x", src);
         {

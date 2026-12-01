@@ -464,8 +464,8 @@ static inline int game_data_switch_on(const char *ddir, const char *fallback, co
     if (ddir && ddir[0] && strcmp(ddir, "/data") != 0) {
         if (game_path(p, sizeof(p), ddir, name) != 0)
             return 0;
-        if (stat(p, &st) == 0 && S_ISREG(st.st_mode))
-            return 1;
+        if (stat(p, &st) == 0 && (S_ISREG(st.st_mode) || S_ISDIR(st.st_mode)))
+            return 1; /* the in-game menu creates a directory */
         long rsize = 0;
         long long rmtime = 0;
         unsigned long long rhash = 0;
@@ -488,7 +488,7 @@ static inline int game_data_switch_on(const char *ddir, const char *fallback, co
     }
     if (!fallback || !fallback[0] || game_path(p, sizeof(p), fallback, name) != 0)
         return 0;
-    return stat(p, &st) == 0 && S_ISREG(st.st_mode);
+    return stat(p, &st) == 0 && (S_ISREG(st.st_mode) || S_ISDIR(st.st_mode));
 }
 
 #endif
