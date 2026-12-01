@@ -149,6 +149,10 @@ int main(void) {
         }
         snprintf(a, sizeof(a), "%s/ps5-fg-dir", src);
         mkdir(a, 0777);
+        /* a switch from an older launch, no longer in the real /data: the copy must remove it */
+        snprintf(a, sizeof(a), "%s/ps5-fg-old", dst);
+        f = fopen(a, "w");
+        if (f) { fputs("1\n", f); fclose(f); }
 
         check(game_data_mirror_switches(src, dst, 64u << 10) == 2, "mirror: two small switches copied");
         snprintf(b, sizeof(b), "%s/ps5-fg-mvfgonly", dst);
@@ -166,6 +170,8 @@ int main(void) {
         check(stat(b, &st) != 0, "mirror: a file over the budget is not copied");
         snprintf(b, sizeof(b), "%s/ps5-fg-dir", dst);
         check(stat(b, &st) != 0, "mirror: folders are not copied");
+        snprintf(b, sizeof(b), "%s/ps5-fg-old", dst);
+        check(stat(b, &st) != 0, "mirror: a switch no longer in /data is removed from the copy");
     }
 
     printf("%s\n", fails ? "game_data_test: FAILED" : "game_data_test: all checks passed");

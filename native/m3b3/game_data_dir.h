@@ -52,6 +52,26 @@ static inline int game_data_find(const char *root, const char *title, char *out,
     return found;
 }
 
+/* the sandbox by pid: /proc/<pid>/root is where the game runs, so it names this launch's sandbox even when an older
+ * one is newer on disk. 1: *out is a sandbox with a download0; 0: not available (other OS, or not a sandbox). */
+static inline int game_data_find_pid(int pid, char *out, size_t n) {
+    char p[64], buf[768];
+    struct stat st;
+    snprintf(p, sizeof(p), "/proc/%d/root", pid);
+    const ssize_t r = readlink(p, buf, sizeof(buf) - 1);
+    if (r <= 0)
+        return 0;
+    buf[r] = 0;
+    if (!strstr(buf, "/sandbox/"))
+        return 0;
+    char dl[832];
+    snprintf(dl, sizeof(dl), "%s/download0", buf);
+    if (stat(dl, &st) != 0 || !S_ISDIR(st.st_mode))
+        return 0;
+    snprintf(out, n, "%s", buf);
+    return 1;
+}
+
 /* 1: *out is the folder the game's /data resolves to ("/data", or <sandbox>/download0 when the sandbox has no data);
  * 0: the sandbox is not there yet. A symlink named data is ours (the link below) only when it points at download0;
  * any other data (a real directory, a HEN's own link) means the game already sees /data. */
@@ -157,6 +177,8 @@ static inline int game_data_mirror_switches(const char *src, const char *dst, si
                 break;
             }
         }
+        if (ferror(in))
+            ok = 0;
         fclose(in);
         if (fclose(out) != 0)
             ok = 0;
@@ -168,6 +190,23 @@ static inline int game_data_mirror_switches(const char *src, const char *dst, si
         n++;
     }
     closedir(d);
+    /* the folder is kept between launches: a switch removed from the real /data must go too, or the module would
+     * keep seeing it (and the menu could not switch a patch off) */
+    d = opendir(dst);
+    if (d) {
+        while ((e = readdir(d)) != NULL) {
+            if (e->d_name[0] == '.' || strncmp(e->d_name, "ps5-fg-", 7) != 0)
+                continue;
+            char s[512], t[512];
+            snprintf(s, sizeof(s), "%s/%s", src, e->d_name);
+            struct stat st;
+            if (lstat(s, &st) == 0)
+                continue;
+            snprintf(t, sizeof(t), "%s/%s", dst, e->d_name);
+            (void)unlink(t);
+        }
+        closedir(d);
+    }
     return n;
 }
 

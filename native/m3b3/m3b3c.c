@@ -210,6 +210,20 @@ static const char *game_sandbox(void) {
     return g_sandbox;
 }
 
+/* the sandbox this launch runs in, by its pid when the kernel lets us ask (/proc/<pid>/root); an older sandbox can
+ * be newer on disk, which the scan alone would pick. Clears the cached folder when it names a different sandbox. */
+static const char *game_sandbox_for(pid_t pid) {
+    char sb[sizeof(g_sandbox)];
+    if (pid > 0 && game_data_find_pid(pid, sb, sizeof(sb))) {
+        if (strcmp(sb, g_sandbox) != 0) {
+            snprintf(g_sandbox, sizeof(g_sandbox), "%s", sb);
+            g_data_dir[0] = 0; /* decided from another sandbox: decide again */
+        }
+        return g_sandbox;
+    }
+    return game_sandbox();
+}
+
 const char *m3b3c_game_data_dir(void);
 const char *m3b3c_game_data_dir(void) {
     char dir[sizeof(g_data_dir)];
@@ -222,14 +236,16 @@ const char *m3b3c_game_data_dir(void) {
     return g_data_dir;
 }
 
-/* create the link, once, before anything is written for the module */
-static void link_game_data_dir(void) {
+/* create the link, once, before anything is written for the module. Returns the game_data_link status, so a link
+ * that could not be made can keep the old /data behaviour instead of writing where the game cannot read. */
+static int link_game_data_dir(void) {
     const char *const sb = game_sandbox();
     if (!sb) {
         out("data folder: the game's sandbox is not there yet; using /data as it is\n");
-        return;
+        return GAME_DATA_NO_SANDBOX;
     }
-    switch (game_data_link(sb)) {
+    const int rc = game_data_link(sb);
+    switch (rc) {
     case GAME_DATA_LINKED:
         out("data folder: %s has no /data -> %s/data now points at download0\n", sb, sb);
         break;
@@ -240,9 +256,10 @@ static void link_game_data_dir(void) {
         break;
     default:
         out("data folder: %s has no /data and %s/data could not be linked to download0 (errno %d); "
-            "the in-game thread will fail to open /data/...\n", sb, sb, errno);
+            "keeping /data (the in-game thread will fail to open it)\n", sb, sb, errno);
         break;
     }
+    return rc;
 }
 
 /* copy a file (a tester build's own Lossless.dll into the sandbox, where the game can see it) */
@@ -917,9 +934,15 @@ dyn_done:
      * own region (no cross-process write of that region). Verify by fnv1a-64 checksum. ---- */
     {
         /* the game is up now: decide the folder here, not when the payload was armed (then the
-         * launch's sandbox did not exist yet and the previous one could still be there) */
-        link_game_data_dir();
-        const char *const ddir_now = m3b3c_game_data_dir();
+         * launch's sandbox did not exist yet and the previous one could still be there). The pid names the
+         * sandbox this launch runs in; the scan is only a fallback. */
+        (void)game_sandbox_for(pid);
+        const int link_rc = link_game_data_dir();
+        const char *ddir_now = m3b3c_game_data_dir();
+        if (link_rc == GAME_DATA_LINK_FAILED && strcmp(ddir_now, "/data") != 0) {
+            out("the link to download0 failed: writing to /data instead, where the game cannot read it\n");
+            ddir_now = "/data";
+        }
         snprintf(folder, sizeof(folder), "%s/ps5-lsfg", ddir_now);
         snprintf(marker, sizeof(marker), "%s/ps5-lsfg-ok.txt", ddir_now);
         snprintf(step, sizeof(step), "%s/ps5-lsfg-step.txt", ddir_now);
@@ -931,9 +954,17 @@ dyn_done:
             /* the module opens /data/... inside the game, so it cannot see the real /data's switches: copy them in
              * (the in-game menu writes its own to this folder, which the module reads) */
             const int ns = game_data_mirror_switches("/data", ddir_now, 1u << 20);
-            if (ns > 0)
+            if (ns >= 0)
                 out("copied %d /data/ps5-fg-* switch(es) to %s (changes made over FTP after this launch do not reach "
                     "the module)\n", ns, ddir_now);
+            /* a tester build's own DLL: copied again here, now that the sandbox is known (the first copy runs when
+             * the payload is armed, before the launch's sandbox exists) */
+            char dll_now[400];
+            snprintf(dll_now, sizeof(dll_now), "%s/Lossless.dll", folder);
+            struct stat dst_st, src_st;
+            if (stat(dll_now, &dst_st) != 0 && stat("/data/ps5-lsfg/Lossless.dll", &src_st) == 0 &&
+                copy_file("/data/ps5-lsfg/Lossless.dll", dll_now) == 0)
+                out("copied the player's Lossless.dll to %s\n", dll_now);
         }
         int fd = open(img_path, O_WRONLY | O_CREAT | O_TRUNC, 0777);
         if (fd < 0) {
