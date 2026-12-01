@@ -122,6 +122,52 @@ int main(void) {
         check(game_data_find(r2, "NOPE_000", out, sizeof(out)) == 0, "find: no sandbox for another title");
     }
 
+    /* 7. the module opens /data/... inside the game: the payload's small ps5-fg-* switches are copied into the
+     *    folder the game sees, and nothing else (no big files, no folders, no other names) */
+    {
+        char src[512], dst[512], a[832], b[832], buf[64];
+        snprintf(src, sizeof(src), "%s/real-data", root);
+        mkdir(src, 0777);
+        snprintf(dst, sizeof(dst), "%s/game-data", root);
+        mkdir(dst, 0777);
+        snprintf(a, sizeof(a), "%s/ps5-fg-mvfgonly", src);
+        FILE *f = fopen(a, "w");
+        check(f != NULL, "mirror: create an empty switch");
+        if (f) fclose(f);
+        snprintf(a, sizeof(a), "%s/ps5-fg-lsfg", src);
+        f = fopen(a, "w");
+        check(f != NULL, "mirror: create a switch with content");
+        if (f) { fputs("1\n", f); fclose(f); }
+        snprintf(a, sizeof(a), "%s/notes.txt", src);
+        f = fopen(a, "w");
+        if (f) { fputs("x\n", f); fclose(f); }
+        snprintf(a, sizeof(a), "%s/ps5-fg-big", src);
+        f = fopen(a, "w");
+        if (f) { /* larger than the budget: must be skipped */
+            for (int i = 0; i < 2048; i++) fputs("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n", f);
+            fclose(f);
+        }
+        snprintf(a, sizeof(a), "%s/ps5-fg-dir", src);
+        mkdir(a, 0777);
+
+        check(game_data_mirror_switches(src, dst, 64u << 10) == 2, "mirror: two small switches copied");
+        snprintf(b, sizeof(b), "%s/ps5-fg-mvfgonly", dst);
+        check(stat(b, &st) == 0, "mirror: the empty switch is there");
+        snprintf(b, sizeof(b), "%s/ps5-fg-lsfg", dst);
+        f = fopen(b, "r");
+        check(f != NULL, "mirror: the second switch is there");
+        if (f) {
+            check(fgets(buf, sizeof(buf), f) && strcmp(buf, "1\n") == 0, "mirror: its content matches");
+            fclose(f);
+        }
+        snprintf(b, sizeof(b), "%s/notes.txt", dst);
+        check(stat(b, &st) != 0, "mirror: other files are not copied");
+        snprintf(b, sizeof(b), "%s/ps5-fg-big", dst);
+        check(stat(b, &st) != 0, "mirror: a file over the budget is not copied");
+        snprintf(b, sizeof(b), "%s/ps5-fg-dir", dst);
+        check(stat(b, &st) != 0, "mirror: folders are not copied");
+    }
+
     printf("%s\n", fails ? "game_data_test: FAILED" : "game_data_test: all checks passed");
     return fails ? 1 : 0;
 }

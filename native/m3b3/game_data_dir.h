@@ -119,4 +119,56 @@ static inline int game_data_link(const char *sandbox) {
     return GAME_DATA_LINKED;
 }
 
+/* Copy the payload's small /data/ps5-fg-* switches into the folder the game sees as /data, so the module (which
+ * opens /data/... inside the game) reads the same switches. A copy, not a link: a link back to /data would point
+ * at the sandbox again from inside the game. Returns how many were copied, or -1 when the source cannot be read. */
+static inline int game_data_mirror_switches(const char *src, const char *dst, size_t max_bytes) {
+    DIR *d = opendir(src);
+    if (!d)
+        return -1;
+    struct dirent *e;
+    int n = 0;
+    size_t total = 0;
+    while ((e = readdir(d)) != NULL) {
+        if (e->d_name[0] == '.' || strncmp(e->d_name, "ps5-fg-", 7) != 0)
+            continue;
+        char s[512], t[512];
+        struct stat st;
+        snprintf(s, sizeof(s), "%s/%s", src, e->d_name);
+        if (stat(s, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size < 0)
+            continue;
+        if ((size_t)st.st_size > max_bytes || total + (size_t)st.st_size > max_bytes)
+            continue;
+        snprintf(t, sizeof(t), "%s/%s", dst, e->d_name);
+        FILE *in = fopen(s, "rb");
+        if (!in)
+            continue;
+        FILE *out = fopen(t, "wb");
+        if (!out) {
+            fclose(in);
+            continue;
+        }
+        char buf[4096];
+        size_t r;
+        int ok = 1;
+        while ((r = fread(buf, 1, sizeof(buf), in)) > 0) {
+            if (fwrite(buf, 1, r, out) != r) {
+                ok = 0;
+                break;
+            }
+        }
+        fclose(in);
+        if (fclose(out) != 0)
+            ok = 0;
+        if (!ok) {
+            (void)unlink(t);
+            continue;
+        }
+        total += (size_t)st.st_size;
+        n++;
+    }
+    closedir(d);
+    return n;
+}
+
 #endif

@@ -927,6 +927,14 @@ dyn_done:
         mkdir(folder, 0777);
         if (strcmp(ddir_now, ddir) != 0)
             out("the game's /data is %s (decided now that it is up): the module's files are written there\n", ddir_now);
+        if (strcmp(ddir_now, "/data") != 0) {
+            /* the module opens /data/... inside the game, so it cannot see the real /data's switches: copy them in
+             * (the in-game menu writes its own to this folder, which the module reads) */
+            const int ns = game_data_mirror_switches("/data", ddir_now, 1u << 20);
+            if (ns > 0)
+                out("copied %d /data/ps5-fg-* switch(es) to %s (changes made over FTP after this launch do not reach "
+                    "the module)\n", ns, ddir_now);
+        }
         int fd = open(img_path, O_WRONLY | O_CREAT | O_TRUNC, 0777);
         if (fd < 0) {
             out("ABORT: cannot write %s (errno %d)\n", img_path, errno);
