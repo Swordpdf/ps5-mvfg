@@ -65,8 +65,11 @@ static inline int game_data_find(const char *root, const char *title, char *out,
         if (stat(p, &st) != 0)
             continue;
         if (!found || st.st_mtime >= best) {
-            if (game_copy(out, n, p) != 0)
-                continue; /* the caller's buffer is too small for this path: keep looking, do not truncate */
+            if (game_copy(out, n, p) != 0) {
+                /* a live sandbox does not fit: no sandbox is safer than an older one */
+                closedir(d);
+                return 0;
+            }
             best = st.st_mtime;
             found = 1;
         }
@@ -214,14 +217,16 @@ static inline int game_data_state(const char *sandbox) {
 /* Seed the payload's /data/ps5-fg-* switches into the folder the game sees as /data, so the module (which opens
  * /data/... inside the game) reads them. The game's folder wins: a file it already has is left alone, and a name
  * recorded as seeded that is now missing was deleted there (the menu turning it off), so it is not put back. A
- * source file whose size or mtime changed since it was recorded is seeded again (an FTP update). The record is
- * .ps5-fg-seeded, which does not start with ps5-fg- and so is never mirrored. Returns how many were seeded. */
+ * source file whose content changed since it was recorded is seeded again (an FTP update); a metadata-only change
+ * is not. The record is .ps5-fg-seeded, which does not start with ps5-fg- and so is never mirrored. Returns how
+ * many were seeded. */
 #define GAME_SEED_RECORD ".ps5-fg-seeded"
 #define GAME_SEED_MAX 128
 struct game_seed_rec {
     char name[64];
     long size;
     long long mtime;
+    unsigned long long hash; /* FNV-1a of the source that was seeded; 0 = an old record without it */
 };
 
 static inline int game_seed_find(const struct game_seed_rec *rec, int n, const char *name) {
@@ -231,30 +236,69 @@ static inline int game_seed_find(const struct game_seed_rec *rec, int n, const c
     return -1;
 }
 
+/* FNV-1a 64 of a file's content: 0 = read, -1 = could not read it. A hash tells a real FTP change from a touch, and
+ * catches a rewrite with the same size and mtime. */
+static inline int game_seed_hash(const char *path, unsigned long long *out) {
+    const int fd = open(path, O_RDONLY);
+    if (fd < 0)
+        return -1;
+    unsigned long long h = 1469598103934665603ULL;
+    unsigned char buf[4096];
+    ssize_t n;
+    while ((n = read(fd, buf, sizeof(buf))) > 0) {
+        for (ssize_t i = 0; i < n; i++) {
+            h ^= buf[i];
+            h *= 1099511628211ULL;
+        }
+    }
+    const int ok = n == 0;
+    close(fd);
+    if (!ok)
+        return -1;
+    *out = h;
+    return 0;
+}
+
+/* open the seed record for reading without following a symlink or blocking on a FIFO; only a regular file counts */
+static inline FILE *game_seed_open_read(const char *path) {
+    const int fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+    if (fd < 0)
+        return NULL;
+    struct stat st;
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
+        close(fd);
+        return NULL;
+    }
+    FILE *f = fdopen(fd, "r");
+    if (!f)
+        close(fd);
+    return f;
+}
+
 static inline int game_data_seed_switches(const char *src, const char *dst, size_t max_bytes) {
     struct game_seed_rec rec[GAME_SEED_MAX];
     int nrec = 0, added = 0;
     char rec_path[1024];
     if (game_path(rec_path, sizeof(rec_path), dst, GAME_SEED_RECORD) != 0)
         return -1;
-    struct stat rst;
-    if (lstat(rec_path, &rst) != 0 || S_ISREG(rst.st_mode)) {
-        FILE *rf = fopen(rec_path, "r"); /* a symlink, a FIFO or a directory is not our record: do not follow or block */
-        if (rf) {
-            char line[160];
-            while (nrec < GAME_SEED_MAX && fgets(line, sizeof(line), rf) != NULL) {
-                char nm[64];
-                long sz = 0;
-                long long mt = 0;
-                if (sscanf(line, "%63s %ld %lld", nm, &sz, &mt) != 3)
-                    continue;
-                snprintf(rec[nrec].name, sizeof(rec[nrec].name), "%s", nm);
-                rec[nrec].size = sz;
-                rec[nrec].mtime = mt;
-                nrec++;
-            }
-            fclose(rf);
+    FILE *rf = game_seed_open_read(rec_path);
+    if (rf) {
+        char line[192];
+        while (nrec < GAME_SEED_MAX && fgets(line, sizeof(line), rf) != NULL) {
+            char nm[64];
+            long sz = 0;
+            long long mt = 0;
+            unsigned long long hs = 0;
+            const int nf = sscanf(line, "%63s %ld %lld %llx", nm, &sz, &mt, &hs);
+            if (nf < 3)
+                continue;
+            snprintf(rec[nrec].name, sizeof(rec[nrec].name), "%s", nm);
+            rec[nrec].size = sz;
+            rec[nrec].mtime = mt;
+            rec[nrec].hash = nf == 4 ? hs : 0;
+            nrec++;
         }
+        fclose(rf);
     }
     DIR *d = opendir(src);
     if (!d)
@@ -279,18 +323,31 @@ static inline int game_data_seed_switches(const char *src, const char *dst, size
              * the menu is not undone by seeing it "missing" from a record that never had it */
             /* a name that does not fit is left unrecorded (a truncated one could match a different switch); the
              * file is still handled normally, it just cannot be remembered and will be seeded again next launch */
+            unsigned long long hs = 0;
+            if (game_seed_hash(s_path, &hs) != 0)
+                continue; /* the source cannot be read: do not claim a content this record cannot back */
             if (game_seed_find(rec, nrec, e->d_name) < 0 && nrec < GAME_SEED_MAX &&
                 strlen(e->d_name) < sizeof(rec[nrec].name)) {
                 memcpy(rec[nrec].name, e->d_name, strlen(e->d_name) + 1);
                 rec[nrec].size = (long)st.st_size;
                 rec[nrec].mtime = (long long)st.st_mtime;
+                rec[nrec].hash = hs;
                 nrec++;
             }
             continue; /* the game's own copy: the menu owns it */
         }
         const int idx = game_seed_find(rec, nrec, e->d_name);
-        if (idx >= 0 && rec[idx].size == (long)st.st_size && rec[idx].mtime == (long long)st.st_mtime)
-            continue; /* seeded before and deleted there since: a menu switch off, not a missing file */
+        if (idx >= 0) {
+            int same;
+            if (rec[idx].hash) {
+                unsigned long long shash = 0;
+                same = game_seed_hash(s_path, &shash) == 0 && shash == rec[idx].hash;
+            } else {
+                same = rec[idx].size == (long)st.st_size && rec[idx].mtime == (long long)st.st_mtime;
+            }
+            if (same)
+                continue; /* seeded before and deleted there since: a menu switch off, not a missing file */
+        }
         FILE *in = fopen(s_path, "rb");
         if (!in)
             continue;
@@ -302,11 +359,17 @@ static inline int game_data_seed_switches(const char *src, const char *dst, size
         char buf[4096];
         size_t r;
         int ok = 1;
-        while ((r = fread(buf, 1, sizeof(buf), in)) > 0)
+        unsigned long long hs = 1469598103934665603ULL;
+        while ((r = fread(buf, 1, sizeof(buf), in)) > 0) {
+            for (size_t i = 0; i < r; i++) {
+                hs ^= buf[i];
+                hs *= 1099511628211ULL;
+            }
             if (fwrite(buf, 1, r, out) != r) {
                 ok = 0;
                 break;
             }
+        }
         if (ferror(in))
             ok = 0;
         fclose(in);
@@ -321,57 +384,63 @@ static inline int game_data_seed_switches(const char *src, const char *dst, size
         if (idx >= 0) {
             rec[idx].size = (long)st.st_size;
             rec[idx].mtime = (long long)st.st_mtime;
+            rec[idx].hash = hs;
         } else if (nrec < GAME_SEED_MAX && strlen(e->d_name) < sizeof(rec[nrec].name)) {
             memcpy(rec[nrec].name, e->d_name, strlen(e->d_name) + 1);
             rec[nrec].size = (long)st.st_size;
             rec[nrec].mtime = (long long)st.st_mtime;
+            rec[nrec].hash = hs;
             nrec++;
         }
     }
     closedir(d);
-    struct stat wst;
-    if (lstat(rec_path, &wst) != 0 || S_ISREG(wst.st_mode)) {
-        /* O_NOFOLLOW: a symlink planted in the game's folder must not redirect the record (and a FIFO must not
-         * block the payload); a regular record is replaced, as before */
-        const int rfd = open(rec_path, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0666);
-        if (rfd >= 0) {
+    /* open with O_NOFOLLOW and O_NONBLOCK so a symlink planted in the game's folder cannot redirect the record and
+     * a FIFO cannot block the payload; only a regular file is written */
+    const int rfd = open(rec_path, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_NONBLOCK, 0666);
+    if (rfd >= 0) {
+        struct stat wst;
+        if (fstat(rfd, &wst) == 0 && S_ISREG(wst.st_mode)) {
             FILE *w = fdopen(rfd, "w");
             if (w) {
                 for (int i = 0; i < nrec; i++)
-                    fprintf(w, "%s %ld %lld\n", rec[i].name, rec[i].size, rec[i].mtime);
+                    fprintf(w, "%s %ld %lld %llx\n", rec[i].name, rec[i].size, rec[i].mtime, rec[i].hash);
                 fclose(w);
             } else {
                 close(rfd);
             }
+        } else {
+            close(rfd);
         }
     }
     return added;
 }
 
-/* 1: name is in the seed record of dst; fills the recorded size/mtime when asked. That folder owns the switch, so
- * its absence there means the menu turned it off, not that it never arrived. A missing or unreadable record says 0
- * (the old /data behaviour). */
-static inline int game_data_seed_record(const char *dst, const char *name, long *size, long long *mtime) {
-    char rec_path[1024], line[160], nm[64];
+/* 1: name is in the seed record of dst; fills the recorded size/mtime/hash when asked. That folder owns the switch,
+ * so its absence there means the menu turned it off, not that it never arrived. A missing or unreadable record says
+ * 0 (the old /data behaviour). */
+static inline int game_data_seed_record(const char *dst, const char *name, long *size, long long *mtime,
+                                        unsigned long long *hash) {
+    char rec_path[1024], line[192], nm[64];
     long sz;
     long long mt;
+    unsigned long long hs;
     if (game_path(rec_path, sizeof(rec_path), dst, GAME_SEED_RECORD) != 0)
         return 0;
-    struct stat rst;
-    if (lstat(rec_path, &rst) == 0 && !S_ISREG(rst.st_mode))
-        return 0; /* a symlink, a FIFO or a directory is not our record */
-    FILE *rf = fopen(rec_path, "r");
+    FILE *rf = game_seed_open_read(rec_path);
     if (!rf)
         return 0;
     int known = 0;
     while (fgets(line, sizeof(line), rf) != NULL) {
-        if (sscanf(line, "%63s %ld %lld", nm, &sz, &mt) != 3)
+        const int nf = sscanf(line, "%63s %ld %lld %llx", nm, &sz, &mt, &hs);
+        if (nf < 3)
             continue;
         if (strcmp(nm, name) == 0) {
             if (size)
                 *size = sz;
             if (mtime)
                 *mtime = mt;
+            if (hash)
+                *hash = nf == 4 ? hs : 0;
             known = 1;
             break;
         }
@@ -382,8 +451,8 @@ static inline int game_data_seed_record(const char *dst, const char *name, long 
 
 /* 1: switch `name` is on. The game's own folder wins once the seed has recorded that name: a switch missing there
  * was turned off in the menu, so /data must not turn it back on. Before that (no record), /data still counts, as it
- * did before this build. A source changed by FTP while the switch is off is on again: the seed copies it later in
- * this same launch, so gp_on must not wait one boot for it. */
+ * did before this build. A source whose content changed (a real FTP update, not a touch) is on again: the seed
+ * copies it later in this same launch, so gp_on must not wait one boot for it. */
 static inline int game_data_switch_on(const char *ddir, const char *fallback, const char *name) {
     char p[1024];
     struct stat st;
@@ -394,12 +463,21 @@ static inline int game_data_switch_on(const char *ddir, const char *fallback, co
             return 1;
         long rsize = 0;
         long long rmtime = 0;
-        if (game_data_seed_record(ddir, name, &rsize, &rmtime)) {
-            struct stat src_st;
-            if (fallback && fallback[0] && game_path(p, sizeof(p), fallback, name) == 0 &&
-                stat(p, &src_st) == 0 &&
-                ((long)src_st.st_size != rsize || (long long)src_st.st_mtime != rmtime))
-                return 1; /* an FTP change the seed will copy: on now, not next boot */
+        unsigned long long rhash = 0;
+        if (game_data_seed_record(ddir, name, &rsize, &rmtime, &rhash)) {
+            if (fallback && fallback[0] && game_path(p, sizeof(p), fallback, name) == 0) {
+                int changed = 0;
+                if (rhash) {
+                    unsigned long long shash = 0;
+                    changed = game_seed_hash(p, &shash) == 0 && shash != rhash;
+                } else {
+                    struct stat src_st; /* an old record without a hash: fall back to size and mtime */
+                    changed = stat(p, &src_st) == 0 &&
+                              ((long)src_st.st_size != rsize || (long long)src_st.st_mtime != rmtime);
+                }
+                if (changed)
+                    return 1; /* a real content change the seed will copy: on now, not next boot */
+            }
             return 0; /* seeded before and missing now: the menu turned it off */
         }
     }

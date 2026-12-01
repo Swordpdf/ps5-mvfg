@@ -248,6 +248,7 @@ int main(void) {
     /* 10. the menu's switch off wins over the seeded copy in /data once the seed recorded the name */
     {
         char src[1024], dst[1024], a[1600];
+        struct stat src_st;
         snprintf(src, sizeof(src), "%s/real-4", root);
         mkdir(src, 0777);
         snprintf(dst, sizeof(dst), "%s/game-4", root);
@@ -258,18 +259,41 @@ int main(void) {
         if (f) fclose(f);
         check(game_data_switch_on(dst, src, "ps5-fg-patch-x") == 1, "switch: before the seed, /data counts");
         check(game_data_seed_switches(src, dst, 64u << 10) == 1, "switch: seeded");
+        check(stat(a, &src_st) == 0, "switch: remember the source mtime");
         check(game_data_switch_on(dst, src, "ps5-fg-patch-x") == 1, "switch: on after the seed");
         snprintf(a, sizeof(a), "%s/ps5-fg-patch-x", dst);
         check(unlink(a) == 0, "switch: the menu turns it off");
         check(game_data_switch_on(dst, src, "ps5-fg-patch-x") == 0,
               "switch: off in the game folder beats the seeded /data copy");
-        /* the same switch changed by FTP: on now, because the seed copies it later in this launch */
+        /* a touch (only the mtime changes) is not a new switch: the hash is the same and the menu off stands */
+        snprintf(a, sizeof(a), "%s/ps5-fg-patch-x", src);
+        {
+            struct timespec ts[2];
+            ts[0].tv_sec = ts[1].tv_sec = src_st.st_mtime + 100;
+            ts[0].tv_nsec = ts[1].tv_nsec = 0;
+            check(utimensat(AT_FDCWD, a, ts, 0) == 0, "switch: touch the source");
+        }
+        check(game_data_switch_on(dst, src, "ps5-fg-patch-x") == 0,
+              "switch: a metadata-only change does not re-enable it");
+        check(game_data_seed_switches(src, dst, 64u << 10) == 0,
+              "switch: the seed does not copy a metadata-only change");
+        /* a real content change with the same size and the old mtime is still detected by the hash */
         snprintf(a, sizeof(a), "%s/ps5-fg-patch-x", src);
         f = fopen(a, "w");
         check(f != NULL, "switch: FTP update of the source");
-        if (f) { fputs("1\n2\n", f); fclose(f); }
+        if (f) { fputs("2\n", f); fclose(f); }
+        {
+            struct timespec ts[2];
+            ts[0].tv_sec = ts[1].tv_sec = src_st.st_mtime;
+            ts[0].tv_nsec = ts[1].tv_nsec = 0;
+            check(utimensat(AT_FDCWD, a, ts, 0) == 0, "switch: keep the old mtime");
+        }
         check(game_data_switch_on(dst, src, "ps5-fg-patch-x") == 1,
-              "switch: an FTP change is on before the next seed");
+              "switch: a content change is on before the next seed, even with the same size and mtime");
+        check(game_data_seed_switches(src, dst, 64u << 10) == 1,
+              "switch: the seed copies a real content change");
+        snprintf(a, sizeof(a), "%s/ps5-fg-patch-x", dst);
+        check(stat(a, &st) == 0, "switch: the changed switch is in the game folder");
         /* a source switch the record does not know yet (a later FTP file) still counts until the next seed */
         snprintf(a, sizeof(a), "%s/ps5-fg-patch-y", src);
         f = fopen(a, "w");
