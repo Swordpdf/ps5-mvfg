@@ -20,6 +20,18 @@
 #define GAME_DATA_NOT_READY 0 /* the sandbox is not there: the game is not up, nothing decided */
 #define GAME_DATA_PICKED 1
 
+/* "<a>/<b>" with the length checked first: no format string, so nothing can be truncated silently. 0 = fits. */
+static inline int game_path(char *out, size_t n, const char *a, const char *b) {
+    const size_t la = strnlen(a, n);
+    const size_t lb = strlen(b);
+    if (la >= n || lb >= n || la + 1 + lb + 1 > n)
+        return -1;
+    memcpy(out, a, la);
+    out[la] = '/';
+    memcpy(out + la + 1, b, lb + 1);
+    return 0;
+}
+
 /* the running game's sandbox: /mnt/sandbox/<TITLE>_NNN. The index changes at every launch and a stale one can
  * stay behind (empty, or with a link from a previous session), so take the newest <TITLE>_* that has a download0.
  * 1: *out is that folder; 0: none found (the game is not up). */
@@ -36,8 +48,8 @@ static inline int game_data_find(const char *root, const char *title, char *out,
             continue;
         char p[1024], dl[1024];
         struct stat st;
-        snprintf(p, sizeof(p), "%s/%s", root, e->d_name);
-        snprintf(dl, sizeof(dl), "%s/download0", p);
+        if (game_path(p, sizeof(p), root, e->d_name) != 0 || game_path(dl, sizeof(dl), p, "download0") != 0)
+            continue;
         if (stat(dl, &st) != 0 || !S_ISDIR(st.st_mode))
             continue;
         if (stat(p, &st) != 0)
@@ -65,7 +77,8 @@ static inline int game_data_find_pid(int pid, char *out, size_t n) {
     if (!strstr(buf, "/sandbox/"))
         return 0;
     char dl[832];
-    snprintf(dl, sizeof(dl), "%s/download0", buf);
+    if (game_path(dl, sizeof(dl), buf, "download0") != 0)
+        return 0;
     if (stat(dl, &st) != 0 || !S_ISDIR(st.st_mode))
         return 0;
     snprintf(out, n, "%s", buf);
@@ -80,7 +93,8 @@ static inline int game_data_pick(const char *sandbox, char *out, size_t n) {
     char p[1024], tgt[64];
     if (stat(sandbox, &st) != 0 || !S_ISDIR(st.st_mode))
         return GAME_DATA_NOT_READY;
-    snprintf(p, sizeof(p), "%s/data", sandbox);
+    if (game_path(p, sizeof(p), sandbox, "data") != 0)
+        return GAME_DATA_NOT_READY;
     if (lstat(p, &lst) == 0) {
         int ours = 0;
         if (S_ISLNK(lst.st_mode)) {
@@ -97,14 +111,16 @@ static inline int game_data_pick(const char *sandbox, char *out, size_t n) {
         /* our link, but a previous launch's sandbox may still be here with no download0 behind it:
          * that is not a decision, the game's own sandbox is created at launch - ask again later */
         {
-            char d[512];
+            char d[1024];
             struct stat ds;
-            snprintf(d, sizeof(d), "%s/download0", sandbox);
+            if (game_path(d, sizeof(d), sandbox, "download0") != 0)
+                return GAME_DATA_NOT_READY;
             if (stat(d, &ds) != 0 || !S_ISDIR(ds.st_mode))
                 return GAME_DATA_NOT_READY;
         }
     }
-    snprintf(p, sizeof(p), "%s/download0", sandbox);
+    if (game_path(p, sizeof(p), sandbox, "download0") != 0)
+        return GAME_DATA_NOT_READY;
     if (stat(p, &st) == 0 && S_ISDIR(st.st_mode))
         snprintf(out, n, "%s", p);
     else
@@ -124,13 +140,16 @@ static inline int game_data_link(const char *sandbox) {
     char p[1024];
     if (stat(sandbox, &st) != 0 || !S_ISDIR(st.st_mode))
         return GAME_DATA_NO_SANDBOX;
-    snprintf(p, sizeof(p), "%s/data", sandbox);
+    if (game_path(p, sizeof(p), sandbox, "data") != 0)
+        return GAME_DATA_NO_SANDBOX;
     if (lstat(p, &st) == 0)
         return GAME_DATA_PRESENT;
-    snprintf(p, sizeof(p), "%s/download0", sandbox);
+    if (game_path(p, sizeof(p), sandbox, "download0") != 0)
+        return GAME_DATA_NO_DOWNLOAD0;
     if (stat(p, &st) != 0 || !S_ISDIR(st.st_mode))
         return GAME_DATA_NO_DOWNLOAD0;
-    snprintf(p, sizeof(p), "%s/data", sandbox);
+    if (game_path(p, sizeof(p), sandbox, "data") != 0)
+        return GAME_DATA_LINK_FAILED;
     if (symlink("download0", p) != 0) {
         if (errno == EEXIST && lstat(p, &st) == 0)
             return GAME_DATA_PRESENT;
@@ -156,8 +175,7 @@ static inline int game_data_seed_switches(const char *src, const char *dst, size
             continue;
         char s[1024], t[1024];
         struct stat st, st_dst;
-        if (snprintf(s, sizeof(s), "%s/%s", src, e->d_name) >= (int)sizeof(s) ||
-            snprintf(t, sizeof(t), "%s/%s", dst, e->d_name) >= (int)sizeof(t))
+        if (game_path(s, sizeof(s), src, e->d_name) != 0 || game_path(t, sizeof(t), dst, e->d_name) != 0)
             continue;
         if (stat(s, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size < 0)
             continue;
