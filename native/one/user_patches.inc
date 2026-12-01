@@ -303,31 +303,78 @@ static void up_apply(pid_t pid, uintptr_t base, const int *gp_want) {
             out("your patch \"%s\" (%d line%s): already in place\n", u->e.name, line, line == 1 ? "" : "s");
             continue;
         }
-        /* pass 2: the writes, each read back */
+        /* pass 2: the writes, each read back. The bytes written so far are kept in `undo`: a failure halfway
+         * restores them, so an entry is really all or nothing (the pass-1 checks only cover the addresses). */
         pos = u->e.body;
         int ok = 0, n = 0;
+        const int ndone_before = ndone;
+        struct up_undo {
+            uint32_t va, len;
+            uint8_t *bytes;
+            struct up_undo *next;
+        } *undo = NULL;
         out("your patch \"%s\" (%s, %d line%s):\n", u->e.name, up_files[u->file].name, line, line == 1 ? "" : "s");
         while (xp_next_line(b, u->e.body_end, &pos, &l, lwhy, sizeof(lwhy)) == XP_LINE_OK) {
             const uint32_t va = l.addr - GP_BASE;
             char was[24], now[24];
             n++;
-            if (rd(pid, base + va, cur, l.len) != 0)
-                continue;
+            if (rd(pid, base + va, cur, l.len) != 0) {
+                snprintf(u->why, sizeof(u->why), "line %d: cannot read the bytes to replace", n);
+                break;
+            }
             up_hex(was, sizeof(was), cur, l.len);
             up_hex(now, sizeof(now), l.bytes, l.len);
-            const int w = memcmp(cur, l.bytes, l.len) == 0 ||
+            const int same = memcmp(cur, l.bytes, l.len) == 0;
+            if (!same) { /* keep the old bytes, for the rollback */
+                uint8_t *old = (uint8_t *)malloc(l.len);
+                struct up_undo *un = (struct up_undo *)malloc(sizeof(*un));
+                if (!old || !un) {
+                    free(old);
+                    free(un);
+                    snprintf(u->why, sizeof(u->why), "line %d: no memory to keep the original bytes", n);
+                    break;
+                }
+                memcpy(old, cur, l.len);
+                un->va = va, un->len = l.len, un->bytes = old, un->next = undo;
+                undo = un;
+            }
+            const int w = same ||
                           (wr(pid, base + va, l.bytes, l.len) == 0 && rd(pid, base + va, cur, l.len) == 0 &&
                            memcmp(cur, l.bytes, l.len) == 0);
             ok += w;
             out("  %#010x +%u: %s -> %s%s\n", l.addr, l.len, was, now, w ? "" : "  WRITE FAILED");
-            if (w && ndone < UP_MAX_RANGES) {
+            if (!w) {
+                snprintf(u->why, sizeof(u->why), "line %d: the write did not stick", n);
+                break;
+            }
+            if (ndone < UP_MAX_RANGES) {
                 done[ndone].va = va, done[ndone].len = l.len, done[ndone].ent = k;
                 ndone++;
             }
         }
-        u->state = ok == n ? UP_APPLIED : UP_SKIPPED;
-        if (ok != n)
-            snprintf(u->why, sizeof(u->why), "%d of %d lines written (partly applied)", ok, n);
+        if (ok != n) {
+            int restored = 1;
+            for (struct up_undo *un = undo; un; un = un->next)
+                if (wr(pid, base + un->va, un->bytes, un->len) != 0)
+                    restored = 0;
+            ndone = ndone_before; /* a rolled-back entry owns no range */
+            u->state = UP_SKIPPED;
+            if (u->why[0]) {
+                char w[sizeof(u->why)];
+                snprintf(w, sizeof(w), "%s; the entry was %s", u->why,
+                         restored ? "rolled back" : "only partly rolled back (a restore failed)");
+                memcpy(u->why, w, sizeof(w));
+            } else
+                snprintf(u->why, sizeof(u->why), "write failed after %d of %d lines; the entry was %s", ok, n,
+                         restored ? "rolled back" : "only partly rolled back (a restore failed)");
+        } else
+            u->state = UP_APPLIED;
+        while (undo) {
+            struct up_undo *un = undo;
+            undo = undo->next;
+            free(un->bytes);
+            free(un);
+        }
         applied += ok == n;
         out("  -> %s\n", ok == n ? "applied" : u->why);
     }
