@@ -369,6 +369,53 @@ static void test_apply(const char *repo_xml) {
         printf("note: could not remove %s\n", g_dir);
 }
 
+/* one entry, two lines: the second is inside frame generation's code cave, so the entry must stop in pass 1 and
+ * nothing may be written (the case a PS5 Pro 13.60 reported as "1 of 2 lines written", #97) */
+static void test_cave_rejected(void) {
+    snprintf(g_dir, sizeof(g_dir), "/tmp/up-cave-XXXXXX");
+    if (!mkdtemp(g_dir)) {
+        CHECK(0, "mkdtemp cave");
+        return;
+    }
+    snprintf(g_psp, sizeof(g_psp), "%s/PPSA38500.xml", g_dir);
+    snprintf(g_ours, sizeof(g_ours), "%s/patches", g_dir);
+    snprintf(g_list, sizeof(g_list), "%s/list.txt", g_dir);
+    snprintf(g_flag, sizeof(g_flag), "%s/xml-", g_dir);
+    mkdir(g_ours, 0777);
+    put(g_psp,
+        "<Patch><TitleID><ID>PPSA38500</ID></TitleID>\n"
+        "<Metadata Name=\"Cave hit\" AppVer=\"01.002.001\" AppElf=\"eboot.bin\"><PatchList>"
+        "<Line Type=\"bytes\" Address=\"0x00500000\" Value=\"11223344\"/>"
+        "<Line Type=\"bytes\" Address=\"0x00936a400\" Value=\"55667788\"/>"
+        "</PatchList></Metadata></Patch>\n");
+    up_load();
+    switch_on("Cave hit");
+    up_load();
+    CHECK(up_want == 1, "cave: switched on %d", up_want);
+
+    g_mem = mmap(NULL, VA_EBOOT_END, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    CHECK(g_mem != MAP_FAILED, "cave mmap");
+    if (g_mem == MAP_FAILED)
+        return;
+    const uintptr_t base = (uintptr_t)g_mem;
+    int want[GP_COUNT] = {0};
+
+    g_wr_calls = 0;
+    g_wr_fail_at = 0;
+    up_apply(1, base, want);
+    struct up_ent *u = find("Cave hit");
+    CHECK(u && u->state == UP_SKIPPED, "cave: state %d", u ? u->state : -1);
+    CHECK(u && strstr(u->why, "code cave"), "cave: why \"%s\"", u ? u->why : "");
+    CHECK(g_wr_calls == 0, "cave: %d writes before the entry was rejected", g_wr_calls);
+    CHECK(g_mem[0x100000] == 0 && g_mem[0x8f6a400] == 0, "cave: bytes written (%02x %02x)", g_mem[0x100000],
+          g_mem[0x8f6a400]);
+    munmap(g_mem, VA_EBOOT_END);
+    char cmd[400];
+    snprintf(cmd, sizeof(cmd), "rm -rf '%s'", g_dir);
+    if (system(cmd) != 0)
+        printf("note: could not remove %s\n", g_dir);
+}
+
 /* one entry, two lines: the second write fails, so the first must be put back */
 static void test_rollback(void) {
     snprintf(g_dir, sizeof(g_dir), "/tmp/up-rollback-XXXXXX");
@@ -430,6 +477,7 @@ int main(int argc, char **argv) {
     test_repo_xml(repo_xml);
     test_edges();
     test_apply(repo_xml);
+    test_cave_rejected();
     test_rollback();
     printf("%s (%d failure%s)\n", g_fail ? "FAIL" : "PASS", g_fail, g_fail == 1 ? "" : "s");
     return g_fail ? 1 : 0;
