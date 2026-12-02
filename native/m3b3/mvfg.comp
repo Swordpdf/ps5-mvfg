@@ -545,6 +545,41 @@ void main()
     tags.tag[3] = (pc.seq << HUD_SHIFT) | bits;
 }
 #else
+/* bit 12 (/data/ps5-fg-relight): the player's car's own shadow on the road (the idea of #145 for FSR3). The road moves
+ * with the game's vectors but the shadow stays where the car is on the screen, so the warped road carries A's and B's
+ * shadow to the wrong places (a doubled shadow, a streaked slab behind the bumper), and the still-pixel rule holds the
+ * real frame there (the shadow's edge "pulls away"). Instead: the warped road at the real frames' local brightness.
+ * relight_still: how screen-still the lighting at p is - the two real frames' local brightness (p and 4 points 10 px
+ * away) the same: 1 = still (the car's shadow), 0 = it moves (tree shadows on the road, texture at speed). */
+float relight_still(ivec2 p)
+{
+    float la = 0.0, lb = 0.0;
+    for (int k = 0; k < 5; k++)
+    {
+        const ivec2 d = ivec2(k == 1 ? 10 : (k == 2 ? -10 : 0), k == 3 ? 10 : (k == 4 ? -10 : 0));
+        la += dot(fetch(frameA, p + d).rgb, vec3(0.299, 0.587, 0.114));
+        lb += dot(fetch(frameB, p + d).rgb, vec3(0.299, 0.587, 0.114));
+    }
+    return 1.0 - smoothstep(0.06, 0.14, abs(la - lb) / (max(la, lb) + 40.0));
+}
+/* the warped colour w (samples at qA / qB, A's weight wA) scaled to the real frames' brightness at time t around p
+ * (p and 8 points 4-6 px away: the shadow's edge keeps its shape, the road's grain is not copied; 8, not 4: #145 saw the
+ * edge shimmer with 4) */
+vec3 relight_mix(vec3 w, ivec2 p, vec2 qA, vec2 qB, float wA, vec2 fsz)
+{
+    float lu = dot(mix(fetch(frameA, p).rgb, fetch(frameB, p).rgb, pc.t), vec3(0.299, 0.587, 0.114));
+    float lw = dot(w, vec3(0.299, 0.587, 0.114));
+    for (int k = 0; k < 8; k++)
+    {
+        const vec2 d = k < 4 ? vec2(k == 0 ? 6.0 : (k == 1 ? -6.0 : 0.0), k == 2 ? 6.0 : (k == 3 ? -6.0 : 0.0))
+                             : vec2((k & 1) == 0 ? 4.0 : -4.0, k < 6 ? 4.0 : -4.0);
+        const ivec2 q = p + ivec2(d);
+        lu += dot(mix(fetch(frameA, q).rgb, fetch(frameB, q).rgb, pc.t), vec3(0.299, 0.587, 0.114));
+        lw += dot(bilinear(frameA, qA + d, fsz).rgb * wA + bilinear(frameB, qB + d, fsz).rgb * (1.0 - wA),
+                  vec3(0.299, 0.587, 0.114));
+    }
+    return w * clamp((lu + 10.0) / (lw + 10.0), 0.55, 1.8);
+}
 void main()
 {
     /* pass 7's answer for this block (another block's, or none: no boxes). Bit 4 (the default): the minimap and
@@ -791,6 +826,14 @@ void main()
         }
         /* build 15: the per-pixel hold in the fixed areas (unchanged within 24 -> the nearer real frame) is gone with
          * on_hud's areas: on soft backgrounds it held the world (the blurred patches around the HUD). */
+    }
+    /* bit 12 (/data/ps5-fg-relight): the car's own shadow - see relight_still. Only while the camera moves, in the
+     * lower 60 % of the screen (where the player's car and its shadow are in third person), never on HUD pixels. */
+    if ((pc.hud_mask & 4096u) != 0u && !hudBoth && (visA || visB) && length(m) > 2.0 && p.y > osz.y * 2 / 5)
+    {
+        const float k = relight_still(p);
+        if (k > 0.0)
+            o.rgb = mix(o.rgb, relight_mix((cA * wA + cB * (1.0 - wA)).rgb, p, qA, qB, wA, fsz), k);
     }
     /* build 27: and a pixel that is itself still UI by its alpha keeps the nearer real frame, wherever it is (the
      * minimap and its strip keep their own rules: its map moves under the 255) */
