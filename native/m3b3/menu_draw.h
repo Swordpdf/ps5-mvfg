@@ -620,6 +620,27 @@ static void md_tri(uint16_t *cv, float cx, float cy, float hw, float hh, bool up
             md_over(md_px(cv, x, y), k, a);
     }
 }
+/* a left or right triangle, for the value arrows */
+static void md_tri_lr(uint16_t *cv, float cx, float cy, float hw, float hh, bool right, md_rgb k, float a)
+{
+    int x0 = (int)(cx - hw - 1.f), y0 = (int)(cy - hh - 1.f), x1 = (int)(cx + hw + 1.f), y1 = (int)(cy + hh + 1.f);
+    md_box(x0, y0, x1, y1);
+    for (int x = x0; x < x1; x++)
+    {
+        const float px = (float)x + 0.5f;
+        const float t = right ? ((cx + hw) - px) / (2.f * hw) : (px - (cx - hw)) / (2.f * hw);
+        if (t < 0.f || t > 1.f)
+            continue;
+        const float half = hh * t;
+        int ya = (int)(cy - half + 0.5f), yb = (int)(cy + half + 0.5f);
+        if (ya < y0)
+            ya = y0;
+        if (yb > y1)
+            yb = y1;
+        for (int y = ya; y < yb; y++)
+            md_over(md_px(cv, x, y), k, a);
+    }
+}
 /* the pen y that centres a capital's ink on cy */
 static float md_vcenter(int font, float cy)
 {
@@ -771,12 +792,13 @@ static void md_render(uint16_t *cv, const md_view &v)
     char help_buf[1024];
     const char *help_lines[8];
     const int nhelp = has_help ? md_wrap_help(items[sel].help, MF_HELP, panel_w - 2.f * pad, help_buf, sizeof(help_buf),
-                                               help_lines, 8)
+                                               help_lines, 4)
                                : 0;
-    const float desc_h = nhelp ? 14.f + (float)nhelp * 30.f + 14.f : 0.f;
-    const float desc_total = nhelp ? desc_gap + desc_line + desc_gap + desc_h : 0.f;
+    /* a fixed four-line description box: choosing a row must not move the menu */
+    const float desc_h = 14.f + 4.f * 30.f + 14.f;
+    const float desc_total = desc_gap + desc_line + desc_gap + desc_h;
     const float list_h = (float)count * row_h;
-    const float total = header_h + nav_h + list_h + footer_h + desc_total;
+    const float total = header_h + nav_h + (float)MD_MAX_ITEMS * row_h + footer_h + desc_total;
     const float x0 = MD_W - MD_INSET - panel_w;
     const float right = x0 + panel_w - pad;
     float top = (MD_H - total) * 0.5f;
@@ -853,7 +875,7 @@ static void md_render(uint16_t *cv, const md_view &v)
         if (toggle)
             widget_w = 30.f;
         else if (it.nvals)
-            widget_w = md_text_w(MF_ROW, vtxt, 0.f) + (selected ? 36.f : 0.f);
+            widget_w = md_text_w(MF_ROW, vtxt, 0.f) + (selected ? 72.f : 0.f);
         else if (chevron)
             widget_w = 22.f;
 
@@ -870,11 +892,12 @@ static void md_render(uint16_t *cv, const md_view &v)
         else if (it.nvals)
         {
             const float vw = md_text_w(MF_ROW, vtxt, 0.f);
-            md_text(cv, MF_ROW, right - vw - (selected ? 36.f : 0.f), md_vcenter(MF_ROW, rc), vtxt, fg, 0.f);
+            const float vx = right - vw - (selected ? 44.f : 0.f);
+            md_text(cv, MF_ROW, vx, md_vcenter(MF_ROW, rc), vtxt, fg, 0.f);
             if (selected)
             {
-                md_tri(cv, right - 12.f, rc - 9.f, 7.f, 5.f, true, fg, 1.f);
-                md_tri(cv, right - 12.f, rc + 9.f, 7.f, 5.f, false, fg, 1.f);
+                md_tri_lr(cv, vx - 20.f, rc, 6.f, 6.f, false, fg, 1.f);
+                md_tri_lr(cv, right - 8.f, rc, 6.f, 6.f, true, fg, 1.f);
             }
         }
         else if (chevron)

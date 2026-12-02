@@ -33,17 +33,20 @@ for i in range(18, 0, -1):
 d.ellipse((cx-r, cy-r, cx+r, cy+r), fill=(120, 230, 255, 70))
 d.ellipse((cx-r*0.72, cy-r*0.72, cx+r*0.72, cy+r*0.72), fill=(190, 245, 255, 90))
 
-# distant hills
-d.polygon([(0, int(h*0.74)), (int(w*0.16), int(h*0.55)), (int(w*0.32), int(h*0.70)),
-           (int(w*0.46), int(h*0.60)), (int(w*0.58), int(h*0.73)), (0, int(h*0.73))],
+# the shore line: the hills and the water meet here, and every hill runs down to it
+horizon = int(h*0.74)
+
+# distant hills, based on the shore line (no gap between the hills and the water)
+d.polygon([(0, horizon), (int(w*0.16), int(h*0.55)), (int(w*0.32), int(h*0.70)),
+           (int(w*0.46), int(h*0.60)), (int(w*0.58), int(h*0.73)), (int(w*0.58), horizon)],
           fill=(2, 26, 48, 255))
-d.polygon([(int(w*0.52), int(h*0.75)), (int(w*0.68), int(h*0.57)), (int(w*0.82), int(h*0.70)),
-           (int(w*0.94), int(h*0.62)), (w, int(h*0.70)), (w, int(h*0.76))],
+d.polygon([(int(w*0.52), horizon), (int(w*0.68), int(h*0.57)), (int(w*0.82), int(h*0.70)),
+           (int(w*0.94), int(h*0.62)), (w, int(h*0.70)), (w, horizon)],
           fill=(2, 28, 52, 255))
 
 # water line and a subtle grid
-horizon = int(h*0.76)
 d.rectangle((0, horizon, w, h), fill=(0, 32, 58, 255))
+d.line((0, horizon, w, horizon), fill=(0, 150, 210, 80), width=max(1, S))
 for i in range(1, 8):
     y = horizon + int((h-horizon) * (i/8)**1.5)
     d.line((0, y, w, y), fill=(0, 150, 210, 40), width=1)
