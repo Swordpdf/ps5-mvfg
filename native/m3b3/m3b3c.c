@@ -784,7 +784,24 @@ dyn_done:
                 intptr_t addr = 0;
                 if (kernel_dynlib_handle(pid, soname, &h) == 0 && h != 0)
                     addr = kernel_dynlib_resolve(pid, h, nid);
+                /* Some SDK stubs file a kernel export under libkernel_web, while the console exports it from
+                 * libkernel or libkernel_sys (the 13.00 inventory: every such NID exists there). The NID names the
+                 * export, so the same NID in a sibling kernel library is the same function. */
+                const char *const *found_lib = NULL;
+                if (!addr) {
+                    static const char *const KL_FALLBACK[] = {"libkernel.sprx", "libkernel_sys.sprx"};
+                    for (size_t f = 0; f < sizeof(KL_FALLBACK) / sizeof(KL_FALLBACK[0]) && !addr; f++) {
+                        if (strcmp(KL_FALLBACK[f], soname) == 0)
+                            continue;
+                        h = 0;
+                        if (kernel_dynlib_handle(pid, KL_FALLBACK[f], &h) == 0 && h != 0)
+                            addr = kernel_dynlib_resolve(pid, h, nid);
+                        if (addr)
+                            found_lib = &KL_FALLBACK[f];
+                    }
+                }
                 if (addr) {
+                    (void)found_lib; /* only named in the non-in-process log below */
                     const uint64_t value = (uint64_t)addr + (uint64_t)r.r_addend; /* GLOB_DAT/64: S + addend */
 #if G6_INPROC_LOAD
                     memcpy(IMG_AT(dst), &value, 8); /* per-import log suppressed (hundreds) */
@@ -792,7 +809,8 @@ dyn_done:
 #else
                     if (wr(pid, dst, &value, 8, NULL) == 0) {
                         imp_applied++;
-                        out("  import sym[%u] %s (mod %s) -> %#lx\n", symidx, nid, soname, (unsigned long)addr);
+                        out("  import sym[%u] %s (mod %s%s%s) -> %#lx\n", symidx, nid, soname,
+                            found_lib ? " via " : "", found_lib ? *found_lib : "", (unsigned long)addr);
                     } else {
                         imp_failed++;
                     }
