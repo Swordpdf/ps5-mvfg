@@ -939,7 +939,7 @@ static void md_render(uint16_t *cv, const md_view &v)
     md_fill_rect(cv, x0, fy, panel_w, footer_h, AC_BAR, AC_A_BAR);
     md_fill_rect(cv, x0, fy, panel_w, 2.f, AC_ACCENT, 1.f);
     {
-        const char *foot = "PS5-MVFG  ·  V0.8";
+        const char *foot = "MADE BY SWORDPDF";
         const float fw = md_text_w(MF_SUB, foot, 0.f);
         md_text(cv, MF_SUB, x0 + (panel_w - fw) * 0.5f, md_vcenter(MF_SUB, fy + footer_h * 0.5f), foot, AC_DIM, 2.f);
     }
