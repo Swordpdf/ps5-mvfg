@@ -531,7 +531,8 @@ static void md_capsule(uint16_t *cv, float cx, float cy, float hw, float hh, flo
 /* ---- the menu: the Aera palette, a blue palm banner, black translucent rows ---- */
 static const md_rgb AC_ACCENT = {0, 186, 255};
 static const md_rgb AC_NAV = {0, 92, 150};
-static const md_rgb AC_SEL = {0, 110, 235};
+static const md_rgb AC_SEL_L = {37, 114, 255};
+static const md_rgb AC_SEL_R = {9, 34, 119};
 static const md_rgb AC_BAR = {0, 0, 0};
 static const md_rgb AC_TEXT = {255, 255, 255};
 static const md_rgb AC_DIM = {185, 210, 228};
@@ -576,6 +577,21 @@ static void md_outline_rect(uint16_t *cv, float x, float y, float w, float h, fl
     md_fill_rect(cv, x, y + h - t, w, t, k, a);
     md_fill_rect(cv, x, y, t, h, k, a);
     md_fill_rect(cv, x + w - t, y, t, h, k, a);
+}
+/* a horizontal gradient rectangle (the selection bar) */
+static void md_fill_hgrad(uint16_t *cv, float x, float y, float w, float h, md_rgb a, md_rgb b)
+{
+    int x0 = (int)(x + 0.5f), y0 = (int)(y + 0.5f), x1 = (int)(x + w + 0.5f), y1 = (int)(y + h + 0.5f);
+    md_box(x0, y0, x1, y1);
+    for (int py = y0; py < y1; py++)
+    {
+        uint16_t *c = md_px(cv, x0, py);
+        for (int px = x0; px < x1; px++, c += 4)
+        {
+            const float t = w > 1.f ? md_clip01(((float)px + 0.5f - x) / (w - 1.f)) : 0.f;
+            md_over(c, md_mix(a, b, t), 1.f);
+        }
+    }
 }
 /* an anti-aliased thick segment (the tick in a checkbox) */
 static void md_seg(uint16_t *cv, float ax, float ay, float bx, float by, float thick, md_rgb k, float a)
@@ -692,6 +708,17 @@ static const char *md_value_text(const char *s, char *out, size_t cap)
 static int md_wrap_help(const char *help, int font, float maxw, char *buf, size_t cap, const char **lines, int maxlines)
 {
     snprintf(buf, cap, "%s", help);
+    for (char *c = buf; *c;) /* the menu face has no arrow: 40→120 -> 40-120 */
+    {
+        if ((unsigned char)c[0] == 0xe2 && (unsigned char)c[1] == 0x86 && (unsigned char)c[2] == 0x92)
+        {
+            *c = '-';
+            memmove(c + 1, c + 3, strlen(c + 3) + 1);
+            c++;
+            continue;
+        }
+        c++;
+    }
     for (char *c = buf; *c; c++) /* the source's manual line breaks are only hints: re-flow for this panel */
         if (*c == '\n')
         {
@@ -794,11 +821,11 @@ static void md_render(uint16_t *cv, const md_view &v)
     const int nhelp = has_help ? md_wrap_help(items[sel].help, MF_HELP, panel_w - 2.f * pad, help_buf, sizeof(help_buf),
                                                help_lines, 4)
                                : 0;
-    /* a fixed four-line description box: choosing a row must not move the menu */
-    const float desc_h = 14.f + 4.f * 30.f + 14.f;
-    const float desc_total = desc_gap + desc_line + desc_gap + desc_h;
+    /* the panel top is anchored to a full 7-row page: choosing a row must not move the menu */
+    const float desc_max = desc_gap + desc_line + desc_gap + (14.f + 4.f * 30.f + 14.f);
+    const float desc_h = nhelp ? 14.f + (float)nhelp * 30.f + 14.f : 0.f;
     const float list_h = (float)count * row_h;
-    const float total = header_h + nav_h + (float)MD_MAX_ITEMS * row_h + footer_h + desc_total;
+    const float total = header_h + nav_h + (float)MD_MAX_ITEMS * row_h + footer_h + desc_max;
     const float x0 = MD_W - MD_INSET - panel_w;
     const float right = x0 + panel_w - pad;
     float top = (MD_H - total) * 0.5f;
@@ -848,7 +875,7 @@ static void md_render(uint16_t *cv, const md_view &v)
         const float y = ry + (float)i * row_h, rc = y + row_h * 0.5f;
         const bool selected = i == sel;
         if (selected)
-            md_fill_rect(cv, x0, y, panel_w, row_h, AC_SEL, 1.f);
+            md_fill_hgrad(cv, x0, y, panel_w, row_h, AC_SEL_L, AC_SEL_R);
         const md_rgb fg = AC_TEXT;
 
         if (it.icon && *it.icon)

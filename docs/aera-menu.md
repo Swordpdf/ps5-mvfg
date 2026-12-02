@@ -2,30 +2,37 @@
 
 This fork keeps ps5-mvfg v0.8's behaviour and replaces only the in-game menu's look.
 
-- **Palette:** Aera-style blue navbar and selection, black translucent rows/footer, white text.
-- **Header:** an original 820 x 205 blue palm banner, with `FRAME GEN` and `PS5-MVFG` drawn over it.
+- **Palette:** Aera-style blue navbar, black translucent rows/footer, white text, and a blue-to-dark-blue gradient on the selected row.
+- **Header:** an original 820 x 205 blue palm banner, with `FRAME GEN` in Priceup and `PS5-MVFG` in Cologne over it.
 - **Position:** right side, inside the existing 1024 x 1152 display region.
-- **Rows:** the original left icons, right chevrons, value arrows and ON/OFF checkboxes.
+- **Rows:** CologneSixty text, the original left icons, right chevrons, value arrows and ON/OFF checkboxes.
 - **Footer:** `PS5-MVFG · V0.8` with the up/down arrows.
-- **Description:** blue hairline and black box below the list.
+- **Description:** blue hairline and black box below the list; the panel top stays fixed when the help changes height.
 
-No Aera code, fonts, GTA sprites or example image are included. The banner is generated from scratch by `native/m3b3/make_menu_header.py`.
+No Aera code, GTA sprites or example image are included. The banner is generated from scratch by `native/m3b3/make_menu_header.py`.
+
+## Fonts
+
+`menu_font.h` is generated from the user-supplied `Priceup.otf` (banner title), `CologneSixty.ttf` (rows/nav/footer/help) and DejaVu Sans (icons, chevron, stats). Those Priceup/Cologne font files are **not** part of this repository; supply your own licensed copies before regenerating the atlas.
 
 ## Files
 
 - `native/m3b3/menu_draw.h` — the new renderer.
 - `native/m3b3/menu_header.h` — generated banner pixels.
 - `native/m3b3/make_menu_header.py` — regenerates `menu_header.h` (needs Pillow).
-- `native/m3b3/setup.sh` — stages `menu_header.h` for the module build, like `menu_font.h`.
+- `native/m3b3/menu_font.h` — generated glyph atlas (Priceup + CologneSixty + DejaVu).
+- `native/m3b3/gen_menu_font.py` — regenerates `menu_font.h`.
+- `native/m3b3/setup.sh` — stages the generated headers for the module build.
 
 ## Build
 
-Follow the upstream `BUILD.md`. The banner is baked into the module, so no new runtime files are needed:
+Follow the upstream `BUILD.md`. The banner and glyphs are baked into the module, so no new runtime files are needed:
 
 ```bash
-python3 native/m3b3/make_menu_header.py   # only when changing the banner
+python3 native/m3b3/make_menu_header.py
+python3 native/m3b3/gen_menu_font.py /path/to/fonts   # Priceup.otf, CologneSixty.ttf, DejaVuSans*.ttf
 ```
 
 ## Licence
 
-The fork remains GPL-3.0-or-later, like ps5-mvfg. The banner and its generator are original work.
+The fork remains GPL-3.0-or-later, like ps5-mvfg. The banner and its generator are original work. The Priceup and CologneSixty fonts keep their own licences and are not redistributed here.
