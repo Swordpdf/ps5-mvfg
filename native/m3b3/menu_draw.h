@@ -942,8 +942,6 @@ static void md_render(uint16_t *cv, const md_view &v)
         const char *foot = "PS5-MVFG  ·  V0.8";
         const float fw = md_text_w(MF_SUB, foot, 0.f);
         md_text(cv, MF_SUB, x0 + (panel_w - fw) * 0.5f, md_vcenter(MF_SUB, fy + footer_h * 0.5f), foot, AC_DIM, 2.f);
-        md_tri(cv, right - 6.f, fy + 21.f, 8.f, 6.f, true, AC_TEXT, 1.f);
-        md_tri(cv, right - 6.f, fy + 38.f, 8.f, 6.f, false, AC_TEXT, 1.f);
     }
 
     /* the description: a blue hairline and a black box below the footer */
