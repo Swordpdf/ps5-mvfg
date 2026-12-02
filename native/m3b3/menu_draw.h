@@ -822,8 +822,8 @@ static void md_render(uint16_t *cv, const md_view &v)
                                                help_lines, 4)
                                : 0;
     /* the panel top is anchored to a full 7-row page: choosing a row must not move the menu */
-    const float desc_max = desc_gap + desc_line + desc_gap + (14.f + 4.f * 30.f + 14.f);
-    const float desc_h = nhelp ? 14.f + (float)nhelp * 30.f + 14.f : 0.f;
+    const float desc_max = desc_gap + desc_line + desc_gap + (14.f + 4.f * 34.f + 14.f);
+    const float desc_h = nhelp ? 14.f + (float)nhelp * 34.f + 14.f : 0.f;
     const float list_h = (float)count * row_h;
     const float total = header_h + nav_h + (float)MD_MAX_ITEMS * row_h + footer_h + desc_max;
     const float x0 = MD_W - MD_INSET - panel_w;
@@ -953,8 +953,8 @@ static void md_render(uint16_t *cv, const md_view &v)
         md_fill_rect(cv, x0, dy, panel_w, desc_line, AC_ACCENT, 1.f);
         const float by = dy + desc_line + desc_gap;
         md_fill_rect(cv, x0, by, panel_w, desc_h, AC_DESC, AC_A_DESC);
-        float ly = by + 14.f + 15.f;
-        for (int line = 0; line < nhelp; line++, ly += 30.f)
+        float ly = by + 14.f + 17.f;
+        for (int line = 0; line < nhelp; line++, ly += 34.f)
             md_text(cv, MF_HELP, x0 + pad, md_vcenter(MF_HELP, ly), help_lines[line], AC_TEXT, 0.f);
     }
 }
