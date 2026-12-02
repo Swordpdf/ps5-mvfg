@@ -3,7 +3,7 @@
 // (mv4K.x, mv4K.y, nearness_near, nearness_far), and clear 720p scatter targets.
 // Read from mvfg's snapshot ring (taken at the game's upscaler, #43; 2560x1440 stride, the live render size
 // rw x rh in the push constants), not the live motion texture at the flip - at res_pct 50 that texture already holds
-// other data by then. The frame tag is the snapshot's own (tags.tag[slot], written by mvfg pass 0 / 8).
+// other data by then. The frame tag is the snapshot's own (tags.tag[slot], written by mvfg pass 0 / 10).
 //
 // Storing BOTH nearness_near (nearest occluder in the 2x2 1440p / 3x3 4K cell) AND nearness_far (farthest background
 // in the cell) as 17.0 - log2(1.0 + z_metres) gives <0.5% depth precision from 5 cm to 100 km in FP16, preserves

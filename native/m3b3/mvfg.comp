@@ -221,7 +221,7 @@ void main()
      * pass filled is stored with 0.75) is a crack one texel wide inside a surface - between two splats, between hair
      * strands. That surface's motion, not the farthest around: with the background's, thin streaks of the door
      * behind the player ran across her face next to her hair (13.00 captures, once holes took frame A alone). */
-    if (sz.x == int(RW))
+    if (sz.x == int(SW)) /* level 0: the pyramid is allocated at the full stride */
     {
         const vec4 own = imageLoad(parent, pc0);
         if (own.w > 0.9)

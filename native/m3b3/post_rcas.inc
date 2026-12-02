@@ -263,7 +263,7 @@ static void post_rcas_init(VkDevice device, VmaAllocator allocator)
 
     {
         /* its own 27 sets, and the generators' resolve sets over the three pictures (MOTION 12, FSR3 36) */
-        VkDescriptorPoolSize ps[4] = {{SI, 160}, {SB, 112}, {ST, 96}, {CS, 144}};
+        VkDescriptorPoolSize ps[4] = {{SI, 160}, {SB, 124}, {ST, 96}, {CS, 144}}; /* SB: +12 for MOTION's binding 7 (the hybrid's save) */
         VkDescriptorPoolCreateInfo ci = {VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
         ci.maxSets = 80;
         ci.poolSizeCount = 4;

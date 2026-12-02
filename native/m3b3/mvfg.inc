@@ -555,8 +555,12 @@ static bool mvfg_post_sets(VkDevice device, VkDescriptorPool pool, const VkImage
                 w.image(ST, g_fg_lvl[g][0]);
                 w.buffer(g_fg_keys, keys_bytes);
                 w.buffer(g_fg_snap, snap_bytes);
-                w.buffer(g_fg_tags, 64);
+                w.buffer(g_fg_tags, FG_TAGS_BYTES);
                 w.image(ST, out);
+                if (g_fg_hsave)
+                    w.buffer(g_fg_hsave, FG_HSAVE_BYTES);
+                else
+                    w.buffer(g_fg_snap, snap_bytes); /* binding 7 unused: no hybrid */
                 w.commit(device);
             }
     g_fg_post_sets = ok;
