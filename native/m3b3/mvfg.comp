@@ -33,6 +33,8 @@ layout(push_constant) uniform PC
                    //   minimap's with its full rectangle, and pass 7's minimap / compass check is skipped
     uint stale;  // snap: bit 0 = the game sent no new motion lately (a menu: its upscaler does not run) -> tag STALE;
                  //       bit 1 = this frame starts a camera cut (the game reset its upscaler's history) -> tag CUT
+    uint msize;  // snap: the game's motion texture, w | h << 16 from its descriptor; 0 = the stock RW x RH
+    uint dsize;  // snap: the game's depth texture, the same
 } pc;
 
 uint slot_of(uint frame) { return frame % 3u; }
@@ -52,8 +54,25 @@ void main()
     const uvec2 o = gl_GlobalInvocationID.xy;
     if (o.x >= RW || o.y >= RH)
         return;
-    const vec2 mv = texelFetch(motion_tex, ivec2(o), 0).xy;
-    const float d = texelFetch(depth_tex, ivec2(o), 0).x;
+    vec2 mv;
+    float d;
+    if (pc.msize == 0u && pc.dsize == 0u)
+    {
+        mv = texelFetch(motion_tex, ivec2(o), 0).xy;
+        d = texelFetch(depth_tex, ivec2(o), 0).x;
+    }
+    else
+    {
+        /* a smaller render (VI-Patch's "1080p": 1920x1080): the snapshot stays on the RW x RH grid every later pass
+         * uses. Each cell takes the nearest texel of the game's textures, and the motion (in render pixels) is scaled
+         * to the grid's pixels, so the rest reads it as a 2560x1440 render's. */
+        const vec2 grid = vec2(float(RW), float(RH));
+        const vec2 ms = pc.msize == 0u ? grid : vec2(float(pc.msize & 0xffffu), float(pc.msize >> 16));
+        const vec2 ds = pc.dsize == 0u ? grid : vec2(float(pc.dsize & 0xffffu), float(pc.dsize >> 16));
+        const vec2 c = vec2(o) + 0.5;
+        mv = texelFetch(motion_tex, min(ivec2(c * ms / grid), ivec2(ms) - 1), 0).xy * (grid / ms);
+        d = texelFetch(depth_tex, min(ivec2(c * ds / grid), ivec2(ds) - 1), 0).x;
+    }
     const uint slot = slot_of(pc.seq + 1u);
     snap.px[slot * RN + o.y * RW + o.x] = uvec2(packHalf2x16(mv), floatBitsToUint(d));
     if (o.x == 0u && o.y == 0u)

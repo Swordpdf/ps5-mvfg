@@ -885,6 +885,13 @@ static void inline_counters_append(void)
          (unsigned long long)g_fg_cut_blocks, g_fg_hdr ? "10-bit" : "8-bit",
          g_fg_reg_fmt < 0 ? "not known yet" : g_fg_reg_fmt ? "10-bit" : "8-bit", (unsigned long long)g_fg_fmt_blocks,
          g_fg_fmt_block ? " (PAUSED now)" : "");
+    {
+        const uint32_t ms = g_fg_live_msize, ds = g_fg_live_dsize;
+        flog("/data/ps5-lsfg-run.txt",
+             "mvfg: render size motion %ux%u depth %ux%u (last seen; stock %ux%u) | blocks from a smaller render %llu\n",
+             ms ? ms & 0xffffu : FG_RW, ms ? ms >> 16 : FG_RH, ds ? ds & 0xffffu : FG_RW, ds ? ds >> 16 : FG_RH, FG_RW,
+             FG_RH, (unsigned long long)g_fg_live_small);
+    }
     lsfg_hdr_counters_append();
 #if G6_FSR3
     flog("/data/ps5-lsfg-run.txt",

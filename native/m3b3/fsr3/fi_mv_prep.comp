@@ -26,7 +26,23 @@ layout(push_constant) uniform PC
     uint w;          // 1280
     uint h;          // 720
     uint seq;        // frame sequence j (snapshots j+1)
+    uint msize;      // the game's motion texture, w | h << 16 from its descriptor; 0 = the stock RW x RH
+    uint dsize;      // the game's depth texture, the same
 } pc;
+
+/* a smaller render (VI-Patch's "1080p"): q on the RW x RH grid -> the nearest texel of a texture of size sz */
+ivec2 live_texel(ivec2 q, uint sz)
+{
+    if (sz == 0u)
+        return q;
+    const vec2 s = vec2(float(sz & 0xffffu), float(sz >> 16));
+    return min(ivec2((vec2(q) + 0.5) * s / vec2(float(RW), float(RH))), ivec2(s) - 1);
+}
+/* the motion (render pixels) scaled to the RW x RH grid's pixels */
+vec2 live_mv_scale(uint sz)
+{
+    return sz == 0u ? vec2(1.0) : vec2(float(RW), float(RH)) / vec2(float(sz & 0xffffu), float(sz >> 16));
+}
 
 layout(set = 0, binding = 0) uniform texture2D motion_tex; // 2560x1440 R16G16_SFLOAT
 layout(set = 0, binding = 1) uniform texture2D depth_tex;  // 2560x1440 R32_SFLOAT (reversed-Z)
@@ -58,9 +74,9 @@ void main()
         for (int dx = 0; dx < 2; ++dx)
         {
             ivec2 q = b + ivec2(dx, dy);
-            float d = texelFetch(depth_tex, q, 0).x;
+            float d = texelFetch(depth_tex, live_texel(q, pc.dsize), 0).x;
             float n = depth_to_nearness(d);
-            vec2 mv = texelFetch(motion_tex, q, 0).xy;
+            vec2 mv = texelFetch(motion_tex, live_texel(q, pc.msize), 0).xy * live_mv_scale(pc.msize);
             if (n > bestNear)
             {
                 bestNear = n;

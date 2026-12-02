@@ -37,7 +37,31 @@ struct fg_push
     uint32_t seq, ntimes;
     float t0, t1, t;
     uint32_t half_, hud_mask, stale; /* stale: bit 0 = no new motion (a menu), bit 1 = this frame starts a camera cut */
+    uint32_t msize, dsize; /* pass 0: the game's motion / depth texture size (fg_live_size), 0 = the stock FG_RW x FG_RH */
 };
+/* The game's render size, live: a texture's size from its image descriptor (GFX10 T#: WIDTH-1 at bits 62..75, HEIGHT-1
+ * at bits 78..91, as #22 reads it), w | h << 16; 0 for the stock FG_RW x FG_RH or a size that cannot be the render
+ * (pass 0 then reads the texture 1:1 as before). With a smaller render - VI-Patch's "1080p" renders 1920x1080 - pass 0
+ * (and FSR3's fi_mv_prep) resample the motion and depth onto the FG_RW x FG_RH grid, the motion scaled to its pixels,
+ * so every later pass runs unchanged. */
+static volatile uint32_t g_fg_live_msize = 0, g_fg_live_dsize = 0; /* the last seen (0 = stock), for the run log */
+static volatile uint64_t g_fg_live_small = 0;                       /* blocks snapshotted from a smaller render */
+static uint32_t fg_live_size(const uint32_t w[8])
+{
+    const uint32_t rw = (((w[2] & 0x3fffu) << 2) | (w[1] >> 30)) + 1u;
+    const uint32_t rh = ((w[2] >> 14) & 0x3fffu) + 1u;
+    if (rw < 640u || rw > FG_RW || rh < 360u || rh > FG_RH || (rw == FG_RW && rh == FG_RH))
+        return 0u;
+    return rw | rh << 16;
+}
+static void fg_live_sizes(const uint32_t words[3][8], uint32_t *msize, uint32_t *dsize)
+{
+    *msize = fg_live_size(words[0]);
+    *dsize = fg_live_size(words[1]);
+    g_fg_live_msize = *msize;
+    g_fg_live_dsize = *dsize;
+    g_fg_live_small += (*msize | *dsize) != 0u;
+}
 /* the fixed HUD rectangles (minimap, compass) shown from the nearer real frame while the shader sees that overlay up;
  * /data/ps5-fg-nohudmask turns it off */
 static volatile bool g_fg_hud_mask = true;
@@ -839,6 +863,7 @@ static bool mvfg_record(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, uint32
     g_fg_cuts_seen = cuts;
     g_fg_cut_blocks += cut;
     pc.stale = (stale ? 1u : 0u) | (cut ? 2u : 0u);
+    fg_live_sizes(words, &pc.msize, &pc.dsize);
     fg_dispatch(cmd, 0, g_fg_set_snap, pc, FG_RW, FG_RH); /* frame seq+1's motion + depth into its slot */
     const bool can = g_fg_last_seq == seq - 1 && count >= 1;
     g_fg_last_seq = seq;
@@ -909,6 +934,7 @@ static void lsfg_guard_record(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, 
     const bool cut = g_fg_cut_on && cuts != g_fg_cuts_seen && new_calls != 0;
     g_fg_cuts_seen = cuts;
     pc.stale = (stale ? 1u : 0u) | (cut ? 2u : 0u);
+    fg_live_sizes(words, &pc.msize, &pc.dsize);
     fg_dispatch(cmd, 0, g_fg_set_snap, pc, FG_RW, FG_RH);
     if (!generated || g_backend->Count() == 0)
         return;

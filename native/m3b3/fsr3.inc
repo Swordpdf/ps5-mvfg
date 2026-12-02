@@ -54,6 +54,7 @@ struct fsr3_push
     uint32_t w;
     uint32_t h;
     uint32_t seq;
+    uint32_t msize, dsize; /* fi_mv_prep: the game's motion / depth texture size (mvfg.inc fg_live_size), 0 = stock */
 };
 
 static bool g_fsr3_ready = false;
@@ -828,6 +829,7 @@ static bool fsr3_record(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, uint32
                    (g_fg_hud_extra ? 32u : 0u) | (g_fg_hud_always ? 64u : 0u) | (g_fg_hdr ? 128u : 0u) |
                    (!run_of ? 256u : 0u) | (active ? 512u : 0u) | ((stale || cut) ? 8u : 0u) | (cut ? 1024u : 0u) |
                    (g_fsr3_dbg ? 2048u : 0u);
+        fg_live_sizes(words, &pc.msize, &pc.dsize); /* fi_mv_prep: a smaller render (VI-Patch "1080p") */
 
         const uint32_t next_slot = (uint32_t)((seq + 1ull) % 3ull);
         const uint32_t curr_slot = (uint32_t)(seq % 3ull);
