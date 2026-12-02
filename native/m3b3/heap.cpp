@@ -11,6 +11,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <cstdio>
+#include <unistd.h>
+extern "C" void *malloc(size_t size); /* the tracked one, below (realloc_impl uses it) */
 
 #define LSFG_LARGE_MIN   (256u * 1024u)     /* >= this -> direct memory */
 #define LSFG_CHUNK       (64u * 1024u * 1024u)
@@ -61,6 +64,7 @@ static int g_nchunks = 0;
 #define LSFG_MAX_LARGE 512
 struct large_rec { void *ptr; size_t size; size_t cap; bool freed; };
 static large_rec g_large[LSFG_MAX_LARGE];
+static volatile uint64_t g_sys_fallback = 0; /* small requests the game's heap refused, served from direct memory */
 static int g_nlarge = 0;
 
 /* the module allocates from several threads (its own, the driver's compile thread, the frame worker) */
@@ -253,29 +257,83 @@ static bool direct_free(void *p)
     return i >= 0;
 }
 
-extern "C" void *malloc(size_t size)
+
+/* 2026-12-02 (PS5 Pro 13.60): the game's own heap ran out under the shader compiler - a 128 KiB request returned
+ * NULL (ps5-lsfg-crash-heap.txt) while our chunks had 200+ MiB free, and ACO wrote through it. The small requests the
+ * game's heap refuses come from this arena (handed over by module_start from the device-memory pool): a bump
+ * allocator with a 16-byte header holding each block's size (realloc copies it), free() a no-op (an address test, no
+ * record). It only fills during compile peaks with the game's heap full. */
+static uint8_t *g_arena = nullptr;
+static size_t g_arena_size = 0, g_arena_used = 0;
+static volatile uint64_t g_arena_n = 0;
+extern "C" void lsfg_heap_add_arena(void *base, size_t size)
+{
+    heap_lock();
+    g_arena = (uint8_t *)base;
+    g_arena_size = size;
+    g_arena_used = 0;
+    heap_unlock();
+}
+static inline bool in_arena(const void *p)
+{
+    return g_arena && (const uint8_t *)p >= g_arena && (const uint8_t *)p < g_arena + g_arena_size;
+}
+static void *arena_alloc(size_t size, size_t align)
+{
+    if (align < 16)
+        align = 16;
+    if ((align & (align - 1)) != 0)
+        return nullptr;
+    heap_lock();
+    void *r = nullptr;
+    if (g_arena) {
+        uintptr_t p = (uintptr_t)g_arena + g_arena_used + 16; /* room for the header */
+        p = (p + align - 1) & ~(uintptr_t)(align - 1);
+        const size_t end = (size_t)(p - (uintptr_t)g_arena) + size;
+        if (end <= g_arena_size) {
+            ((size_t *)p)[-1] = size;
+            g_arena_used = end;
+            g_arena_n++;
+            r = (void *)p;
+        }
+    }
+    heap_unlock();
+    return r;
+}
+static inline size_t arena_size_of(const void *p)
+{
+    return ((const size_t *)p)[-1];
+}
+
+static void *malloc_impl(size_t size)
 {
     if (size >= LSFG_LARGE_MIN) {
         void *p = direct_alloc(size, LSFG_PAGE);
         if (p)
             return p;
     }
-    if (g_malloc)
-        return g_malloc(size);
-    return direct_alloc(size, 16); /* before lsfg_heap_init: serve from direct memory too */
+    if (g_malloc) {
+        void *p = g_malloc(size);
+        if (p)
+            return p;
+        g_sys_fallback++; /* the game's heap full: the arena (see arena_alloc) */
+        if (void *q = arena_alloc(size, 16))
+            return q;
+    }
+    return direct_alloc(size, 16); /* before lsfg_heap_init (or arena full): direct memory */
 }
 
 extern "C" void free(void *p)
 {
-    if (!p)
-        return;
+    if (!p || in_arena(p))
+        return; /* an arena block: nothing to give back */
     if (direct_free(p))
         return; /* back on the reuse list */
     if (g_free)
         g_free(p);
 }
 
-extern "C" void *calloc(size_t n, size_t s)
+static void *calloc_impl(size_t n, size_t s)
 {
     if (n && s > (size_t)-1 / n)
         return nullptr;
@@ -288,18 +346,34 @@ extern "C" void *calloc(size_t n, size_t s)
         }
         return nullptr;
     }
-    if (g_calloc)
-        return g_calloc(n, s);
+    if (g_calloc) {
+        void *q = g_calloc(n, s);
+        if (q)
+            return q;
+        g_sys_fallback++; /* the game's heap full: the arena (see arena_alloc) */
+        if (void *a = arena_alloc(total ? total : 1, 16)) {
+            memset(a, 0, total ? total : 1);
+            return a;
+        }
+    }
     void *p = direct_alloc(total ? total : 1, 16);
     if (p)
         memset(p, 0, total ? total : 1);
     return p;
 }
 
-extern "C" void *realloc(void *p, size_t size)
+static void *realloc_impl(void *p, size_t size)
 {
     if (!p)
         return malloc(size);
+    if (in_arena(p)) {
+        void *q = malloc(size);
+        if (q) {
+            const size_t old = arena_size_of(p);
+            memcpy(q, p, old < size ? old : size);
+        }
+        return q;
+    }
     size_t old = 0;
     if (is_direct(p, &old)) {
         void *q = malloc(size);
@@ -316,7 +390,7 @@ extern "C" void *realloc(void *p, size_t size)
     return nullptr;
 }
 
-extern "C" int posix_memalign(void **memptr, size_t alignment, size_t size)
+static int posix_memalign_impl(void **memptr, size_t alignment, size_t size)
 {
     if (alignment < sizeof(void *))
         alignment = sizeof(void *);
@@ -329,7 +403,83 @@ extern "C" int posix_memalign(void **memptr, size_t alignment, size_t size)
         *memptr = p;
         return 0;
     }
-    return g_posix_memalign(memptr, alignment, size);
+    const int rc = g_posix_memalign(memptr, alignment, size);
+    if (rc == 0)
+        return 0;
+    g_sys_fallback++; /* the game's heap full: the arena (see arena_alloc) */
+    void *p = arena_alloc(size, alignment);
+    if (!p)
+        return rc;
+    *memptr = p;
+    return 0;
+}
+
+
+/* what the allocator was asked and refused, for the crash handler (lsfg_heap_crash_dump) -
+ * the shader compiler died writing through a NULL from a growing hash table (aco::register_allocation) */
+static volatile uint64_t g_req_max = 0, g_null_n = 0, g_null_last = 0, g_null_large = 0;
+static inline void heap_track(size_t size, bool ok)
+{
+    if (size > g_req_max)
+        g_req_max = size;
+    if (!ok) {
+        g_null_n++;
+        g_null_last = size;
+        if (size >= LSFG_LARGE_MIN)
+            g_null_large++;
+    }
+}
+extern "C" void *malloc(size_t size)
+{
+    void *p = malloc_impl(size);
+    heap_track(size, p != nullptr);
+    return p;
+}
+extern "C" void *calloc(size_t n, size_t s)
+{
+    void *p = calloc_impl(n, s);
+    heap_track(n * s, p != nullptr);
+    return p;
+}
+extern "C" void *realloc(void *p, size_t size)
+{
+    void *q = realloc_impl(p, size);
+    heap_track(size, q != nullptr || size == 0);
+    return q;
+}
+extern "C" int posix_memalign(void **memptr, size_t alignment, size_t size)
+{
+    const int rc = posix_memalign_impl(memptr, alignment, size);
+    heap_track(size, rc == 0);
+    return rc;
+}
+/* from the crash handler: no lock (the faulting thread may hold it), plain write */
+extern "C" void lsfg_heap_crash_dump(int fd)
+{
+    char line[256];
+    int n = snprintf(line, sizeof(line), "heap: largest request %llu, NULL returns %llu (large %llu), last NULL size %llu, chunks %d, blocks %d, game-heap fallbacks %llu, arena %llu of %llu bytes in %llu blocks\n",
+                     (unsigned long long)g_req_max, (unsigned long long)g_null_n, (unsigned long long)g_null_large,
+                     (unsigned long long)g_null_last, g_nchunks, g_nlarge, (unsigned long long)g_sys_fallback,
+                     (unsigned long long)g_arena_used, (unsigned long long)g_arena_size, (unsigned long long)g_arena_n);
+    if (n > 0)
+        (void)!write(fd, line, (size_t)n);
+    for (int i = 0; i < g_nchunks; i++) {
+        n = snprintf(line, sizeof(line), "chunk %d: base %p size %llu used %llu\n", i, (void *)g_chunks[i].base,
+                     (unsigned long long)g_chunks[i].size, (unsigned long long)g_chunks[i].used);
+        if (n > 0)
+            (void)!write(fd, line, (size_t)n);
+    }
+    size_t freed = 0, fmax = 0;
+    for (int i = 0; i < g_nlarge; i++)
+        if (g_large[i].freed) {
+            freed += g_large[i].cap;
+            if (g_large[i].cap > fmax)
+                fmax = g_large[i].cap;
+        }
+    n = snprintf(line, sizeof(line), "freed blocks: %llu bytes, largest %llu\n", (unsigned long long)freed,
+                 (unsigned long long)fmax);
+    if (n > 0)
+        (void)!write(fd, line, (size_t)n);
 }
 
 /* aligned_alloc/memalign in terms of posix_memalign (which routes large to direct memory) */

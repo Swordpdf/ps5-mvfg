@@ -61,6 +61,8 @@ extern "C" void lsfg_mark(int n)
 }
 
 /* the app_crt C runtime init, linked but invoked manually (module_start is the entry, not _start) */
+extern "C" void lsfg_heap_crash_dump(int fd); /* heap.cpp: the heap at a fault */
+extern "C" void lsfg_heap_add_arena(void *base, size_t size); /* heap.cpp: the arena for the game heap's refusals */
 extern "C" void _init_env(void *process_parameters);
 extern "C" void _init(void);
 
@@ -175,6 +177,13 @@ static void crash_handler(int sig, siginfo_t *si, void *ctx)
         }
         close(fr);
     }
+    /* the module heap's state at the fault (heap.cpp): largest request, NULLs returned, chunks */
+    int fh = open("/data/ps5-lsfg-crash-heap.txt", O_WRONLY | O_CREAT | O_TRUNC, 0777);
+    if (fh >= 0)
+    {
+        lsfg_heap_crash_dump(fh);
+        close(fh);
+    }
     _exit(128 + sig);
 }
 
@@ -241,6 +250,9 @@ extern "C" bool lsfg_heap_probe(void);                        /* heap.cpp: one k
 extern "C" void lsfg_heap_add_chunk(void *base, size_t size); /* heap.cpp: a chunk the module hands over */
 #define HEAP_FROM_POOL (64ull << 20) /* the pool's last 64 MiB for the heap, when the kernel gives it no chunk */
 static uint64_t g_heap_from_pool = 0;
+#define HEAP_EXTRA_FROM_POOL (128ull << 20) /* one more heap chunk of 128 MiB from the pool's end, always (see module_start) */
+#define HEAP_ARENA_FROM_POOL (192ull << 20) /* the arena for the small requests the game's heap refuses (heap.cpp) */
+static uint64_t g_heap_extra = 0;
 static volatile bool g_stopped = false;
 /* an error stop (device lost, AGC refused, a flip failed): the toggle never re-arms after one */
 static volatile bool g_fatal = false;
@@ -1517,6 +1529,23 @@ extern "C" __attribute__((visibility("default"))) int module_start(long argc, co
             lsfg_heap_add_chunk((void *)(uintptr_t)(sh->pool_base + pool_bytes), (size_t)HEAP_FROM_POOL);
             g_heap_from_pool = HEAP_FROM_POOL;
         }
+        /* 2026-12-02 (PS5 Pro 13.60, stock eboot, TileHeap 4700 MiB): with a bigger MOTION resolve the shader compiler
+         * died at pipeline creation - SIGSEGV writing through NULL in aco::register_allocation (an unordered_map rehash
+         * on aco::monotonic_allocator), then the game's SIGSYS. The heap dump (ps5-lsfg-crash-heap.txt) showed one NULL:
+         * a 128 KiB request, under LSFG_LARGE_MIN, refused by the game's own fixed-size heap while our chunks had
+         * 200+ MiB free. So the heap gets, from the pool's end (the pool is ~1.2 GiB; MOTION takes ~225 MB of it), one
+         * more 128 MiB chunk (the kernel gives one 64 MiB chunk here, and the 32 MiB compile stacks live there) and a
+         * 192 MiB arena for the small requests the game's heap refuses (heap.cpp). */
+        if (pool_bytes >= 3 * (HEAP_EXTRA_FROM_POOL + HEAP_ARENA_FROM_POOL))
+        {
+            pool_bytes -= HEAP_EXTRA_FROM_POOL;
+            lsfg_heap_add_chunk((void *)(uintptr_t)(sh->pool_base + pool_bytes), (size_t)HEAP_EXTRA_FROM_POOL);
+            g_heap_extra = HEAP_EXTRA_FROM_POOL;
+            /* the measured cause (ps5-lsfg-crash-heap.txt): the game's own heap refused a 128 KiB request with our
+             * chunks 200+ MiB free - its refusals now come from this arena */
+            pool_bytes -= HEAP_ARENA_FROM_POOL;
+            lsfg_heap_add_arena((void *)(uintptr_t)(sh->pool_base + pool_bytes), (size_t)HEAP_ARENA_FROM_POOL);
+        }
         ps5vk_ps5_set_pool((void *)(uintptr_t)sh->pool_base, pool_bytes);
     }
 
@@ -2145,6 +2174,8 @@ extern "C" __attribute__((visibility("default"))) int module_start(long argc, co
         flog(WORKER_LOG, "heap: kernel chunk tries %d, chunks held %d, last alloc rc 0x%08x map rc 0x%08x, blocks %d%s\n",
              h_tries, h_chunks, (unsigned)h_alloc_rc, (unsigned)h_map_rc, h_records,
              g_heap_from_pool ? " (one chunk is the pool's last 64 MiB: the kernel had none for the heap)" : "");
+        flog(WORKER_LOG, "heap: %llu MiB more from the pool's end for the shader compiler (1 chunk) + a 192 MiB arena for the game heap's refusals\n",
+             (unsigned long long)(g_heap_extra >> 20));
         pthread_attr_t attr;
         pthread_t th = {};
         int rc_set = -99, rc_create = -99;
