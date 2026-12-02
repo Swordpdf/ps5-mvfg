@@ -36,3 +36,5 @@ python3 native/m3b3/gen_menu_font.py /path/to/fonts   # Priceup.otf, CologneSixt
 ## Licence
 
 The fork remains GPL-3.0-or-later, like ps5-mvfg. The banner and its generator are original work. The Priceup and CologneSixty fonts keep their own licences and are not redistributed here.
+
+See [`updating-from-upstream.md`](updating-from-upstream.md) for porting this look to a newer ps5-mvfg release.
