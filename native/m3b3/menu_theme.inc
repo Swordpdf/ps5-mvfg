@@ -224,7 +224,6 @@ static void mt_load(void)
         p.style = style;
         if (!p.name[0])
             mt_set_name(p.name, sizeof(p.name), f, strlen(f));
-        p.style = 0;
         g_mt_n++;
     }
 
