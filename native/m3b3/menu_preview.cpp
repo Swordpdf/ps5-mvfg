@@ -88,24 +88,26 @@ static void theme_samples(bool retro)
     };
     static const char *const THEMES[] = {"LUXURY", "NIGHT DRIVE", "CUSTOM"};
     row(4, 0, IT_THEME, 3, THEMES, "LUXURY: the blue palm look, Priceup title and blue gradient selection.");
-    row(4, 1, IT_ICONS, 2, MD_IT[IT_ICONS].vals, MD_IT[IT_ICONS].help);
     if (retro)
     {
         row(4, 1, IT_COLOURS, 0, nullptr, MD_IT[IT_COLOURS].help);
-        row(4, 2, IT_SAVE_THEME, 0, nullptr, "Writes these settings as MY THEME N in /data/ps5-fg-menu-themes/.");
-        row(4, 3, IT_RESET_THEME, 0, nullptr, "Restore the built-in Retro look.");
-        g_md_rows[4][3].label = "Reset to Retro";
-        g_md_rcount[4] = 4;
+        row(4, 2, IT_FONT_SIZE, 0, nullptr, MD_IT[IT_FONT_SIZE].help);
+        row(4, 3, IT_SAVE_THEME, 0, nullptr, "Writes these settings as MY THEME N in /data/ps5-fg-menu-themes/.");
+        row(4, 4, IT_RESET_THEME, 0, nullptr, "Restore the built-in Retro look.");
+        g_md_rows[4][4].label = "Reset to Retro";
+        g_md_rcount[4] = 5;
     }
     else
     {
+        row(4, 1, IT_ICONS, 2, MD_IT[IT_ICONS].vals, MD_IT[IT_ICONS].help);
         row(4, 2, IT_HEADER, 2, MD_IT[IT_HEADER].vals, MD_IT[IT_HEADER].help);
         row(4, 3, IT_GRADIENT, 2, MD_IT[IT_GRADIENT].vals, MD_IT[IT_GRADIENT].help);
         row(4, 4, IT_COLOURS, 0, nullptr, MD_IT[IT_COLOURS].help);
-        row(4, 5, IT_SAVE_THEME, 0, nullptr, "Writes these settings as MY THEME N in /data/ps5-fg-menu-themes/.");
-        row(4, 6, IT_RESET_THEME, 0, nullptr, "Restore the built-in Luxury look.");
-        g_md_rows[4][6].label = "Reset to Luxury";
-        g_md_rcount[4] = 7;
+        row(4, 5, IT_FONT_SIZE, 0, nullptr, MD_IT[IT_FONT_SIZE].help);
+        row(4, 6, IT_SAVE_THEME, 0, nullptr, "Writes these settings as MY THEME N in /data/ps5-fg-menu-themes/.");
+        row(4, 7, IT_RESET_THEME, 0, nullptr, "Restore the built-in Luxury look.");
+        g_md_rows[4][7].label = "Reset to Luxury";
+        g_md_rcount[4] = 8;
     }
 
     static const char *CN[MD_MAX_VALS] = {};
@@ -118,6 +120,13 @@ static void theme_samples(bool retro)
     for (int i = 0; i < 7; i++)
         row(5, i, cols[i], MD_COLOR_COUNT, CN, MD_IT[cols[i]].help);
     g_md_rcount[5] = 7;
+
+    static const char *const SIZES[4] = {"DEFAULT", "SMALL", "MEDIUM", "LARGE"};
+    row(6, 0, IT_OPT_SIZE, 4, SIZES, MD_IT[IT_OPT_SIZE].help);
+    row(6, 1, IT_FOOT_SIZE, 4, SIZES, MD_IT[IT_FOOT_SIZE].help);
+    row(6, 2, IT_HEAD_SIZE, 4, SIZES, MD_IT[IT_HEAD_SIZE].help);
+    row(6, 3, IT_DESC_SIZE, 4, SIZES, MD_IT[IT_DESC_SIZE].help);
+    g_md_rcount[6] = 4;
 }
 
 static double ms_since(std::chrono::steady_clock::time_point t0)
@@ -156,6 +165,10 @@ int main(int argc, char **argv)
     th.col[MD_SEL_L] = ival[IT_SEL_L], th.col[MD_SEL_R] = ival[IT_SEL_R];
     th.col[MD_BODY] = ival[IT_BODYCOL], th.col[MD_TEXT] = ival[IT_TEXTCOL], th.col[MD_DESC] = ival[IT_DESCCOL];
     th.gradient = ival[IT_GRADIENT] == 0, th.icons = ival[IT_ICONS] == 0, th.header = ival[IT_HEADER] == 0;
+    th.opt_scale = MD_TEXT_SCALES[ival[IT_OPT_SIZE] & 3];
+    th.foot_scale = MD_TEXT_SCALES[ival[IT_FOOT_SIZE] & 3];
+    th.head_scale = MD_TEXT_SCALES[ival[IT_HEAD_SIZE] & 3];
+    th.desc_scale = MD_TEXT_SCALES[ival[IT_DESC_SIZE] & 3];
     if (argc > 7)
         th.style = atoi(argv[7]);
     v.theme = th;

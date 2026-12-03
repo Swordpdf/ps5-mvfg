@@ -921,7 +921,9 @@ static void menu_input(uint32_t b, uint64_t now)
     };
     if (pressed & MB_CIRCLE) /* back a page, or close */
     {
-        if (page == 5)
+        if (page == 6)
+            go_to(4, md_row_of(4, IT_FONT_SIZE));
+        else if (page == 5)
             go_to(4, md_row_of(4, IT_COLOURS));
         else if (page == 4)
             go_to(0, md_row_of(0, IT_SETTINGS));
@@ -952,6 +954,8 @@ static void menu_input(uint32_t b, uint64_t now)
             go_to(4, 0);
         else if (id == IT_COLOURS && go)
             go_to(5, 0);
+        else if (id == IT_FONT_SIZE && go)
+            go_to(6, 0);
         else if (id == IT_XML && go)
         {
             g_mx_off = 0;
@@ -981,7 +985,7 @@ static void menu_input(uint32_t b, uint64_t now)
     else if (id == IT_THEME)
         mt_apply(next);
     else if ((id >= IT_ICONS && id <= IT_GRADIENT) || (id >= IT_ACCENT && id <= IT_DESCCOL) ||
-             (id >= IT_R_BORDER1 && id <= IT_R_TEXT))
+             (id >= IT_R_BORDER1 && id <= IT_R_TEXT) || (id >= IT_OPT_SIZE && id <= IT_DESC_SIZE))
     {
         g_ival[id] = next;
         mt_mark_custom();

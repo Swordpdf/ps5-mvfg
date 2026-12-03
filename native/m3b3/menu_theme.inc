@@ -40,6 +40,7 @@ static const mt_key MT_KEYS[] = {
     {"header", IT_HEADER},   {"gradient", IT_GRADIENT}, {"r_border1", IT_R_BORDER1},
     {"r_border2", IT_R_BORDER2}, {"r_border3", IT_R_BORDER3}, {"r_body0", IT_R_BODY0},
     {"r_body1", IT_R_BODY1}, {"r_glow", IT_R_GLOW}, {"r_text", IT_R_TEXT},
+    {"opt_size", IT_OPT_SIZE}, {"foot_size", IT_FOOT_SIZE}, {"head_size", IT_HEAD_SIZE}, {"desc_size", IT_DESC_SIZE},
 };
 #define MT_NIDS ((int)(sizeof(MT_KEYS) / sizeof(MT_KEYS[0])))
 static bool mt_color_id(int id)
@@ -68,6 +69,10 @@ static void mt_defaults(int8_t *v)
     v[IT_R_BODY1] = 18;
     v[IT_R_GLOW] = 9;
     v[IT_R_TEXT] = 11;
+    v[IT_OPT_SIZE] = 0;
+    v[IT_FOOT_SIZE] = 0;
+    v[IT_HEAD_SIZE] = 0;
+    v[IT_DESC_SIZE] = 0;
 }
 static void mt_set_name(char *dst, size_t cap, const char *src, size_t len)
 {
@@ -176,8 +181,10 @@ static void mt_parse(const char *buf, int8_t *v, char *name, size_t ncap, int *c
             if (x < 0 || x >= MD_COLOR_COUNT)
                 continue;
         }
-        else
+        else if (id == IT_ICONS || id == IT_HEADER || id == IT_GRADIENT)
             x = x != 0;
+        else if (x < 0 || x > 3)
+            continue;
         v[id] = (int8_t)x;
     }
 }
@@ -399,6 +406,10 @@ static md_theme mt_theme(void)
     t.icons = g_ival[IT_ICONS] == 0;
     t.header = g_ival[IT_HEADER] == 0;
     t.style = g_mt_style;
+    t.opt_scale = MD_TEXT_SCALES[g_ival[IT_OPT_SIZE] & 3];
+    t.foot_scale = MD_TEXT_SCALES[g_ival[IT_FOOT_SIZE] & 3];
+    t.head_scale = MD_TEXT_SCALES[g_ival[IT_HEAD_SIZE] & 3];
+    t.desc_scale = MD_TEXT_SCALES[g_ival[IT_DESC_SIZE] & 3];
     return t;
 }
 static void mt_apply(int idx)
@@ -467,6 +478,7 @@ static void mt_build_pages(void)
     if (g_mt_style == 1) /* Retro has no header image, selection gradient or icon toggle of its own */
     {
         row(4, r++, IT_COLOURS, 0, nullptr, MD_IT[IT_COLOURS].help);
+        row(4, r++, IT_FONT_SIZE, 0, nullptr, MD_IT[IT_FONT_SIZE].help);
         row(4, r++, IT_SAVE_THEME, 0, nullptr, g_mt_save_help);
         if (can_delete)
             row(4, r++, IT_DELETE_THEME, 0, nullptr, g_mt_delete_help);
@@ -480,6 +492,7 @@ static void mt_build_pages(void)
         row(4, r++, IT_HEADER, 2, MD_IT[IT_HEADER].vals, MD_IT[IT_HEADER].help);
         row(4, r++, IT_GRADIENT, 2, MD_IT[IT_GRADIENT].vals, MD_IT[IT_GRADIENT].help);
         row(4, r++, IT_COLOURS, 0, nullptr, MD_IT[IT_COLOURS].help);
+        row(4, r++, IT_FONT_SIZE, 0, nullptr, MD_IT[IT_FONT_SIZE].help);
         row(4, r++, IT_SAVE_THEME, 0, nullptr, g_mt_save_help);
         if (can_delete)
             row(4, r++, IT_DELETE_THEME, 0, nullptr, g_mt_delete_help);
@@ -498,5 +511,12 @@ static void mt_build_pages(void)
     for (int i = 0; i < 7; i++)
         row(5, i, cols[i], MD_COLOR_COUNT, cn, MD_IT[cols[i]].help);
     g_md_rcount[5] = 7;
+
+    static const char *const SIZES[4] = {"DEFAULT", "SMALL", "MEDIUM", "LARGE"};
+    row(6, 0, IT_OPT_SIZE, 4, SIZES, MD_IT[IT_OPT_SIZE].help);
+    row(6, 1, IT_FOOT_SIZE, 4, SIZES, MD_IT[IT_FOOT_SIZE].help);
+    row(6, 2, IT_HEAD_SIZE, 4, SIZES, MD_IT[IT_HEAD_SIZE].help);
+    row(6, 3, IT_DESC_SIZE, 4, SIZES, MD_IT[IT_DESC_SIZE].help);
+    g_md_rcount[6] = 4;
 }
 

@@ -56,15 +56,19 @@ static void md_render_retro(uint16_t *cv, const md_view &v)
 
     /* header: title, subtitle, sparkle */
     const float L = MD_L;
+    g_md_scale = 1.f;
     md_text(cv, MF_TITLE, L, MD_INSET + 34, "FRAME GEN", rtext, 3.f, MD_TITLE_GRAD);
+    g_md_scale = v.theme.head_scale;
     md_text(cv, MF_SUB, L + 2, MD_INSET + 136,
-            v.page == 5   ? "COLOURS"
+            v.page == 6   ? "FONT SIZE"
+            : v.page == 5   ? "COLOURS"
             : v.page == 4 ? "MENU SETTINGS"
             : v.page == 3 ? "YOUR XML PATCHES"
             : v.page == 2 ? "GAME PATCHES"
             : v.page == 1 ? "TUNING"
                           : "PS5-MVFG  ·  " MD_VERSION,
             rmag, 7.f);
+    g_md_scale = 1.f;
     const int sx = MD_W - MD_INSET - 150, sy = MD_INSET + 26;
     md_image(cv, g_mf_glow, sx, sy, rmag, 0.9f);
     md_text(cv, MF_SPARK, (float)sx, (float)sy, "✦", md_rgb{255, 120, 230}, 0.f);
@@ -96,6 +100,7 @@ static void md_render_retro(uint16_t *cv, const md_view &v)
     if (count > MD_MAX_ITEMS)
         count = MD_MAX_ITEMS;
     const float row_h = count > 7 ? 80.f : count > 6 ? 90.f : (float)MD_ROW_H;
+    g_md_scale = v.theme.opt_scale;
     for (int i = 0; i < count; i++)
     {
         const md_item &it = items[i];
@@ -110,7 +115,7 @@ static void md_render_retro(uint16_t *cv, const md_view &v)
         else if (i < count - 1) /* separators */
             md_hline(cv, ry + row_h, 0.8f, L, MD_W - L, rtext, 0.07f, false);
         const md_rgb ic = sel ? rglow : (i % 2 == 0 ? md_rgb{120, 200, 255} : md_rgb{200, 140, 255});
-        md_text(cv, MF_ICON, L + 4, rc - 30, it.icon, ic, 0.f);
+        md_text(cv, MF_ICON, L + 4, rc - 30.f * g_md_scale, it.icon, ic, 0.f);
         const int lf = sel ? MF_ROWB : MF_ROW;
         const md_rgb lc = rtext;
         const float rx_end = MD_W - L + 6, lx = L + 82;
@@ -118,10 +123,10 @@ static void md_render_retro(uint16_t *cv, const md_view &v)
         if (!it.nvals)
         {
             const bool chev = !it.info && strcmp(it.icon, "←") != 0; /* "Back" and information rows have none */
-            md_text(cv, lf, lx, rc - 26, md_fit(lf, it.label, rx_end - (chev ? 48.f : 0.f) - lx, cut, sizeof(cut)), lc,
-                    0.f);
+            md_text(cv, lf, lx, rc - 26.f * g_md_scale,
+                    md_fit(lf, it.label, rx_end - (chev ? 48.f : 0.f) - lx, cut, sizeof(cut)), lc, 0.f);
             if (chev)
-                md_text(cv, MF_CHEV, rx_end - 28, rc - 34, "›", md_rgb{220, 226, 240}, 0.f);
+                md_text(cv, MF_CHEV, rx_end - 28, rc - 34.f * g_md_scale, "›", md_rgb{220, 226, 240}, 0.f);
             continue;
         }
         int vi = v.vals[i];
@@ -136,7 +141,8 @@ static void md_render_retro(uint16_t *cv, const md_view &v)
         if (pw < 150.f)
             pw = 150.f;
         const float pcx = rx_end - pw / 2.f;
-        md_text(cv, lf, lx, rc - 26, md_fit(lf, it.label, rx_end - pw - 20.f - lx, cut, sizeof(cut)), lc, 0.f);
+        md_text(cv, lf, lx, rc - 26.f * g_md_scale,
+                md_fit(lf, it.label, rx_end - pw - 20.f - lx, cut, sizeof(cut)), lc, 0.f);
         md_capsule(cv, pcx, rc, pw / 2.f, 30.f, 30.f, col, on ? 0.35f : 0.f, 7.f, on ? 0.14f : 0.06f, 1.f, 1.f);
         float tx;
         if (sel) /* the knob */
@@ -147,21 +153,25 @@ static void md_render_retro(uint16_t *cv, const md_view &v)
         }
         else
             tx = pcx - tw / 2.f;
-        md_text(cv, MF_PILL, tx, rc - 19, s, on ? rtext : col, 2.f);
+        md_text(cv, MF_PILL, tx, rc - 19.f * g_md_scale, s, on ? rtext : col, 2.f);
     }
+    g_md_scale = 1.f;
 
     /* help (up to two lines), footer: credit with the X logo, what Circle does */
     {
         const char *h = (v.sel >= 0 && v.sel < count && items[v.sel].help) ? items[v.sel].help : "";
         char hbuf[1024];
         const char *hl[2] = {"", ""};
+        g_md_scale = v.theme.desc_scale;
         const int hn = md_wrap_help(h, MF_HELP, (float)(MD_W - 2 * MD_L), hbuf, sizeof(hbuf), hl, 2);
         float y = MD_Y0 + (float)count * row_h + 26.f;
-        for (int line = 0; line < hn; line++, y += 36.f)
+        for (int line = 0; line < hn; line++, y += 36.f * g_md_scale)
             md_text(cv, MF_HELP, L, y, hl[line], md_rgb{154, 163, 192}, 0.f);
     }
+    g_md_scale = 1.f;
     const float yf = MD_H - MD_INSET - 62;
     const md_rgb FOOT = {125, 132, 163};
+    g_md_scale = v.theme.foot_scale;
     const float xl = L + md_text_w(MF_FOOT, "MENU BY", 4.f) + 18.f;
     md_text(cv, MF_FOOT, L, yf, "MENU BY", FOOT, 4.f);
     md_image(cv, g_mf_xlogo, (int)(xl + 0.5f), (int)yf + 3, md_rgb{200, 206, 225}, 1.f);
@@ -170,5 +180,6 @@ static void md_render_retro(uint16_t *cv, const md_view &v)
     const float hw_ = md_text_w(MF_FOOT, hint, 2.f) + 36.f;
     md_capsule(cv, MD_W - L - hw_ / 2.f + 6.f, yf + 14.f, hw_ / 2.f, 22.f, 22.f, FOOT, 0.f, 1.f, 0.f, 0.8f, 0.8f);
     md_text(cv, MF_FOOT, MD_W - L - hw_ + 24.f, yf, hint, md_rgb{160, 168, 196}, 2.f);
+    g_md_scale = 1.f;
 }
 

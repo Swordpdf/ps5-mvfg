@@ -81,6 +81,7 @@ enum
     IT_HEADER,
     IT_GRADIENT,
     IT_COLOURS, /* -> the colours page */
+    IT_FONT_SIZE, /* -> the font size page */
     IT_SAVE_THEME,
     IT_DELETE_THEME,
     IT_RESET_THEME,
@@ -98,6 +99,10 @@ enum
     IT_R_BODY1,
     IT_R_GLOW,
     IT_R_TEXT,
+    IT_OPT_SIZE,
+    IT_FOOT_SIZE,
+    IT_HEAD_SIZE,
+    IT_DESC_SIZE,
     IT_COUNT
 };
 /* the rows' values (a row's last name, past the ones a press steps through, is shown only: switches set by hand that
@@ -148,8 +153,8 @@ enum
     OVL_GAME,  /* bit 1: the game's own FPS counter (next launch) */
     OVL_BOTH
 };
-#define MD_PAGES 6     /* 0 main, 1 tuning, 2 game patches, 3 XML, 4 menu settings, 5 colours */
-#define MD_MAX_ITEMS 8 /* rows on a page, at most */
+#define MD_PAGES 7     /* 0 main, 1 tuning, 2 patches, 3 XML, 4 settings, 5 colours, 6 font size */
+#define MD_MAX_ITEMS 9 /* rows on a page, at most */
 #define MD_MAX_VALS 20
 struct md_item
 {
@@ -192,6 +197,7 @@ static const md_item MD_IT[IT_COUNT] = {
     {"▤", "Header", 2, {"IMAGE", "TEXT"}, "The palm banner, or a plain gradient header."},
     {"≋", "Selection", 2, {"GRADIENT", "SOLID"}, "The selected row: a blue gradient or one solid colour."},
     {"☀", "Colours", 0, {}, "Accent, navbar, selection, body, text and description colours."},
+    {"✚", "Font size", 0, {}, "Option, footer, header and description text sizes."},
     {"✚", "Save as theme", 0, {}, ""}, /* help from the theme state */
     {"✕", "Delete theme", 0, {}, ""}, /* help from the theme state */
     {"↻", "Reset to Luxury", 0, {}, "Restore the built-in Luxury look."},
@@ -209,6 +215,10 @@ static const md_item MD_IT[IT_COUNT] = {
     {"▤", "Body bottom", 0, {}, "The bottom of the Retro panel body."},
     {"☀", "Selection glow", 0, {}, "The glow and capsule around the selected row."},
     {"★", "Text", 0, {}, "The Retro title, row text and values."},
+    {"▤", "Option text", 4, {"DEFAULT", "SMALL", "MEDIUM", "LARGE"}, "The row labels, values and their icons."},
+    {"▤", "Footer text", 4, {"DEFAULT", "SMALL", "MEDIUM", "LARGE"}, "The MADE BY SWORDPDF footer."},
+    {"▤", "Header text", 4, {"DEFAULT", "SMALL", "MEDIUM", "LARGE"}, "The page name, version and row counter."},
+    {"▤", "Description text", 4, {"DEFAULT", "SMALL", "MEDIUM", "LARGE"}, "The help box below the list."},
 };
 /* the help of the rows whose values differ most: one a value */
 static const char *const MD_MODE_HELP[6] = {
@@ -335,6 +345,7 @@ struct md_theme
     int gradient, icons, header;
     int style; /* 0 Aera/Luxury, 1 Retro neon */
     int body_alpha, desc_alpha;
+    float opt_scale, foot_scale, head_scale, desc_scale;
 };
 static inline md_theme md_theme_default()
 {
@@ -355,8 +366,10 @@ static inline md_theme md_theme_default()
     t.retro[MD_R_TEXT] = 11;
     t.gradient = 1, t.icons = 1, t.header = 1, t.style = 0;
     t.body_alpha = 180, t.desc_alpha = 220;
+    t.opt_scale = t.foot_scale = t.head_scale = t.desc_scale = 1.f;
     return t;
 }
+static const float MD_TEXT_SCALES[4] = {1.f, 0.9f, 1.06f, 1.12f};
 struct md_view
 {
     int page; /* 0 main, 1 tuning, 2 game patches, 3 your XML patches, 4 menu settings, 5 colours */
@@ -511,6 +524,7 @@ static const mf_glyph *md_glyph(int font, uint32_t cp)
     return nullptr;
 }
 /* a string's width: advances plus the letter spacing between them (one line) */
+static float g_md_scale = 1.f;
 static float md_text_w(int font, const char *s, float sp)
 {
     float w = 0.f;
@@ -519,9 +533,9 @@ static float md_text_w(int font, const char *s, float sp)
     {
         const mf_glyph *g = md_glyph(font, md_utf8(s));
         if (g)
-            w += g->adv, n++;
+            w += g->adv * g_md_scale, n++;
     }
-    return w + (n > 1 ? sp * (float)(n - 1) : 0.f);
+    return w + (n > 1 ? sp * g_md_scale * (float)(n - 1) : 0.f);
 }
 /* s if it fits w px (one line, no letter spacing), else its start with "..." in out (cut between characters) */
 static const char *md_fit(int font, const char *s, float w, char *out, size_t cap)
@@ -550,25 +564,64 @@ enum
 };
 static md_rgb g_md_tg0 = {255, 255, 255}, g_md_tg1 = {255, 170, 235};
 static float g_md_text_a = 1.f; /* text opacity (md_stext's shadow) */
+static float md_glyph_cov(const mf_glyph *g, int x, int y)
+{
+    if (x < 0 || y < 0 || x >= g->w || y >= g->h)
+        return 0.f;
+    const uint32_t n = (uint32_t)(y * g->w + x);
+    return (float)((g_mf_atlas->bits[g->off + (n >> 1)] >> ((n & 1u) * 4u)) & 15u);
+}
 static void md_glyph_blit(uint16_t *cv, const mf_glyph *g, int ox, int oy, md_rgb k, int style)
 {
-    for (int j = 0; j < g->h; j++)
+    if (g_md_scale > 0.999f && g_md_scale < 1.001f)
     {
-        const int y = oy + g->yoff + j;
+        for (int j = 0; j < g->h; j++)
+        {
+            const int y = oy + g->yoff + j;
+            if (y < 0 || y >= g_md_ch)
+                continue;
+            md_rgb kk = k;
+            if (style == MD_TITLE_GRAD)
+                kk = md_mix(g_md_tg0, g_md_tg1, md_clip01(((float)y + 0.5f - (MD_INSET + 50)) / 80.f));
+            for (int i = 0; i < g->w; i++)
+            {
+                const int x = ox + g->xoff + i;
+                if (x < 0 || x >= g_md_cw)
+                    continue;
+                const uint32_t n = (uint32_t)(j * g->w + i);
+                const uint32_t v = (g_mf_atlas->bits[g->off + (n >> 1)] >> ((n & 1u) * 4u)) & 15u;
+                if (v)
+                    md_over(md_px(cv, x, y), kk, (float)v * (g_md_text_a / 15.f));
+            }
+        }
+        return;
+    }
+    const int w = (int)(g->w * g_md_scale + 0.5f), h = (int)(g->h * g_md_scale + 0.5f);
+    const int dx0 = ox + (int)(g->xoff * g_md_scale + (g_md_scale < 1.f ? -0.5f : 0.5f));
+    const int dy0 = oy + (int)(g->yoff * g_md_scale + (g_md_scale < 1.f ? -0.5f : 0.5f));
+    for (int j = 0; j < h; j++)
+    {
+        const int y = dy0 + j;
         if (y < 0 || y >= g_md_ch)
             continue;
         md_rgb kk = k;
         if (style == MD_TITLE_GRAD)
             kk = md_mix(g_md_tg0, g_md_tg1, md_clip01(((float)y + 0.5f - (MD_INSET + 50)) / 80.f));
-        for (int i = 0; i < g->w; i++)
+        for (int i = 0; i < w; i++)
         {
-            const int x = ox + g->xoff + i;
+            const int x = dx0 + i;
             if (x < 0 || x >= g_md_cw)
                 continue;
-            const uint32_t n = (uint32_t)(j * g->w + i);
-            const uint32_t v = (g_mf_atlas->bits[g->off + (n >> 1)] >> ((n & 1u) * 4u)) & 15u;
-            if (v)
-                md_over(md_px(cv, x, y), kk, (float)v * (g_md_text_a / 15.f));
+            const float sx = ((float)i + 0.5f) / g_md_scale - 0.5f;
+            const float sy = ((float)j + 0.5f) / g_md_scale - 0.5f;
+            const int ix = (int)sx, iy = (int)sy;
+            const float fx = sx - (float)ix, fy = sy - (float)iy;
+            const float v = md_glyph_cov(g, ix, iy) * (1.f - fx) * (1.f - fy) +
+                            md_glyph_cov(g, ix + 1, iy) * fx * (1.f - fy) +
+                            md_glyph_cov(g, ix, iy + 1) * (1.f - fx) * fy +
+                            md_glyph_cov(g, ix + 1, iy + 1) * fx * fy;
+            if (v > 0.05f)
+                md_over(md_px(cv, x, y), kk, v * (g_md_text_a / 15.f));
         }
     }
 }
@@ -583,7 +636,7 @@ static float md_text(uint16_t *cv, int font, float x, float y, const char *s, md
             continue;
         if (g->w)
             md_glyph_blit(cv, g, (int)(pen + 0.5f), (int)(y + 0.5f), k, style);
-        pen += g->adv + sp;
+        pen += (g->adv + sp) * g_md_scale;
     }
     return pen;
 }
@@ -788,14 +841,14 @@ static float md_vcenter(int font, float cy)
     const mf_glyph *g = md_glyph(font, 'A');
     if (!g)
         return cy;
-    return cy - (float)g->yoff - (float)g->h * 0.5f + 0.5f;
+    return cy - (float)g->yoff * g_md_scale - (float)g->h * 0.5f * g_md_scale + 0.5f;
 }
 static float md_vcenter_glyph(int font, uint32_t cp, float cy)
 {
     const mf_glyph *g = md_glyph(font, cp);
     if (!g)
         return md_vcenter(font, cy);
-    return cy - (float)g->yoff - (float)g->h * 0.5f + 0.5f;
+    return cy - (float)g->yoff * g_md_scale - (float)g->h * 0.5f * g_md_scale + 0.5f;
 }
 static float md_text_shadow(uint16_t *cv, int font, float x, float y, const char *s, md_rgb k, float sp)
 {
@@ -953,12 +1006,15 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
     const bool has_help = count > 0 && items[sel].help && *items[sel].help;
     char help_buf[1024];
     const char *help_lines[8];
+    g_md_scale = th.desc_scale;
     const int nhelp = has_help ? md_wrap_help(items[sel].help, MF_HELP, panel_w - 2.f * pad, help_buf, sizeof(help_buf),
                                                help_lines, 4)
                                : 0;
-    /* the panel top is anchored to a full 7-row page: choosing a row must not move the menu */
-    const float desc_max = desc_gap + desc_line + desc_gap + (14.f + 4.f * 34.f + 14.f);
-    const float desc_h = nhelp ? 14.f + (float)nhelp * 34.f + 14.f : 0.f;
+    /* the panel top is anchored to a full page: choosing a row must not move the menu */
+    const float desc_line_h = 34.f * th.desc_scale;
+    const float desc_max = desc_gap + desc_line + desc_gap + (14.f + 4.f * 34.f * MD_TEXT_SCALES[3] + 14.f);
+    const float desc_h = nhelp ? 14.f + (float)nhelp * desc_line_h + 14.f : 0.f;
+    g_md_scale = 1.f;
     const float list_h = (float)count * row_h;
     const float total = header_h + nav_h + (float)MD_MAX_ITEMS * row_h + footer_h + desc_max;
     const float x0 = MD_W - MD_INSET - panel_w;
@@ -968,6 +1024,7 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
         top = 24.f;
 
     /* the banner, with the title and subtitle drawn over it */
+    g_md_scale = 1.f;
     if (th.header)
         md_banner(cv, x0, top);
     else
@@ -985,8 +1042,10 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
     /* navbar: version left, page centred, row counter right */
     const float ny = top + header_h;
     md_fill_rect(cv, x0, ny, panel_w, nav_h, nav, 235.f / 255.f);
+    g_md_scale = th.head_scale;
     {
-        const char *name = v.page == 5   ? "COLOURS"
+        const char *name = v.page == 6   ? "FONT SIZE"
+                           : v.page == 5   ? "COLOURS"
                            : v.page == 4 ? "MENU SETTINGS"
                            : v.page == 3 ? "XML PATCHES"
                            : v.page == 2 ? "GAME PATCHES"
@@ -1004,10 +1063,12 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
         const float nmw = md_text_w(MF_ROW, nm, 0.f);
         md_text(cv, MF_ROW, x0 + (panel_w - nmw) * 0.5f, md_vcenter(MF_ROW, ny + nav_h * 0.5f), nm, text, 0.f);
     }
+    g_md_scale = 1.f;
 
     /* rows: black translucent body, a blue selection bar, a left icon column */
     const float ry = ny + nav_h;
     md_fill_rect(cv, x0, ry, panel_w, list_h, body, body_a);
+    g_md_scale = th.opt_scale;
     for (int i = 0; i < count; i++)
     {
         const md_item &it = items[i];
@@ -1077,16 +1138,19 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
             md_text(cv, MF_CHEV, right - 19.f, rc - 35.5f, "›", fg, 0.f);
         }
     }
+    g_md_scale = 1.f;
 
     /* footer: a blue hairline and the build name */
     const float fy = ry + list_h;
     md_fill_rect(cv, x0, fy, panel_w, footer_h, body, 235.f / 255.f);
     md_fill_rect(cv, x0, fy, panel_w, 2.f, accent, 1.f);
+    g_md_scale = th.foot_scale;
     {
         const char *foot = "MADE BY SWORDPDF";
         const float fw = md_text_w(MF_SUB, foot, 0.f);
         md_text(cv, MF_SUB, x0 + (panel_w - fw) * 0.5f, md_vcenter(MF_SUB, fy + footer_h * 0.5f), foot, text, 2.f);
     }
+    g_md_scale = 1.f;
 
     /* the description: a blue hairline and a black box below the footer */
     if (nhelp)
@@ -1095,9 +1159,11 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
         md_fill_rect(cv, x0, dy, panel_w, desc_line, accent, 1.f);
         const float by = dy + desc_line + desc_gap;
         md_fill_rect(cv, x0, by, panel_w, desc_h, desc, desc_a);
-        float ly = by + 14.f + 17.f;
-        for (int line = 0; line < nhelp; line++, ly += 34.f)
+        g_md_scale = th.desc_scale;
+        float ly = by + 14.f + 17.f * th.desc_scale;
+        for (int line = 0; line < nhelp; line++, ly += desc_line_h)
             md_text(cv, MF_HELP, x0 + pad, md_vcenter(MF_HELP, ly), help_lines[line], text, 0.f);
+        g_md_scale = 1.f;
     }
 }
 
@@ -1152,6 +1218,7 @@ static float md_stext(uint16_t *cv, float x, float y, const char *s, md_rgb k)
 static void md_render_stats(uint16_t *cv, const md_stats_view &v)
 {
     g_mf_atlas = &g_atlas_aera;
+    g_md_scale = 1.f;
     g_md_cw = MS_W, g_md_ch = MS_H;
     memset(cv, 0, (size_t)MS_W * MS_H * 8u);
     const md_rgb LABEL = {176, 182, 204}, VAL = {242, 244, 250};
