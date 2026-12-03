@@ -18,6 +18,7 @@ On branch `aera-menu`:
 | `d43551b` | Retro theme and its original DejaVu atlas |
 | `066e652` | Editable Retro colours |
 | `861b0d3` | Reset follows the active style |
+| `ce02e5f` | Theme/Retro files split; Retro hides Header/Selection |
 
 `d43551b` contains the current generated `menu_font.h` and `menu_font_retro.h`; later commits supersede
 earlier versions of the same files.
@@ -41,7 +42,7 @@ earlier versions of the same files.
 3. Cherry-pick the commits:
 
    ```bash
-   git cherry-pick 2e00bf2 33f8d34 982f71c 2a4b8f8 a92c595 d43551b 066e652 861b0d3
+   git cherry-pick 2e00bf2 33f8d34 982f71c 2a4b8f8 a92c595 d43551b 066e652 861b0d3 ce02e5f
    ```
 
    If a conflict is only in a generated file, prefer the upstream version and regenerate it
@@ -58,6 +59,8 @@ earlier versions of the same files.
    The files that must stay compatible are:
 
    - `native/m3b3/menu_draw.h` — drawing and layout
+   - `native/m3b3/menu_retro.h` — original neon renderer
+   - `native/m3b3/menu_theme.inc` — theme pages and persistence
    - `native/m3b3/menu.inc` — pages, input, switches
    - `native/m3b3/m3b3c.c` — menu memory and compositing
 
