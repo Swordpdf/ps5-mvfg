@@ -99,6 +99,11 @@ static volatile bool g_fg_headfix_on = true;
  * /data/ps5-fg/switches/noshadowedge */
 static volatile bool g_fg_shadow_edge = true;
 static uint64_t g_fg_guard_blocks = 0;
+/* UI keep (mvfg.comp pass 9, half_ 6): with LSFG generating, the pixels the game marks as UI in either real frame become
+ * the real frames' cross-fade instead of LSFG's guess (warped text over a moving world). On by default;
+ * /data/ps5-fg/switches/nouikeep turns it off (live, for A/B). */
+static volatile bool g_fg_uikeep_on = true;
+static uint64_t g_fg_uikeep_blocks = 0;
 /* the hybrid (FSR3's picture with LSFG's UI pixels) is gone (owner, 2026-12-03): the exact UI masks keep every
  * generator's UI; mvfg.comp pass 9 is the LSFG Guard (#153) now */
 /* HDR output: the game's display buffers are 2:10:10:10 words instead of four bytes, and the resolve pass unpacks
@@ -1530,6 +1535,15 @@ static void mvfg_poll(void)
                  edge ? "on, TEST 5J (MOTION and FSR3: the road moves under a still shadow's edge; /data/ps5-fg/switches/noshadowedge = off)"
                       : "off: the old hold (/data/ps5-fg/switches/noshadowedge)");
         }
+        const bool uikeep = !sw_on("/data/ps5-fg/switches/nouikeep");
+        static bool uk_logged = false;
+        if (uikeep != g_fg_uikeep_on || !uk_logged)
+        {
+            g_fg_uikeep_on = uikeep;
+            uk_logged = true;
+            flog("/data/ps5-fg/logs/ps5-worker.txt", "live: UI keep %s\n",
+                 uikeep ? "on (LSFG: the game's UI pixels from the real frames, cross-faded)" : "off (/data/ps5-fg/switches/nouikeep)");
+        }
     }
     {
         bool hdr = g_fg_hdr;
@@ -2452,6 +2466,19 @@ static void lsfg_guard_record(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, 
     if (uim)
         mvfg_uimask_check(cmd, seq, g_fg_set_resolve[r][0][target & 1], sw10, g_fg_hdr);
     guard_dispatch(cmd, pc, r, gens, target, "LSFG", true, 9); /* #153's LSFG Guard: mvfg.comp PASS 9 */
+    /* UI keep: after the Guard, so the UI always ends on top */
+    if (g_fg_uikeep_on && gens >= 1 && gens <= 2)
+    {
+        for (uint32_t g = 0; g < gens; g++)
+        {
+            pc.half_ = 6u;
+            pc.t = g == 0 ? pc.t0 : pc.t1;
+            fg_dispatch(cmd, 9, fg_resolve_set(r, g, target & 1u), pc, FG_OW, FG_OH);
+        }
+        if (++g_fg_uikeep_blocks == 1)
+            flog("/data/ps5-fg/logs/ps5-worker.txt", "UI keep: first block recorded (LSFG, frame %u, ring %u, %u generated)\n",
+                 pc.seq, r, gens);
+    }
     if (uim)
         mvfg_uimask_pass(cmd, seq);
 }
