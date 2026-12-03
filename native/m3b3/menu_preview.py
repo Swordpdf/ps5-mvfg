@@ -24,7 +24,7 @@ page = sys.argv[5] if len(sys.argv) > 5 else '0'
 out_now = sys.argv[6] if len(sys.argv) > 6 else '-1'
 render_top = sys.argv[7] if len(sys.argv) > 7 else '0'
 
-subprocess.run(['g++', '-std=c++20', '-O2', '-mavx2', '-Wall', '-Wextra', '-o', BIN,
+subprocess.run(['g++', '-std=c++20', '-O2', '-mavx2', '-Wall', '-Wextra', '-I', os.path.dirname(HERE), '-o', BIN,
                 os.path.join(HERE, 'menu_preview.cpp')], check=True)
 
 img = Image.open(src).convert('RGB')

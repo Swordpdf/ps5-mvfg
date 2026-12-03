@@ -59,7 +59,7 @@ if [ "$G6_MULTIGEN" = 1 ] && { [ "$G6_RING3" = 1 ] || [ "$G6_INLINE" = 1 ]; }; t
   python3 "$M3/patch_lsfg_ring3.py"
 fi
 # 2b7. G6_MVVIEW=1 (with G6_INLINE=1): the motion-vector view (mvview.inc, HANDOFF item 45) - hooks the game's upscaler
-#      apply for its texture descriptors and, on /data/ps5-mv-capture, saves its motion/depth/luma read through them.
+#      apply for its texture descriptors and, on /data/ps5-mvfg/ps5-mv-capture, saves its motion/depth/luma read through them.
 #      Needs the driver with ps5vk_ps5_set_raw_view (patch_driver_ps5rawview.py).
 G6_MVVIEW=${G6_MVVIEW:-0}
 # 2b8. G6_MVFG=1: motion-vector frame generation (mvfg.inc, mvfg.comp -> mvfg_spv.h, HANDOFF item 51); it uses
@@ -112,7 +112,7 @@ if [ "$G6_FSR3" = 1 ] && [ "$G6_MVFG" != 1 ]; then
   exit 1
 fi
 echo "#define G6_FSR3 $G6_FSR3" >> /tmp/g6_build_config.h
-# G6_PROF=1 (dev builds only, off by default): /data/ps5-fg-prof-<name> leaves parts of the block out, to measure them
+# G6_PROF=1 (dev builds only, off by default): /data/ps5-mvfg/ps5-fg-prof-<name> leaves parts of the block out, to measure them
 echo "#define G6_PROF ${G6_PROF:-0}" >> /tmp/g6_build_config.h
 cp "$M3/mvfg.inc" /tmp/mvfg.inc           # motion-vector frame generation (included only with G6_MVFG=1)
 if [ "$G6_FSR3" = 1 ]; then
@@ -130,6 +130,7 @@ if [ "$G6_FSR3" = 1 ]; then
   cp "$M3/fsr3.inc" /tmp/fsr3.inc
   cp "$M3/fsr3_spv.h" /tmp/fsr3_spv.h
 fi
+cp "$NATIVE/ps5mvfg_paths.h" /tmp/ps5mvfg_paths.h  # the console path layout, included by the module sources
 cp "$M3/menu.inc" /tmp/menu.inc           # the in-game menu (included by the inline loop)
 cp "$M3/menu_draw.h" /tmp/menu_draw.h     # its look + compositing (no console code; menu_preview.py runs it on a PC)
 cp "$M3/menu_font.h" /tmp/menu_font.h     # its text (gen_menu_font.py from DejaVu Sans)
@@ -161,11 +162,11 @@ if [ "$G6_MVFG" = 1 ]; then
   cp "$M3/post_spv.h" /tmp/post_spv.h
 fi
 cp "$M3/padhook.inc" /tmp/padhook.inc     # remote camera control for unattended testing (final-1160)
-cp "$M3/antilag.inc" /tmp/antilag.inc     # Anti-Lag 2 / Reflex-style pre-input pacer (/data/ps5-fg-antilag)
+cp "$M3/antilag.inc" /tmp/antilag.inc     # Anti-Lag 2 / Reflex-style pre-input pacer (/data/ps5-mvfg/ps5-fg-antilag)
 cp "$M3/mvfg_spv.h" /tmp/mvfg_spv.h       # its passes (gen_mvfg_spv_h.sh from mvfg.comp)
 cp "$M3/mvview.inc" /tmp/mvview.inc       # the motion-vector view (included only with G6_MVVIEW=1)
 cp "$M3/upscale_live.inc" /tmp/upscale_live.inc # the live render resolution (included by mvview.inc)
-cp "$M3/dcbprobe.inc" /tmp/dcbprobe.inc   # one-shot frame command-buffer dump (/data/ps5-fg-dcbdump; inline loop)
+cp "$M3/dcbprobe.inc" /tmp/dcbprobe.inc   # one-shot frame command-buffer dump (/data/ps5-mvfg/ps5-fg-dcbdump; inline loop)
 cp "$M3/mvcalib.inc" /tmp/mvcalib.inc     # its phase-1 calibration capture (included by mvview.inc)
 cp "$M3/uimocap.inc" /tmp/uimocap.inc     # the UI-motion capture (included by mvcalib.inc)
 cp "$M3/mvview_spv.h" /tmp/mvview_spv.h   # its shader (gen_mvview_spv_h.sh from mvview.comp)

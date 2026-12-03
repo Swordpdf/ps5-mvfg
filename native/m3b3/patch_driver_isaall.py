@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """patch_driver_isaall.py - the game M3d bisect: at the FIRST dispatch of EVERY compute pipeline,
-append its RSRC1/2/3, wave size, workgroup, grid and its complete ISA to /data/ps5-isa-all.txt
-(driver/ps5vk_compute.c, ps5vk_dispatch, next to the existing one-shot /data/ps5-isa.txt dump,
+append its RSRC1/2/3, wave size, workgroup, grid and its complete ISA to /data/ps5-mvfg/logs/ps5-isa-all.txt
+(driver/ps5vk_compute.c, ps5vk_dispatch, next to the existing one-shot /data/ps5-mvfg/logs/ps5-isa.txt dump,
 which stays as it was). Shows whether each replica compiled in CU mode like the real mipmaps
 pass, and captures the whole mipmaps ISA for an offline diff against the host compiler.
 
 The module truncates the file at module_start. Idempotent. Run in WSL:
   python3 -I patch_driver_isaall.py ~/ps5hb-vk120/driver/ps5vk_compute.c
 """
+import ps5mvfg_paths
 import os
 import sys
 
@@ -23,7 +24,7 @@ n = text.count(anchor)
 if n != 1:
     sys.exit(f"FAIL {path}: anchor matched {n}x")
 block = r'''   /* the game bring-up (M3d isa-all): every pipeline's first dispatch -> its RSRC words, shape
-    * and complete ISA appended to /data/ps5-isa-all.txt (the module truncates it per run). */
+    * and complete ISA appended to /data/ps5-mvfg/logs/ps5-isa-all.txt (the module truncates it per run). */
    {
       static const void *isa_seen[256];
       static unsigned isa_seen_count = 0;
@@ -35,7 +36,7 @@ block = r'''   /* the game bring-up (M3d isa-all): every pipeline's first dispat
          }
       if (!known && isa_seen_count < 256) {
          isa_seen[isa_seen_count++] = (const void *)pipeline;
-         int fd = open("/data/ps5-isa-all.txt", O_WRONLY | O_CREAT | O_APPEND, 0777);
+         int fd = open("/data/ps5-mvfg/logs/ps5-isa-all.txt", O_WRONLY | O_CREAT | O_APPEND, 0777);
          if (fd >= 0) {
             char line[256];
             int n = snprintf(line, sizeof(line),
@@ -64,4 +65,4 @@ block = r'''   /* the game bring-up (M3d isa-all): every pipeline's first dispat
 '''
 text = text.replace(anchor, block + anchor)
 open(path, "w").write(text)
-print(f"patched {path}: every pipeline's ISA -> /data/ps5-isa-all.txt")
+print(f"patched {path}: every pipeline's ISA -> " + log('ps5-isa-all.txt'))

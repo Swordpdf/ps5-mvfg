@@ -9,7 +9,7 @@ module with the `13.60` firmware row from `main`), the game launches and runs fr
 
 ## Results
 
-All rates are the module's own telemetry (`/data/ps5-lsfg-run.txt`); display output was not measured separately.
+All rates are the module's own telemetry (`/data/ps5-mvfg/logs/ps5-lsfg-run.txt`); display output was not measured separately.
 
 | Build | Output | Length | Game fps | Generated fps | Generated frames | Notes |
 | --- | --- | ---: | ---: | ---: | ---: | --- |

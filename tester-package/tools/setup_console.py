@@ -1,15 +1,17 @@
 """One-time console setup for the ps5-fg tester builds, over the console's FTP server:
-  - copies YOUR Lossless.dll (Lossless Scaling 3.2.2.0, from your Steam copy) to /data/ps5-lsfg/Lossless.dll
-    (checked here first: other versions are refused - the payload checks it again),
-  - sets the settings the 40->120 build expects (folders in /data): ps5-fg-mvfg (its own motion-vector frame
-    generation; without it the 120 build runs Lossless Scaling), ps5-fg-nosuspend (a driver speed switch),
+  - copies YOUR Lossless.dll (Lossless Scaling 3.2.2.0, from your Steam copy) to
+    /data/ps5-mvfg/ps5-lsfg/Lossless.dll (checked here first: other versions are refused - the payload checks it
+    again),
+  - sets the settings the 40->120 build expects (folders in /data/ps5-mvfg): ps5-fg-mvfg (its own motion-vector
+    frame generation; without it the 120 build runs Lossless Scaling), ps5-fg-nosuspend (a driver speed switch),
     ps5-fg-flow75 (Lossless Scaling's quality setting). The 30->60 build ignores them.
 
 usage: python setup_console.py <console-ip> <path to Lossless.dll> [--port 2121]
        python setup_console.py <console-ip> --flags list | set NAME | clear NAME
-       python setup_console.py <console-ip> --uninstall     (removes /data/ps5-* : the DLL, settings and logs)
+       python setup_console.py <console-ip> --uninstall     (removes /data/ps5-mvfg: the DLL, settings and logs)
 """
 import ftplib, io, sys
+import ps5mvfg_paths
 
 DLL_SIZE, DLL_FNV = 7521280, 0xF472BFAC9B8E3813
 FLAGS = ["mvfg", "nosuspend", "flow75"]
@@ -36,9 +38,7 @@ def connect():
     return f
 
 def data_entries(f):
-    lines = []
-    f.retrlines("LIST /data", lines.append)
-    return [(l[0], l.split()[-1]) for l in lines if l.strip()]
+    return [(line[0], line.split()[-1]) for line in ps5mvfg_paths.list_entries(f, ps5mvfg_paths.DATA)]
 
 if args[1] == "--flags":
     f = connect()
@@ -48,9 +48,9 @@ if args[1] == "--flags":
     elif args[2] in ("set", "clear") and len(args) > 3:
         name = "ps5-fg-" + args[3]
         if args[2] == "set":
-            print(name + ": already set" if name in present else f.sendcmd("MKD /data/" + name))
+            print(name + ": already set" if name in present else f.sendcmd("MKD " + ps5mvfg_paths.data(name)))
         else:
-            print(f.sendcmd("RMD /data/" + name) if name in present else name + ": was not set")
+            print(f.sendcmd("RMD " + ps5mvfg_paths.data(name)) if name in present else name + ": was not set")
     else:
         sys.exit(__doc__)
     f.quit()
@@ -58,26 +58,39 @@ if args[1] == "--flags":
 
 if args[1] == "--uninstall":
     f = connect()
-    for t, n in data_entries(f):
-        if not n.startswith("ps5-"):
-            continue
-        path = "/data/" + n
-        if t == "d":
-            sub = []
+    for path in (ps5mvfg_paths.LOGS, ps5mvfg_paths.LSFG, ps5mvfg_paths.PATCHES):
+        for line in ps5mvfg_paths.list_entries(f, path):
+            name = line.split()[-1]
+            child = path + "/" + name
             try:
-                f.retrlines("LIST " + path, sub.append)
-            except ftplib.error_perm:
-                pass
-            for l in sub:
-                if l.strip() and l[0] != "d":
-                    try:
-                        f.delete(path + "/" + l.split()[-1])
-                    except ftplib.error_perm:
-                        pass
+                if line[0] == "d":
+                    for sub in ps5mvfg_paths.list_entries(f, child):
+                        if sub.strip() and sub[0] != "d":
+                            f.delete(child + "/" + sub.split()[-1])
+                    f.sendcmd("RMD " + child)
+                else:
+                    f.delete(child)
+                print("removed", child)
+            except ftplib.error_perm as e:
+                print("could not remove", child, e)
+        try:
             f.sendcmd("RMD " + path)
-        else:
-            f.delete(path)
-        print("removed", path)
+        except ftplib.error_perm:
+            pass
+    for t, n in data_entries(f):
+        path = ps5mvfg_paths.data(n)
+        try:
+            if t == "d":
+                f.sendcmd("RMD " + path)
+            else:
+                f.delete(path)
+            print("removed", path)
+        except ftplib.error_perm as e:
+            print("could not remove", path, e)
+    try:
+        f.sendcmd("RMD " + ps5mvfg_paths.DATA)
+    except ftplib.error_perm:
+        pass
     f.quit()
     sys.exit(0)
 
@@ -87,13 +100,12 @@ if len(dll) != DLL_SIZE or fnv(dll) != DLL_FNV:
              "Only that version is supported." % (len(dll), fnv(dll), DLL_SIZE, DLL_FNV))
 print("Lossless.dll: Lossless Scaling 3.2.2.0 - OK")
 f = connect()
+ps5mvfg_paths.ensure_dirs(f)
+f.storbinary("STOR " + ps5mvfg_paths.asset("Lossless.dll"), io.BytesIO(dll))
+print("copied to " + ps5mvfg_paths.asset("Lossless.dll"))
 names = [n for t, n in data_entries(f)]
-if "ps5-lsfg" not in names:
-    f.sendcmd("MKD /data/ps5-lsfg")
-f.storbinary("STOR /data/ps5-lsfg/Lossless.dll", io.BytesIO(dll))
-print("copied to /data/ps5-lsfg/Lossless.dll")
 for fl in FLAGS:
     n = "ps5-fg-" + fl
-    print(n + ": already set" if n in names else (f.sendcmd("MKD /data/" + n), n + ": set")[1])
+    print(n + ": already set" if n in names else (f.sendcmd("MKD " + ps5mvfg_paths.data(n)), n + ": set")[1])
 f.quit()
 print("done - see README.md for how to start it")

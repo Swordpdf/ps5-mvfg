@@ -272,7 +272,7 @@ float max_cardinal_curr(ivec2 rm, float nCenter, ivec2 hiM)
     return max(nCenter, max(max(nR, nL), max(nD, nU)));
 }
 
-/* 2026-12-03, bit 17 (/data/ps5-fg-fsr3-shadowmove, fsr3.inc): a screen-stationary shadow (the player's car's) on
+/* 2026-12-03, bit 17 (/data/ps5-mvfg/ps5-fg-fsr3-shadowmove, fsr3.inc): a screen-stationary shadow (the player's car's) on
  * moving ground. The shadow branches below held such a pixel at the real frame - the road behind and under the car at
  * 30 fps (captures fgcap-20261203-dbg / -dbg2: branches 7 / 9 right behind the car), because a warped sample carries
  * the shadow of the place it came from (a second shadow). With the bit: the ground is warped like any other, and its
@@ -286,7 +286,7 @@ float max_cardinal_curr(ivec2 rm, float nCenter, ivec2 hiM)
 #endif
 bool shadow_move() { return FSR3_SHADOW_MOVE != 0 && (pc.flags & 131072u) != 0u; }
 
-/* 2026-12-03, bit 18 (/data/ps5-fg-fsr3-fillfix, fsr3.inc), from the capture fgcap-g1 (real | gen | real crops):
+/* 2026-12-03, bit 18 (/data/ps5-mvfg/ps5-fg-fsr3-fillfix, fsr3.inc), from the capture fgcap-g1 (real | gen | real crops):
  *  - a hole (no B pixel was scattered here: what is here at time t only A shows - it left the screen, or is hidden in
  *    B) took a vector filled in from its neighbours; where that one was not the right one, a straight seam ran along
  *    the hole's edge with the content beyond it shifted and doubled (a brick path, a dish twice, the road at the
@@ -325,7 +325,7 @@ bool same_surface_z(float zA0, float zB0, float zP)
            (zB0 > zP * 0.82 - 0.10 && zB0 < zP * 1.22 + 0.25);
 }
 
-/* Debug view (/data/ps5-fg-fsr3-dbg, push flag bit 11): each generated pixel tinted by the branch that made it.
+/* Debug view (/data/ps5-mvfg/ps5-fg-fsr3-dbg, push flag bit 11): each generated pixel tinted by the branch that made it.
  *  0 grey     still early-out           1 white    minimap hold
  *  2 green    A+B blend                 3 cyan     A+B screen-stationary shadow hold
  *  4 blue     A+B optical-flow fusion   5 yellow   A+B confidence ramp / nearer snap
@@ -1131,7 +1131,7 @@ void main()
         outRgb = near0, dbg = 13;
     if (drawn)
         outRgb = drawnRgb, dbg = 13;
-    /* the masks made visible (bit 13, /data/ps5-fg-uimaskdebug): the nearer frame's UI pixels magenta, moved UI cyan */
+    /* the masks made visible (bit 13, /data/ps5-mvfg/ps5-fg-uimaskdebug): the nearer frame's UI pixels magenta, moved UI cyan */
     if ((pc.flags & 8192u) != 0u && drawn)
         outRgb = mix(outRgb, is_10bit() ? vec3(0.0, 166.0, 166.0) : vec3(0.0, 255.0, 255.0), 0.6);
     else if ((pc.flags & 8192u) != 0u && masks_for(pc.seq) && masks_for(pc.seq - 1u) && !gone &&

@@ -23,7 +23,7 @@ MAP="/tmp/g6-module.map"
 O=/tmp/g6mod/lsfg; rm -rf "$O"; mkdir -p "$O"
 
 CFLAGS="-std=c++20 -O2 -march=znver2 -msse4.1 -mavx2 -mno-vzeroupper -fno-exceptions -fPIC -fvisibility=hidden \
-  -ffunction-sections -fdata-sections -DORBIS_VULKAN -I$VULKAN_INC -I$LSFG_DIR -I$HERE/vkloader"
+  -ffunction-sections -fdata-sections -DORBIS_VULKAN -I$VULKAN_INC -I$LSFG_DIR -I$HERE -I$HERE/vkloader"
 
 echo "=== compile LSFG sources ==="
 for f in lossless_dll lsfg_alpha lsfg_backend lsfg_beta lsfg_chain lsfg_common lsfg_delta lsfg_gamma \
@@ -54,7 +54,7 @@ echo "=== pie link ==="
 mkdir -p "$O/driver"
 cp "$VK/lib/libps5vk.ps5.a" "$O/driver/libps5vk.ps5.a"
 "$OBJCOPY" --redefine-sym vkGetInstanceProcAddr=ps5vk_driver_vkGetInstanceProcAddr "$O/driver/libps5vk.ps5.a"
-# the prebuilt driver's logs (/data/ps5-*.txt) go to /data/ps5-framegen-logs with everything else: its open and
+# the prebuilt driver's logs (/data/ps5-mvfg/logs/ps5-*.txt) go to /data/ps5-mvfg/logs with everything else: its open and
 # fopen become the module's wrappers (lsfg_test.cpp: ps5fg_log_open / ps5fg_log_fopen), which pass other paths through
 cp "$VK/lib/libpsbc_driver.ps5.a" "$O/driver/libpsbc_driver.ps5.a"
 for a in "$O/driver/libps5vk.ps5.a" "$O/driver/libpsbc_driver.ps5.a"; do

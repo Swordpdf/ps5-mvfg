@@ -64,12 +64,13 @@ _Static_assert(PS5VK_SPLIT_KIND_COUNT == 14, "ps5vk_queue_profile.split_kinds ho
 
 #include <fcntl.h>
 #include <unistd.h>
+#include "../native/ps5mvfg_paths.h"
 
 /* the game bring-up (M3d): the reason a queue step failed, fd-level - Mesa's log does not
  * reach the console klog inside the title, so vk_queue_set_lost's message is invisible. */
 static void ps5vk_queue_dbg(const char *what, unsigned value)
 {
-   int fd = open("/data/ps5-lsfg-agc.txt", O_WRONLY | O_CREAT | O_APPEND, 0777);
+   int fd = open(PS5MVFG_LOG("ps5-lsfg-agc.txt"), O_WRONLY | O_CREAT | O_APPEND, 0777);
    if (fd >= 0) {
       (void)!write(fd, what, strlen(what));
       (void)!write(fd, " 0x", 3);
@@ -89,7 +90,7 @@ static void ps5vk_queue_dbg(const char *what, unsigned value)
  * unreachable inside the title). */
 static void ps5vk_lost_dbg(const char *file, int line)
 {
-   int fd = open("/data/ps5-lsfg-agc.txt", O_WRONLY | O_CREAT | O_APPEND, 0777);
+   int fd = open(PS5MVFG_LOG("ps5-lsfg-agc.txt"), O_WRONLY | O_CREAT | O_APPEND, 0777);
    if (fd >= 0) {
       char msg[96];
       int n = snprintf(msg, sizeof(msg), "LOST %s:%d\n", file, line);
@@ -294,7 +295,7 @@ ps5vk_queue_dump_hang(struct ps5vk_queue *queue, const struct ps5vk_queue_batch 
    /* the game bring-up (M3d): the title's environ cannot be extended, so the dump is
     * always on in this build with a fixed prefix. */
    if (prefix == NULL || prefix[0] == '\0')
-      prefix = "/data/ps5-hang";
+      prefix = PS5MVFG_LOG("ps5-hang");
    /* pcsx2-vk (vk-285-113): the true index of the hung step, which step_count
     * (capped at PS5VK_MAX_SUBMISSION_STEPS) cannot give. */
    const uint32_t hung_step = queue->step_total > 0 ? queue->step_total - 1 : 0;

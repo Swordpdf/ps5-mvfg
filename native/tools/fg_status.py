@@ -1,4 +1,4 @@
-"""Print the 40->120 loop's live counters (/data/ps5-lsfg-run.txt) and the latest timing line, over FTP (read-only).
+"""Print the 40->120 loop's live counters (/data/ps5-mvfg/logs/ps5-lsfg-run.txt) and the latest timing line, over FTP (read-only).
 
 usage: python -I fg_status.py [--host <console-ip>]
 """
@@ -7,6 +7,7 @@ import ftplib
 import io
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # localcfg is next to this script (-I leaves it off sys.path)
+import ps5mvfg_paths
 import localcfg  # noqa: E402 - console address and local paths: env vars or native/tools/local.json (not in git)
 
 ap = argparse.ArgumentParser()
@@ -21,7 +22,7 @@ f.set_pasv(True)
 for name in ("ps5-lsfg-run.txt", "ps5-timing.txt"):
     buf = io.BytesIO()
     try:
-        f.retrbinary("RETR /data/" + name, buf.write)
+        f.retrbinary("RETR " + ps5mvfg_paths.log(name), buf.write)
     except ftplib.all_errors as e:
         print(f"{name}: {e}")
         continue

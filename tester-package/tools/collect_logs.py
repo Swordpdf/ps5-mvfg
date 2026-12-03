@@ -1,9 +1,11 @@
 """Collect the ps5-fg logs from the console (FTP, read-only) into a zip next to this script, to send back with your
-report. It takes the text logs in /data (ps5-*.txt) and lists the settings; nothing on the console is changed.
+report. It takes the text logs in /data/ps5-mvfg/logs and lists the settings in /data/ps5-mvfg; nothing on the console
+is changed.
 
 usage: python collect_logs.py <console-ip> [--port 2121]
 """
 import ftplib, io, os, sys, time, zipfile
+import ps5mvfg_paths
 
 if len(sys.argv) < 2:
     sys.exit(__doc__)
@@ -13,11 +15,10 @@ f = ftplib.FTP()
 f.connect(host, port, timeout=20)
 f.login()
 f.set_pasv(True)
-lines = []
-f.retrlines("LIST /data", lines.append)
-entries = [(l[0], l.split()[-1], l.split()) for l in lines if l.strip()]
-flags = sorted(n[len("ps5-fg-"):] for t, n, _ in entries if t == "d" and n.startswith("ps5-fg-"))
-logs = [n for t, n, _ in entries if t != "d" and n.startswith("ps5-") and n.endswith(".txt")]
+flags = sorted(n[len("ps5-fg-"):] for line in ps5mvfg_paths.list_entries(f, ps5mvfg_paths.DATA)
+               for t, n in [(line[0], line.split()[-1])] if t == "d" and n.startswith("ps5-fg-"))
+logs = [line.split()[-1] for line in ps5mvfg_paths.list_entries(f, ps5mvfg_paths.LOGS)
+        if line.strip() and line[0] != "d" and line.split()[-1].endswith(".txt")]
 here = os.path.dirname(os.path.abspath(__file__))
 zpath = os.path.join(here, "ps5-fg-logs-%s.zip" % time.strftime("%Y%m%d-%H%M%S"))
 with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
@@ -25,7 +26,7 @@ with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
     for n in logs:
         b = io.BytesIO()
         try:
-            f.retrbinary("RETR /data/" + n, b.write)
+            f.retrbinary("RETR " + ps5mvfg_paths.log(n), b.write)
         except ftplib.all_errors as e:
             print("skipped", n, e)
             continue

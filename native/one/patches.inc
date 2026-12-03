@@ -1,8 +1,8 @@
 /* patches.inc (included by ps5fg.c) - the game patches of patches/PPSA38500.xml, applied by this payload at launch, so
- * the PS Patch System is not needed for them. Each one is switched on by /data/ps5-fg-patch-<id> (the in-game menu's
+ * the PS Patch System is not needed for them. Each one is switched on by /data/ps5-mvfg/ps5-fg-patch-<id> (the in-game menu's
  * "Game patches" page writes them; they apply at the next launch):
  *   fps-unlock | fps-40 | fps-full (one of the three), noblur, pssr-off, fpscounter, weather, gpumem (base PS5); closefix is
- *   on unless /data/ps5-fg-patch-closefix-off (v0.7: no menu row).
+ *   on unless /data/ps5-mvfg/ps5-fg-patch-closefix-off (v0.7: no menu row).
  * Then the players' own XML patches (user_patches.inc), in the same stop.
  * m2inj calls one_patch_game (M2INJ_PATCH) once for a new game process, before anything else - before the game check,
  * which then sees "PSSR off" as the 13.00 backport has it (as native/patch/pssroff.elf does).
@@ -34,11 +34,11 @@ static int gp_model(int64_t *mib) {
     return dms < GP_DMS_PLAUSIBLE ? GP_MODEL_UNKNOWN : dms < GP_DMS_BASE_MAX ? GP_MODEL_BASE : GP_MODEL_PRO;
 }
 
-/* PSSR ON (/data/ps5-fg-keep-pssr - experimental, no menu item in v0.5: not yet confirmed on a copy that keeps PSSR;
+/* PSSR ON (/data/ps5-mvfg/ps5-fg-keep-pssr - experimental, no menu item in v0.5: not yet confirmed on a copy that keeps PSSR;
  * the owner's 13.00 backport took it out, see below): the game keeps its PSSR upscaler and frame generation reads
  * the motion vectors from PSSR's apply instead of the fallback's (#73 / #36: the same inputs, 1440p colour, depth and
  * vectors). Three things follow at launch:
- *  - no automatic "PSSR off" (a switched-on /data/ps5-fg-patch-pssr-off is overruled too, and said so);
+ *  - no automatic "PSSR off" (a switched-on /data/ps5-mvfg/ps5-fg-patch-pssr-off is overruled too, and said so);
  *  - a copy whose PSSR check is already off (the PS Patch System's "PSSR off") gets the check's first 3 bytes back -
  *    only when its other 13 bytes are the original stub's and the import slot it jumps through is filled (a system
  *    library, or the stub's own lazy-binding path). The owner's 13.00 backport goes further: its import slot is fixed
@@ -55,12 +55,12 @@ static const uint8_t GP_PSSR_ORIG[16] = {0xff, 0x25, 0x0a, 0x33, 0x48, 0x01, 0x6
 static const uint8_t GP_PSSR_OFF[3] = {0x31, 0xc0, 0xc3};                               /* xor eax,eax; ret */
 /* PSSR at 35 % (bsk, #164, 2026-12-02): on a Pro whose copy keeps PSSR, PSSR is kept by default and the two built-in
  * patches that give its 1344x756 internal picture and the frame rate ("pssr-35", "ps5-preset") go on by themselves -
- * frame generation runs at that size (the render size is read live, #157). /data/ps5-fg-nopssr turns PSSR off as
- * before: the game's own upscaler at its own size, as v0.8; /data/ps5-fg-patch-pssr-35-off and -ps5-preset-off leave
+ * frame generation runs at that size (the render size is read live, #157). /data/ps5-mvfg/ps5-fg-nopssr turns PSSR off as
+ * before: the game's own upscaler at its own size, as v0.8; /data/ps5-mvfg/ps5-fg-patch-pssr-35-off and -ps5-preset-off leave
  * one out. A base PS5, or a copy without PSSR, runs as v0.8. */
 static int gp_keep_pssr(void) {
     struct stat st;
-    return stat("/data/ps5-fg-nopssr", &st) != 0;
+    return stat("/data/ps5-mvfg/ps5-fg-nopssr", &st) != 0;
 }
 /* read-only, before anything is written: can PSSR be live at this launch? (say: log the finding) */
 enum { GP_PSSR_UNREADABLE = -2, GP_PSSR_NO = -1, GP_PSSR_LIVE = 0, GP_PSSR_RESTORE = 1 };
@@ -115,7 +115,7 @@ static void gp_pssr_restore(pid_t pid, uintptr_t base) {
 
 static int gp_on(const char *id) {
     char p[64];
-    snprintf(p, sizeof(p), "/data/ps5-fg-patch-%s", id);
+    snprintf(p, sizeof(p), "/data/ps5-mvfg/ps5-fg-patch-%s", id);
     struct stat st;
     return stat(p, &st) == 0;
 }
@@ -124,9 +124,9 @@ static int gp_is_fps(const char *id) {
 }
 
 /* the players' presets for the in-game menu (m3b3/menu.inc): the module cannot list a folder, so the .txt files of
- * /data/ps5-fg-presets/ (the first 10 by name) go to /data/ps5-fg-preset-list.txt here, a name a line, at launch */
-#define GP_PRESET_DIR "/data/ps5-fg-presets"
-#define GP_PRESET_LIST "/data/ps5-framegen-logs/ps5-fg-preset-list.txt"
+ * /data/ps5-mvfg/ps5-fg-presets/ (the first 10 by name) go to /data/ps5-mvfg/ps5-fg-preset-list.txt here, a name a line, at launch */
+#define GP_PRESET_DIR "/data/ps5-mvfg/ps5-fg-presets"
+#define GP_PRESET_LIST "/data/ps5-mvfg/logs/ps5-fg-preset-list.txt"
 #define GP_PRESET_MAX 10
 static int gp_name_cmp(const void *a, const void *b) {
     return strcmp((const char *)a, (const char *)b);
@@ -190,22 +190,22 @@ static const struct gp_res_profile GP_RES_PROFILES[4] = {
     {"fast", "Fast (55%, 2112x1188)", 0x3f0ccccdu /* 0.55f */, 2112u, 1188u},
     {"perf", "Perf (52%, 1984x1116)", 0x3f044674u /* (31 + 0.002) / 60 */, 1984u, 1116u},
 };
-/* a test size: /data/ps5-fg-profile-s<NN> (NN 27..40) renders at NN/60 of 4K - the steps that keep both sides a
+/* a test size: /data/ps5-mvfg/ps5-fg-profile-s<NN> (NN 27..40) renders at NN/60 of 4K - the steps that keep both sides a
  * multiple of 4 (31: 1984x1116, 32: 2048x1152). Returned as GP_RES_CUSTOM + NN; checked before the menu's rows. */
 #define GP_RES_CUSTOM 100
 static int gp_res_profile_want(void) {
     struct stat st;
     for (int nn = 27; nn <= 40; nn++) {
         char p[48];
-        snprintf(p, sizeof(p), "/data/ps5-fg-profile-s%d", nn);
+        snprintf(p, sizeof(p), "/data/ps5-mvfg/ps5-fg-profile-s%d", nn);
         if (stat(p, &st) == 0)
             return GP_RES_CUSTOM + nn;
     }
-    if (stat("/data/ps5-fg-profile-perf", &st) == 0)
+    if (stat("/data/ps5-mvfg/ps5-fg-profile-perf", &st) == 0)
         return 3;
-    if (stat("/data/ps5-fg-profile-fast", &st) == 0)
+    if (stat("/data/ps5-mvfg/ps5-fg-profile-fast", &st) == 0)
         return 2;
-    if (stat("/data/ps5-fg-profile-balanced", &st) == 0)
+    if (stat("/data/ps5-mvfg/ps5-fg-profile-balanced", &st) == 0)
         return 1;
     return 0;
 }
@@ -301,7 +301,7 @@ int one_patch_game(int pid) {
     int pssr = GP_PSSR_NO;
     if (keep && model != GP_MODEL_BASE) {
         if (!said)
-            out("PSSR: kept by default on a Pro (PSSR at 35 %%, frame generation at its 1344x756; /data/ps5-fg-nopssr "
+            out("PSSR: kept by default on a Pro (PSSR at 35 %%, frame generation at its 1344x756; /data/ps5-mvfg/ps5-fg-nopssr "
                 "turns PSSR off)\n");
         pssr = gp_pssr_plan((pid_t)pid, base, !said);
         if (pssr == GP_PSSR_UNREADABLE)
@@ -335,33 +335,33 @@ int one_patch_game(int pid) {
             } else if (!want[i] && !off) {
                 want[i] = 1;
                 if (!said)
-                    out("game patches: \"%s\" on by default in this build (/data/ps5-fg-patch-%s-off turns it off)\n",
+                    out("game patches: \"%s\" on by default in this build (/data/ps5-mvfg/ps5-fg-patch-%s-off turns it off)\n",
                         GP_PATCHES[i].name, id);
             }
         }
-        /* the close game fix: on unless /data/ps5-fg-patch-closefix-off (no menu row since v0.7 - it only fixes
+        /* the close game fix: on unless /data/ps5-mvfg/ps5-fg-patch-closefix-off (no menu row since v0.7 - it only fixes
          * the hang / CE-108255-1 when the game is closed from the PS menu after loading a save) */
         if (strcmp(id, "closefix") == 0 && !want[i] && !gp_on("closefix-off")) {
             want[i] = 1;
             if (!said)
-                out("game patches: \"%s\" on by default (/data/ps5-fg-patch-closefix-off turns it off)\n",
+                out("game patches: \"%s\" on by default (/data/ps5-mvfg/ps5-fg-patch-closefix-off turns it off)\n",
                     GP_PATCHES[i].name);
         }
-        /* PSSR off, always (unless /data/ps5-fg-keep-pssr): frame generation reads its motion vectors from the
+        /* PSSR off, always (unless /data/ps5-mvfg/ps5-fg-keep-pssr): frame generation reads its motion vectors from the
          * non-PSSR upscaler by default, and with PSSR live a Pro has ~1 GiB less free after the game's GPU block (a
          * tester's 13.00 Pro with the stock code: 24 MiB left, our module's memory failed, black screen). A copy that
          * already has it (a backport, the PS Patch System) is left as it is. */
         if (strcmp(id, "pssr-off") == 0) {
             if (keep) {
                 if (want[i] && !said)
-                    out("game patches: \"%s\" is switched on, but /data/ps5-fg-keep-pssr is there - not applied\n",
+                    out("game patches: \"%s\" is switched on, but /data/ps5-mvfg/ps5-fg-keep-pssr is there - not applied\n",
                         GP_PATCHES[i].name);
                 want[i] = 0;
             } else if (!want[i]) {
                 want[i] = 1;
                 if (!said)
                     out("game patches: \"%s\" switched on automatically (frame generation uses the non-PSSR upscaler; "
-                        "/data/ps5-fg-keep-pssr turns this off, experimental)\n", GP_PATCHES[i].name);
+                        "/data/ps5-mvfg/ps5-fg-keep-pssr turns this off, experimental)\n", GP_PATCHES[i].name);
             }
         }
         n += want[i];

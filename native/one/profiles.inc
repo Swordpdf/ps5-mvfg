@@ -1,11 +1,11 @@
-/* profiles.inc - settings profiles: a named set of the /data/ps5-fg-* switches, applied in one step.
+/* profiles.inc - settings profiles: a named set of the /data/ps5-mvfg/ps5-fg-* switches, applied in one step.
  *
  * A profile lists the switches that are ON; applying it also removes every other SETTINGS switch (the ones the in-game
  * menu writes), so the console ends up with exactly the profile's settings. Diagnostics (testpad, capture, ...), the
  * players' XML entries (xml-*) and the lock files are never touched.
  *
  * When a profile is applied (at this payload's start, before the launch hook reads the patches' switches):
- *   - on request: the folder /data/ps5-fg-profile-<id> exists -> that profile is applied and the folder removed;
+ *   - on request: the folder /data/ps5-mvfg/ps5-fg-profile-<id> exists -> that profile is applied and the folder removed;
  *   - by itself: no SETTINGS switch is set at all -> the built-in profile for this console model and firmware: the
  *     11.60 Pro's working profile, else "default" (v0.9 TEST 4: the game's motion blur off, as every preset has it).
  *     The menu always leaves the generator's and the HUD's switches, so "no settings" means the menu never wrote here:
@@ -18,11 +18,11 @@
 #define FG_PROFILE_ROOT "/data"
 #endif
 #ifndef FG_PROFILE_MARK
-#define FG_PROFILE_MARK "/data/ps5-framegen-logs/ps5-fg-profile.txt"
+#define FG_PROFILE_MARK "/data/ps5-mvfg/logs/ps5-fg-profile.txt"
 #endif
 #define FG_PROFILE_MAX_ON 16
 struct fg_profile {
-    const char *id;    /* the folder is /data/ps5-fg-profile-<id> */
+    const char *id;    /* the folder is /data/ps5-mvfg/ps5-fg-profile-<id> */
     const char *title; /* for the log */
     int model;         /* GP_MODEL_PRO / GP_MODEL_BASE; GP_MODEL_UNKNOWN = any */
     uint32_t fw;       /* 0x11600000 = 11.60 (the low 16 bits are ignored); 0 = any */
@@ -47,7 +47,7 @@ static const struct fg_profile FG_PROFILES[] = {
      {"patch-fps-40", "patch-120hz", "patch-noblur", "patch-skipintro", "patch-closefix", "nosuspend", NULL}},
     /* any other console (v0.9 TEST 4): the stock defaults with the game's motion blur off, as every preset has it -
      * blur smears what moves, and frame generation makes ghosts of it. Its id is not balanced / fast / perf / s<NN>:
-     * /data/ps5-fg-profile-<those> are the launch resolution's switches (patches.inc) */
+     * /data/ps5-mvfg/ps5-fg-profile-<those> are the launch resolution's switches (patches.inc) */
     {"default", "Default - motion blur off", GP_MODEL_UNKNOWN, 0u, {"patch-noblur", NULL}},
 };
 #define FG_PROFILE_N (sizeof(FG_PROFILES) / sizeof(FG_PROFILES[0]))
@@ -117,7 +117,7 @@ static void fg_profiles(int model, uint32_t fw) {
                 close(fd);
             }
             out("profile: this console has settings of its own: left as they are (a profile is applied with the folder "
-                "/data/ps5-fg-profile-<id>; built in: %s, %s)\n",
+                "/data/ps5-mvfg/ps5-fg-profile-<id>; built in: %s, %s)\n",
                 FG_PROFILES[0].id, FG_PROFILES[FG_PROFILE_N - 1].id);
             return;
         }

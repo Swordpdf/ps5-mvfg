@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Make the driver's hang dump ALWAYS ON in this build: default the prefix to
-/data/ps5-hang when PS5VK_HANG_DUMP is unset (the game's environ can't be extended)."""
+/data/ps5-mvfg/logs/ps5-hang when PS5VK_HANG_DUMP is unset (the game's environ can't be extended)."""
+import ps5mvfg_paths
 import os
 import sys
 
@@ -14,9 +15,9 @@ new = '''   const char *prefix = getenv("PS5VK_HANG_DUMP");
    /* the game bring-up (M3d): the title's environ cannot be extended, so the dump is
     * always on in this build with a fixed prefix. */
    if (prefix == NULL || prefix[0] == '\\0')
-      prefix = "/data/ps5-hang";'''
+      prefix = "/data/ps5-mvfg/logs/ps5-hang";'''
 
 n = text.count(old)
 assert n == 1, f"anchor matched {n}x"
 open(path, "w").write(text.replace(old, new))
-print("hang dump now always-on at /data/ps5-hang")
+print('hang dump now always-on at ' + log('ps5-hang'))

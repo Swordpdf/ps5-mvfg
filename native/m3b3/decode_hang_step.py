@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""decode_hang_step.py - read a ps5vk hang dump (.bin from /data/ps5-hang.bin) and decode the
+"""decode_hang_step.py - read a ps5vk hang dump (.bin from /data/ps5-mvfg/logs/ps5-hang.bin) and decode the
 hung step: each dispatch's program address, workgroup, grid, RSRC words, and every descriptor
 in the tables its user data points at (GFX10 image T#, buffer V#, sampler S#).
 
@@ -7,6 +7,7 @@ With the per-dispatch split driver (patch_driver_dispatchsplit.py) the hung step
 one dispatch, so this names the pass that never completes and what it binds.
 Usage: python3 -I decode_hang_step.py hang.bin [--words N]   (N table dwords per pointer, default 64)
 """
+import ps5mvfg_paths
 import struct
 import sys
 

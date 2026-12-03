@@ -7,5 +7,5 @@ REPO="$(cd "$HERE/../../.." && pwd)"
 CC=${CC:-cc}
 B=$(mktemp -d); trap 'rm -rf "$B"' EXIT
 "$CC" -std=c11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -o "$B/user_patches_test" \
-  "$HERE/user_patches_test.c"
+  -I"$HERE/../.." "$HERE/user_patches_test.c"
 "$B/user_patches_test" "$REPO/patches/PPSA38500.xml"

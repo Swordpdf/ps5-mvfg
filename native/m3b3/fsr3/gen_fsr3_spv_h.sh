@@ -37,7 +37,7 @@ for i in "${!PASSES[@]}"; do
   extra=()
   if [ "$i" = 15 ]; then extra=(-DHW_HDR=1); fi
   if [ "$i" = 16 ]; then extra=(-DHW_HDR=0); fi
-  glslangValidator -V --target-env vulkan1.1 "${extra[@]}" -o "$out.raw" "$src" > "$log" || { cat "$log"; exit 1; }
+  glslangValidator -V --target-env vulkan1.1 ${extra[@]+"${extra[@]}"} -o "$out.raw" "$src" > "$log" || { cat "$log"; exit 1; }
   spirv-opt -Os --strip-debug --target-env=vulkan1.1 "$out.raw" -o "$out"
   spirv-val --target-env vulkan1.1 "$out"
 done

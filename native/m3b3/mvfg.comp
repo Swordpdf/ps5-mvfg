@@ -59,13 +59,13 @@ layout(push_constant) uniform PC
     float t1;
     float t;     // resolve: this one's time
     uint half_;  // resolve / pyramid: which time (0, 1)
-    uint hud_mask; // resolve: bit 0 = the fixed HUD rectangles are not interpolated (/data/ps5-fg-nohudmask turns it
+    uint hud_mask; // resolve: bit 0 = the fixed HUD rectangles are not interpolated (/data/ps5-mvfg/ps5-fg-nohudmask turns it
                    //   off); bit 1 = the display buffers are 10-bit (HDR output): see px(); bit 3 = copy mode;
-                   //   bit 4 = the boxes are always on (/data/ps5-fg-hudalways; off by default), the
+                   //   bit 4 = the boxes are always on (/data/ps5-mvfg/ps5-fg-hudalways; off by default), the
                    //   minimap's with its full rectangle, and pass 7's minimap / compass check is skipped;
                    //   the UI masks (phase 2) use bits 9..11 (5..8 are other PRs': #107, #75): bit 9 = the exact
                    //   masks, bit 10 = their debug tint, bit 11 = HDR output (pass 7's self-check), bit 12 = UI that moves with
-                   //   the world is moved (PASS 11; /data/ps5-fg-nouimotion turns it off)
+                   //   the world is moved (PASS 11; /data/ps5-mvfg/ps5-fg-nouimotion turns it off)
     uint stale;  // snap: bit 0 = the game sent no new motion lately (a menu: its upscaler does not run) -> tag STALE;
                  //       bit 1 = this frame starts a camera cut (the game reset its upscaler's history) -> tag CUT
     uint rw;     // the render size of the slot this pass reads (pass 0: the one it writes), at most RW x RH;
@@ -1041,7 +1041,7 @@ void main()
      * detail in a pan (console captures, 11.60, PSSR 35 %; 64-76 % with the two samples blended). The read position
      * is pulled towards the nearest texel's centre - its fraction through a smoothstep, four times - so most pixels read
      * (nearly) one texel and only those close to half-way mix two: the same single filtered read, no jagged edges.
-     * Positions for the tests below (UI, depth) stay the true ones. /data/ps5-fg-blend2 (bit 5) reads as before. */
+     * Positions for the tests below (UI, depth) stay the true ones. /data/ps5-mvfg/ps5-fg-blend2 (bit 5) reads as before. */
     vec2 rqA = qA, rqB = qB;
     if ((pc.hud_mask & 32u) == 0u)
     {
@@ -1228,7 +1228,7 @@ void main()
         /* (the same test against this pixel's own value in the nearer real frame where the partner sample is off the
          * screen - a fast pan near the screen's edge: there the marked sample came through with nothing to compare
          * it with, and copies of the money's icon rings stood beside them, console captures at 156 px a frame) */
-        const bool mk = (pc.hud_mask & 8192u) == 0u; /* bit 13: /data/ps5-fg-nouiover (bit 9 in #164; #138 has 9) */
+        const bool mk = (pc.hud_mask & 8192u) == 0u; /* bit 13: /data/ps5-mvfg/ps5-fg-nouiover (bit 9 in #164; #138 has 9) */
         const float nra = pc.t < 0.5 ? texelFetch(frameA, p, 0).a * 255.0 : texelFetch(frameB, p, 0).a * 255.0;
         const float refA = inB ? cB.a : nra, refB = inA ? cA.a : nra;
         /* (exactly: a texel under the read that the world did not write, and more mark than the partner has) */
@@ -1276,7 +1276,7 @@ void main()
      * resampled pixels that do not line up exactly loses the fine grain: console captures, 11.60, PSSR 35 %, driving -
      * the generated frames had 56-80 % of the real frames' detail in every band of the picture (v0.8's own figure,
      * a slow pan at 1440p: 0.83), sharp / soft / soft forty times a second: the "blur" at the bottom and top of the
-     * screen. One sample keeps what the resampling leaves. /data/ps5-fg-blend2 (bit 5) blends as before. */
+     * screen. One sample keeps what the resampling leaves. /data/ps5-mvfg/ps5-fg-blend2 (bit 5) blends as before. */
     const float wBoth = (pc.hud_mask & 32u) != 0u ? 1.0 - pc.t : (pc.t < 0.5 ? 1.0 : 0.0);
     float wA = (visA && visB) ? wBoth : (visA ? 1.0 : (visB ? 0.0 : (hole && inA ? 1.0 : 1.0 - pc.t)));
     /* visible in neither frame (what is left after pass 8): not a blend (a see-through double image), and not always
@@ -1520,7 +1520,7 @@ void main()
      * them moves at the generated rate (before: only pixels at full mark were held, the edges were warped with
      * whatever passed behind - text shimmering over foliage, owner 2026-12-02). Not where the other frame's piece is
      * itself marked or blown out (a slow pan: still inside the same glyph; a white sky): the rule below. One more
-     * bilinear read, on the pixels the UI touches only. /data/ps5-fg-nouiover (bit 9) leaves it out. */
+     * bilinear read, on the pixels the UI touches only. /data/ps5-mvfg/ps5-fg-nouiover (bit 9) leaves it out. */
     bool ui_done = false;
     if (marks && (pc.hud_mask & 8192u) == 0u && length(m) > 2.0 && !(strip || mapHold) && nr.a > 0.5 &&
         abs(nr.a - 85.0) > 0.5 && abs(nr.a - 170.0) > 0.5 && !(map_up && on_minimap(c, 34.0)))
@@ -1584,7 +1584,7 @@ void main()
         o = pc.t < 0.5 ? a0 : b0;
     if (drawn)
         o = drawn_c;
-    /* the masks made visible (bit 10, /data/ps5-fg-uimaskdebug): the nearer real frame's UI pixels tinted magenta in the
+    /* the masks made visible (bit 10, /data/ps5-mvfg/ps5-fg-uimaskdebug): the nearer real frame's UI pixels tinted magenta in the
      * generated frames - with the masks on or not, whenever both slots hold their frames; moved UI (bit 12) cyan */
     if ((pc.hud_mask & 1024u) != 0u && drawn)
         o.rgb = mix(o.rgb, hdr() ? vec3(0.0, 166.0, 166.0) : vec3(0.0, 255.0, 255.0), 0.6);

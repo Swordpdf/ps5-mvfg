@@ -9,10 +9,11 @@ are out of reach. This adds one exported function, next to ps5vk_debug_compute_b
          per-step ones run inside the game's process - the A/B is the point);
   bit 1: compute_barrier_off - no in-stream barrier after each compute dispatch (affects dispatches recorded
          from then on; item 13: it is what keeps the generated frames from warping where things move).
-The module (loop_label_multi.inc) maps /data/ps5-fg-nosuspend and /data/ps5-fg-nobarrier onto it.
+The module (loop_label_multi.inc) maps /data/ps5-mvfg/ps5-fg-nosuspend and /data/ps5-mvfg/ps5-fg-nobarrier onto it.
 
 Idempotent. Run in WSL:  python3 -I patch_driver_ps5flags.py ~/ps5hb-vk120/driver/ps5vk_queue.c
 """
+import ps5mvfg_paths
 import os
 import sys
 

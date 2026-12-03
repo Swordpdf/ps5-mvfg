@@ -24,7 +24,7 @@ bash "$HERE/build-testmod.sh" > /dev/null
 # 3. payloads
 for p in m3b2a m3b2b m3b2c; do
   rm -f "$HERE/$p.elf"
-  "$SDK/bin/prospero-clang" -Wall -Wextra -Werror -O2 -I"$HERE" -o "$HERE/$p.elf" "$HERE/$p.c" 2>&1 | grep -v 'no version information' || true
+  "$SDK/bin/prospero-clang" -Wall -Wextra -Werror -O2 -I"$HERE" -I"$HERE/.." -o "$HERE/$p.elf" "$HERE/$p.c" 2>&1 | grep -v 'no version information' || true
   test -s "$HERE/$p.elf" || { echo "BUILD FAILED: $p"; exit 1; }
   sha256sum "$HERE/$p.elf"
 done

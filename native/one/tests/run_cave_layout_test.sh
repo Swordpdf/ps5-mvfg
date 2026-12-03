@@ -6,5 +6,5 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CC=${CC:-cc}
 B=$(mktemp -d); trap 'rm -rf "$B"' EXIT
 "$CC" -std=c11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -o "$B/cave_layout_test" \
-  "$HERE/cave_layout_test.c"
+  -I"$HERE/../.." "$HERE/cave_layout_test.c"
 "$B/cave_layout_test"

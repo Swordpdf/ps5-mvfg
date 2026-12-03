@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Patch the ps5vk driver's recording-refusal logger to ALSO write the message fd-level to
-/data/ps5-lsfg-agc.txt (its stderr goes nowhere inside the game). The refusal names the Vulkan
+/data/ps5-mvfg/logs/ps5-lsfg-agc.txt (its stderr goes nowhere inside the game). The refusal names the Vulkan
 command and the reason - what the frame loop's DEVICE_LOST has been hiding."""
+import ps5mvfg_paths
 import os
 import sys
 
@@ -45,7 +46,7 @@ new_logger = '''   va_start(args, format);
       if ((size_t)n > sizeof(msg) - 2)
          n = (int)sizeof(msg) - 2;
       msg[n] = '\\n';
-      int fd = open("/data/ps5-lsfg-agc.txt", O_WRONLY | O_CREAT | O_APPEND, 0777);
+      int fd = open("/data/ps5-mvfg/logs/ps5-lsfg-agc.txt", O_WRONLY | O_CREAT | O_APPEND, 0777);
       if (fd >= 0) {
          (void)!write(fd, msg, (size_t)n + 1);
          close(fd);
@@ -55,4 +56,4 @@ new_logger = '''   va_start(args, format);
 sub(old_logger, new_logger)
 
 open(path, "w").write(text)
-print("patched ps5vk_cmd_buffer.c: recording refusals also write fd-level to /data/ps5-lsfg-agc.txt")
+print('patched ps5vk_cmd_buffer.c: recording refusals also write fd-level to ' + log('ps5-lsfg-agc.txt'))

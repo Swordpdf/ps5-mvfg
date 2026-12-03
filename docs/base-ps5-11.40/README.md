@@ -7,7 +7,7 @@ display, so it runs one generated frame per real frame (30 → 60).
 
 ## Results
 
-All rates are the module's own telemetry (`/data/ps5-lsfg-run.txt`); display output was not measured separately.
+All rates are the module's own telemetry (`/data/ps5-mvfg/logs/ps5-lsfg-run.txt`); display output was not measured separately.
 
 | Build | Output | Length | Game fps | Generated fps | Generated frames | Notes |
 | --- | --- | ---: | ---: | ---: | ---: | --- |
@@ -37,7 +37,7 @@ sessions link `driver/prebuilt`, which was built for 13.00 and runs on 11.40 unc
    maps its own device memory. The default 1.25 GiB pool is untested on a base PS5.
 5. **HDR.** MVFG detects 10-bit display buffers by itself (#8) and works with HDR on. The LSFG path does not: with HDR
    on, its generated frames flash green (the 2:10:10:10 words are blended as four bytes). Keep HDR off for LSFG.
-   (Later: the 120 build's LSFG can read and write the 10-bit words itself, opt-in with `/data/ps5-fg-lsfg-hdr`,
+   (Later: the 120 build's LSFG can read and write the 10-bit words itself, opt-in with `/data/ps5-mvfg/ps5-fg-lsfg-hdr`,
    `native/m3b3/lsfg_hdr.inc` - not tested on this console. The `VARIANT=60` payload is unchanged.)
 
 ## Found along the way
@@ -56,8 +56,8 @@ sessions link `driver/prebuilt`, which was built for 13.00 and runs on 11.40 unc
 
 ## Image quality (open)
 
-The artifacts are in the generated frames only: they go away with `/data/ps5-fg-hidegens`, and turning VRR off
-changes nothing. Captures (`/data/ps5-fg-capture`) show three kinds. In the HDR captures below the 10-bit values are
+The artifacts are in the generated frames only: they go away with `/data/ps5-mvfg/ps5-fg-hidegens`, and turning VRR off
+changes nothing. Captures (`/data/ps5-mvfg/ps5-fg-capture`) show three kinds. In the HDR captures below the 10-bit values are
 shown as their top 8 bits, so the pictures look flat.
 
 1. **Tile blocks.** Rectangles 128 rows tall are displaced or stale, with seams exactly on tile-row boundaries:

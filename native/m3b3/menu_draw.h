@@ -40,7 +40,7 @@
 #define G6_FSR3 1 /* PC menu_preview.cpp builds without g6_build_config.h */
 #endif
 
-/* ---- the items: each one maps to /data/ps5-fg-* switches (menu.inc). Four pages of them - the main page, Tuning,
+/* ---- the items: each one maps to /data/ps5-mvfg/ps5-fg-* switches (menu.inc). Four pages of them - the main page, Tuning,
  * Game patches and Upscaling, each showing only the rows that apply now (md_build_pages) - and one with the players'
  * own XML patches (built at run time, menu.inc). Circle goes back a page, or closes the menu on the main page. ---- */
 enum
@@ -53,7 +53,7 @@ enum
     IT_TUNING,  /* -> the tuning page */
     IT_PATCHES, /* -> the game patches page */
     IT_HUD,     /* tuning */
-    IT_UIMASK,  /* the exact UI masks (mvfg.inc): /data/ps5-fg-nouimask, /data/ps5-fg-uimaskdebug */
+    IT_UIMASK,  /* the exact UI masks (mvfg.inc): /data/ps5-mvfg/ps5-fg-nouimask, /data/ps5-mvfg/ps5-fg-uimaskdebug */
     IT_SCENE,
     IT_GUARD,
     IT_FLOW,
@@ -70,7 +70,7 @@ enum
     IT_RENDER,  /* upscaling: the render resolution, live */
     IT_UPSCALE, /* the main page: -> the upscaling page */
     IT_UPSCALER, /* upscaling: the upscaler the game uses (MD_UPS_*) */
-    IT_ANTILAG,  /* tuning: Anti-Lag 2-style pre-input pacer (/data/ps5-fg-antilag) */
+    IT_ANTILAG,  /* tuning: Anti-Lag 2-style pre-input pacer (/data/ps5-mvfg/ps5-fg-antilag) */
     IT_COUNT
 };
 /* the rows' values (a row's last name, past the ones a press steps through, is shown only: switches set by hand that
@@ -137,8 +137,8 @@ enum
 enum
 {
     UPS_OFF,  /* the game's upscaler as shipped: no hook in it (the default) */
-    UPS_TAA,  /* the game's own TAA upscaler, with the live render resolution (/data/ps5-fg-upscaler-taa) */
-    UPS_PSSR, /* PSSR, kept on a PS5 Pro (/data/ps5-fg-keep-pssr): shown only */
+    UPS_TAA,  /* the game's own TAA upscaler, with the live render resolution (/data/ps5-mvfg/ps5-fg-upscaler-taa) */
+    UPS_PSSR, /* PSSR, kept on a PS5 Pro (/data/ps5-mvfg/ps5-fg-keep-pssr): shown only */
     UPS_COUNT
 };
 #define MD_UPS_PICK 2
@@ -146,7 +146,7 @@ static const char *const MD_UPS_NAMES[UPS_COUNT] = {"OFF", "GAME TAA", "PSSR"};
 static const char *const MD_UPS_HELP[UPS_COUNT] = {
     "The game’s upscaler as shipped, nothing changed in it.\nEvery launch starts here (native 1440p).",
     "The game’s own TAA upscales from the render resolution\nbelow, until the game closes. OFF: native at once.",
-    "PSSR, kept on this PS5 Pro (/data/ps5-fg-keep-pssr).\nShown only: it cannot be changed here."};
+    "PSSR, kept on this PS5 Pro (/data/ps5-mvfg/ps5-fg-keep-pssr).\nShown only: it cannot be changed here."};
 /* OFF picked while a lower render runs and the game's reset did not take the launch render back */
 static const char *const MD_UPS_STUCK_HELP =
     "OFF at the next launch: the render could not go back\nwhile the game runs. Restart the game to apply.";
@@ -198,7 +198,7 @@ static const md_item MD_IT[IT_COUNT] = {
     {"⚡", "Auto-launch", 2, {"ON", "OFF"},
      "With the auto-launcher ELF. OFF: launches run without\nframe generation until it is started again."},
     {"◈", "Your XML patches", 0, {},
-     "Your own patches in the PS Patch System's XML format,\nfrom /data/ps5-fg-patches/ or its xml_prospero folder."},
+     "Your own patches in the PS Patch System's XML format,\nfrom /data/ps5-mvfg/ps5-fg-patches/ or its xml_prospero folder."},
     {"▦", "Output", 2, {"1440P", "4K"}, ""}, /* help: MD_OUT_HELP */
     {"◷", "Render resolution", 3, {"1440P", "1080P", "720P"}, /* from the launch render down (md_page_set) */
      "Below the output, the game’s TAA upscales: more fps, a\nsofter picture. Applies at once (a short hitch)."},

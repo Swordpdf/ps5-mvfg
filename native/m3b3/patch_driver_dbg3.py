@@ -4,6 +4,7 @@ dup2 is refused in the game's process, so stdio never reaches our capture file;
 open/write/close to /data works everywhere in this process (proven by crash.txt).
 Transforms the existing marker lines in place (uniform template) and inserts a
 per-file ps5vk_dbg() helper. Verifies counts: 9 markers in compute, 8 in pipeline."""
+import ps5mvfg_paths
 import os
 import re
 import sys
@@ -15,7 +16,7 @@ HELPER = '''
 /* [dbg] step marker: fd-level append to /data (no stdio: the title's dup2 is refused) */
 static void ps5vk_dbg(const char *what)
 {
-   int fd = open("/data/ps5-lsfg-dbg.txt", O_WRONLY | O_CREAT | O_APPEND, 0777);
+   int fd = open("/data/ps5-mvfg/logs/ps5-lsfg-dbg.txt", O_WRONLY | O_CREAT | O_APPEND, 0777);
    if (fd >= 0) {
       (void)!write(fd, what, strlen(what));
       (void)!write(fd, "\\n", 1);

@@ -22,6 +22,7 @@
 #include "ps5vk_private.h"
 
 #include <assert.h>
+#include "../native/ps5mvfg_paths.h"
 
 #include "util/u_atomic.h"
 #include "vk_alloc.h"
@@ -85,7 +86,7 @@ ps5vk_AllocateMemory(VkDevice _device, const VkMemoryAllocateInfo *pAllocateInfo
             (unsigned long long)pAllocateInfo->allocationSize, (unsigned long long)bytes,
             (unsigned long long)ceiling, (int)ps5vk_wide_memory(),
             (long long)sceKernelGetDirectMemorySize(), (unsigned)result, memory->direct.address);
-         int fd = open("/data/ps5-devmem.txt", O_WRONLY | O_CREAT | O_APPEND, 0777);
+         int fd = open(PS5MVFG_LOG("ps5-devmem.txt"), O_WRONLY | O_CREAT | O_APPEND, 0777);
          if (fd >= 0) { (void)!write(fd, b, (size_t)n); close(fd); }
       }
    }

@@ -83,12 +83,29 @@ The module build (`build-m3b3c.sh` → `setup.sh` → `build-lsfg.sh`) links the
 the owner's local `~/drv-203/ps5vk-133r57b-dbg` if present, otherwise this repo's `driver/prebuilt`. Set `VK` to
 point at a driver you built yourself.
 
+## Console files
+
+Everything this project writes lives in one folder:
+
+| Path | What |
+|---|---|
+| `/data/ps5-mvfg/` | settings flags (`ps5-fg-*`), runtime handshakes, locks, `ps5-fg-patches/` |
+| `/data/ps5-mvfg/logs/` | every log, dump and capture |
+| `/data/ps5-mvfg/ps5-lsfg/` | `Lossless.dll` and the loader's `module.img` |
+
+The layout is defined once in `native/ps5mvfg_paths.h` (C) and `native/tools/ps5mvfg_paths.py` (PC tools). The one
+outside path is read-only input from the PS Patch System: `/data/user/patches/xml_prospero/PPSA38500.xml`.
+
 ## Rebuilding the driver
 
 `driver/` is the full driver source. Compiling it into the archives needs its own tree (Mesa build system, the PS5
 graphics compiler, SDK bits) which is large and not included; the prebuilt archives in `driver/prebuilt/` are there
 so you can link the payload without that. If you want to rebuild the driver, start from `driver/Makefile` and the
-Mesa-derived layout.
+Mesa-derived layout, and build it against this repository's `driver/` so the shared header supplies the new paths.
+
+The shipped archives were built from a different tree, so they still held the old literals. `native/tools/
+patch_prebuilt_paths.py` rewrites those literals and the relocations that name them (idempotent; `--check` verifies
+no old path remains in an allocated section). Use it after updating `driver/prebuilt/`, or rebuild instead.
 
 ## Not included (and why)
 

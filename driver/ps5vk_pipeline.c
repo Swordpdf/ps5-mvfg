@@ -34,6 +34,7 @@
  * input, descriptor sets past the four this driver advertises, descriptor types
  * without a proven table entry, and pipelines without a vertex stage.
  */
+#include "../native/ps5mvfg_paths.h"
 
 #include "ps5vk_private.h"
 #include "ps5vk_debug.h"
@@ -58,7 +59,7 @@
 /* [dbg] step marker: fd-level append to /data (no stdio: the title's dup2 is refused) */
 static void ps5vk_dbg(const char *what)
 {
-   int fd = open("/data/ps5-lsfg-dbg.txt", O_WRONLY | O_CREAT | O_APPEND, 0777);
+   int fd = open(PS5MVFG_LOG("ps5-lsfg-dbg.txt"), O_WRONLY | O_CREAT | O_APPEND, 0777);
    if (fd >= 0) {
       (void)!write(fd, what, strlen(what));
       (void)!write(fd, "\n", 1);

@@ -19,6 +19,6 @@ file_size() { stat -c %s "$1" 2>/dev/null || stat -f %z "$1"; }
 sha256_short() { (sha256sum "$1" 2>/dev/null || shasum -a 256 "$1") | cut -c1-8; }
 [ -x "$SDK/bin/prospero-clang" ] || { echo "no ps5-payload-sdk at $SDK (set PS5_PAYLOAD_SDK)"; exit 1; }
 rm -f "$HERE/fwprobe.elf"
-"$SDK/bin/prospero-clang" -Wall -Wextra -Werror -O2 -I"$HERE" -I"$HERE/../one" -o "$HERE/fwprobe.elf" "$HERE/fwprobe.c"
+"$SDK/bin/prospero-clang" -Wall -Wextra -Werror -O2 -I"$HERE" -I"$HERE/../one" -I"$HERE/.." -o "$HERE/fwprobe.elf" "$HERE/fwprobe.c"
 test -s "$HERE/fwprobe.elf" || { echo "BUILD FAILED: fwprobe.elf"; exit 1; }
 echo "fwprobe.elf $(sha256_short "$HERE/fwprobe.elf") ($(file_size "$HERE/fwprobe.elf") bytes)"

@@ -1,4 +1,4 @@
-"""Fetch the frame capture (loop_label_inline.inc, /data/ps5-cap-*.raw) over FTP, detile it, and write PNGs.
+"""Fetch the frame capture (loop_label_inline.inc, /data/ps5-mvfg/logs/ps5-cap-*.raw) over FTP, detile it, and write PNGs.
 
 The images are the display layout: RGBA8 in ps5vk's 64KB_R_X tiles - 128x128 texels a 64 KiB tile, tiles in row-major
 order (30 a row for 3840 wide, 17 rows for 2176 high), a texel's offset inside its tile = x-part XOR y-part
@@ -16,6 +16,7 @@ import re
 import time
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # localcfg is next to this script (-I leaves it off sys.path)
+import ps5mvfg_paths
 import localcfg  # noqa: E402 - console address and local paths: env vars or native/tools/local.json (not in git)
 
 import numpy as np
@@ -66,17 +67,16 @@ f = ftplib.FTP()
 f.connect(a.host, 2121, timeout=60)
 f.login()
 f.set_pasv(True)
-lines = []
-f.retrlines("LIST /data", lines.append)
+lines = ps5mvfg_paths.list_entries(f, ps5mvfg_paths.LOGS)
 names = sorted(p[8] for p in (l.split(None, 8) for l in lines) if len(p) == 9 and re.match(r"ps5-cap-\d+-\d+-\w+\.raw$", p[8]))
 idx = io.BytesIO()
-f.retrbinary("RETR /data/ps5-cap-index.txt", idx.write)
+f.retrbinary('RETR ' + ps5mvfg_paths.log('ps5-cap-index.txt'), idx.write)
 open(os.path.join(out, "index.txt"), "wb").write(idx.getvalue())
 print(idx.getvalue().decode())
 sheet_items = []
 for name in names:
     buf = io.BytesIO()
-    f.retrbinary("RETR /data/" + name, buf.write)
+    f.retrbinary("RETR " + ps5mvfg_paths.log(name), buf.write)
     raw = buf.getvalue()
     stem = name[len("ps5-cap-"):-4]
     if len(raw) < W * H_ALLOC * 4:

@@ -19,7 +19,7 @@ O=/tmp/g6mod/vk; mkdir -p "$O"
 
 echo "=== compile testvk.c ==="
 sh "$CC" -std=c11 -O2 -march=znver2 -mavx2 -mno-vzeroupper -fPIC -fvisibility=hidden \
-  -ffunction-sections -fdata-sections -I"$VULKAN_INC" -c "$SRC" -o "$O/testvk.o"
+  -ffunction-sections -fdata-sections -I"$VULKAN_INC" -I"$SELF/.." -c "$SRC" -o "$O/testvk.o"
 
 echo "=== pie link (driver whole-archive + mesa-util + stubs + C++ runtime) ==="
 STUBS=$(find "$SDK/target/lib" -maxdepth 1 -name '*.so' ! -name 'libScePosixForWebKit.so' ! -name 'libSceGLSlimVSH.so' | sort)
