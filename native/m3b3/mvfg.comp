@@ -1926,7 +1926,14 @@ float her_part(vec2 r, ivec2 ri, out vec3 her)
     if (uimark(true, so - 0.5))
         return 0.0;
     her = s4k(frameB, so - 0.5);
-    return a;
+    /* the same point in A (where bm says it was) must look the same: a wrong vector at a vehicle's edge (the road's,
+     * taken for the car's) pasted the roof a few px above itself and the road over its lettering (base PS5 12.02
+     * captures, driving). Where they differ, the generator's pixel stays. */
+    const vec2 soA = (r + bm * pc.t + 0.5) * pc.s;
+    if (any(lessThan(soA, vec2(1.0))) || any(greaterThanEqual(soA, fsz - 1.0)))
+        return 0.0;
+    const vec3 dA = abs(her - s4k(frameA, soA - 0.5));
+    return a * (1.0 - smoothstep(0.06, 0.16, max(dA.r, max(dA.g, dA.b))));
 }
 /* ---- the head fix (LPZ Framegen v1.2.1's per-pixel check on her outline and around her, SDR + HDR) ---- */
 const uint GUARD_HEADFIX = 1u << 14;
@@ -2041,8 +2048,37 @@ bool head_fix(ivec2 o, vec2 r, ivec2 ri, vec3 G, out vec3 res)
     }
     return true;
 }
+/* UI keep's mark: SDR = the game's alpha (255 on its UI; the world 0 / 85 / 170), HDR = the exact UI masks */
+bool ukmark(bool b, ivec2 q)
+{
+    if ((pc.hud_mask & (2u | 2048u)) != 0u)
+        return uimark(b, vec2(q));
+    q = clamp(q, ivec2(0), textureSize(frameB, 0) - 1);
+    return (b ? texelFetch(frameB, q, 0) : texelFetch(frameA, q, 0)).a >= 0.86;
+}
 void main()
 {
+    if (pc.half_ == 6u)
+    {
+        /* UI keep (LSFG): LSFG estimates the motion of the finished picture, so text and HUD over a moving world are
+         * pulled with it (warped letters, doubled subtitles). Where frame A or B carries the game's UI mark (here or
+         * 2 px beside it), the generated pixel becomes the real frames' cross-fade at this frame's time. */
+        const ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+        const ivec2 osz = imageSize(outImg);
+        if (p.x >= osz.x || p.y >= osz.y)
+            return;
+        bool ui = false;
+        for (int j = 0; j < 5 && !ui; ++j)
+        {
+            const ivec2 q = p + (j == 0 ? ivec2(0) : ivec2(j == 1 ? 2 : j == 2 ? -2 : 0, j == 3 ? 2 : j == 4 ? -2 : 0));
+            ui = ukmark(false, q) || ukmark(true, q);
+        }
+        if (!ui)
+            return;
+        const vec3 c = mix(gtexel(frameA, p), gtexel(frameB, p), clamp(pc.t, 0.0, 1.0));
+        imageStore(outImg, p, genc(c, gunpack(imageLoad(outImg, p)).a));
+        return;
+    }
     /* only a fresh slot: frame j's own motion and depth (not a menu's left-over motion, not a camera cut) */
     if (tags.tag[slot_of(pc.seq)] != pc.seq)
         return;
