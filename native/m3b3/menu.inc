@@ -470,9 +470,10 @@ struct mt_preset
     char name[20];
     char file[48];
     int8_t v[IT_COUNT]; /* -1: not set */
+    int style;          /* 0 Aera, 1 Retro neon */
 };
-static mt_preset g_mt[1 + MT_USER_MAX];
-static volatile int g_mt_n = 1;     /* LUXURY + the players' own */
+static mt_preset g_mt[2 + MT_USER_MAX];
+static volatile int g_mt_n = 2;     /* LUXURY + RETRO + the players' own */
 static volatile int g_mt_pick = 0;  /* the preset applied last (-1: custom) */
 static volatile bool g_mt_custom = false;
 static volatile uint32_t g_mt_values = 0; /* bump on a theme change: the worker writes the active file */
@@ -614,16 +615,21 @@ static void mt_build_pages(void);
 
 static void mt_load(void)
 {
-    g_mt_n = 1;
+    g_mt_n = 2;
     memset(&g_mt[0], 0, sizeof(g_mt[0]));
     snprintf(g_mt[0].name, sizeof(g_mt[0].name), "LUXURY");
     mt_defaults(g_mt[0].v);
+    g_mt[0].style = 0;
+    memset(&g_mt[1], 0, sizeof(g_mt[1]));
+    snprintf(g_mt[1].name, sizeof(g_mt[1].name), "RETRO");
+    mt_defaults(g_mt[1].v);
+    g_mt[1].style = 1;
 
     /* the player's themes, from the manifest the save writes (the module cannot list a folder) */
     char list[2048];
     const ssize_t got = menu_read_file(MT_LIST, list, sizeof(list));
     char *next = nullptr;
-    for (char *line = list; got > 0 && line && *line && g_mt_n < 1 + MT_USER_MAX; line = next)
+    for (char *line = list; got > 0 && line && *line && g_mt_n < 2 + MT_USER_MAX; line = next)
     {
         next = strchr(line, '\n');
         if (next)
@@ -648,6 +654,7 @@ static void mt_load(void)
         mt_parse(buf, p.v, p.name, sizeof(p.name), &custom, &theme);
         if (!p.name[0])
             mt_set_name(p.name, sizeof(p.name), f, strlen(f));
+        p.style = 0;
         g_mt_n++;
     }
 
@@ -687,7 +694,7 @@ static void mt_load(void)
     g_ival[IT_THEME] = g_mt_custom ? g_mt_n : (g_mt_pick >= 0 ? g_mt_pick : 0);
     flog("/data/ps5-worker.txt", "menu: theme %s, %d of yours from %s\n",
          g_mt_custom ? "CUSTOM" : g_mt_pick >= 0 && g_mt_pick < g_mt_n ? g_mt[g_mt_pick].name : "LUXURY",
-         g_mt_n - 1, got >= 0 ? MT_LIST : "nowhere (no themes yet)");
+         g_mt_n - 2, got >= 0 ? MT_LIST : "nowhere (no themes yet)");
 }
 static void mt_write_active(void)
 {
@@ -709,7 +716,7 @@ static void mt_write_active(void)
 }
 static void mt_save(void)
 {
-    if (g_mt_n >= 1 + MT_USER_MAX)
+    if (g_mt_n >= 2 + MT_USER_MAX)
     {
         snprintf(g_mt_save_help, sizeof(g_mt_save_help), "The Theme row is full (%d of yours): remove one from\n"
                                                         "/data/ps5-fg-menu-themes/ first.", MT_USER_MAX);
@@ -755,6 +762,7 @@ static void mt_save(void)
     snprintf(p.file, sizeof(p.file), "%s", file);
     snprintf(p.name, sizeof(p.name), "MY THEME %d", num);
     mt_capture(p.v);
+    p.style = 0;
     g_mt_pick = g_mt_n;
     g_mt_custom = false;
     g_ival[IT_THEME] = g_mt_n;
@@ -777,6 +785,7 @@ static md_theme mt_theme(void)
     t.gradient = g_ival[IT_GRADIENT] == 0;
     t.icons = g_ival[IT_ICONS] == 0;
     t.header = g_ival[IT_HEADER] == 0;
+    t.style = !g_mt_custom && g_mt_pick == 1 ? 1 : 0;
     return t;
 }
 static void mt_apply(int idx)
@@ -806,7 +815,9 @@ static const char *mt_help(void)
     else if (g_mt_pick == 0)
         snprintf(h, sizeof(g_mt_help[0]),
                  "LUXURY: the blue palm look, Priceup title and blue gradient selection.");
-    else if (g_mt_pick > 0 && g_mt_pick < g_mt_n)
+    else if (g_mt_pick == 1)
+        snprintf(h, sizeof(g_mt_help[0]), "RETRO: the original v0.8 neon panel and DejaVu text.");
+    else if (g_mt_pick > 1 && g_mt_pick < g_mt_n)
         snprintf(h, sizeof(g_mt_help[0]), "Yours, from /data/ps5-fg-menu-themes/%s.", g_mt[g_mt_pick].file);
     else
         snprintf(h, sizeof(g_mt_help[0]), "Left / right picks a theme.");

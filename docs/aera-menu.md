@@ -8,7 +8,7 @@ This fork keeps ps5-mvfg v0.8's behaviour and replaces only the in-game menu's l
 - **Rows:** CologneSixty text, the original left icons, right chevrons, value arrows and ON/OFF checkboxes.
 - **Footer:** `MADE BY SWORDPDF`.
 - **Description:** blue hairline and black box below the list; the panel top stays fixed when the help changes height.
-- **Menu settings:** main-page row opening a theme editor. Built-in `LUXURY` is this look; changing anything switches to `CUSTOM`, and `Save as theme` writes `MY THEME N`. Colours, icons, header image and the selection gradient are editable.
+- **Menu settings:** main-page row opening a theme editor. Built-in `LUXURY` is this look; built-in `RETRO` is the original v0.8 neon menu. Changing an Aera setting switches to `CUSTOM`, and `Save as theme` writes `MY THEME N`. Colours, icons, header image and the selection gradient are editable.
 
 No Aera code, GTA sprites or example image are included. The banner is generated from scratch by `native/m3b3/make_menu_header.py`.
 
@@ -21,7 +21,8 @@ No Aera code, GTA sprites or example image are included. The banner is generated
 - `native/m3b3/menu_draw.h` — the new renderer.
 - `native/m3b3/menu_header.h` — generated banner pixels.
 - `native/m3b3/make_menu_header.py` — regenerates `menu_header.h` (needs Pillow).
-- `native/m3b3/menu_font.h` — generated glyph atlas (Priceup + CologneSixty + DejaVu).
+- `native/m3b3/menu_font.h` — generated Aera glyph atlas (Priceup + CologneSixty + DejaVu).
+- `native/m3b3/menu_font_retro.h` — the original v0.8 DejaVu atlas for the Retro renderer.
 - `native/m3b3/gen_menu_font.py` — regenerates `menu_font.h`.
 - `native/m3b3/setup.sh` — stages the generated headers for the module build.
 - `native/m3b3/menu.inc` — Menu settings pages, theme persistence and saved themes.
@@ -43,6 +44,6 @@ python3 native/m3b3/gen_menu_font.py /path/to/fonts   # Priceup.otf, CologneSixt
 
 ## Licence
 
-The fork remains GPL-3.0-or-later, like ps5-mvfg. The banner and its generator are original work. The Priceup and CologneSixty fonts keep their own licences and are not redistributed here.
+The fork remains GPL-3.0-or-later, like ps5-mvfg. The banner and its generator are original work. The Priceup and CologneSixty fonts keep their own licences and are not redistributed here. The Retro atlas is the original v0.8 DejaVu data.
 
 See [`updating-from-upstream.md`](updating-from-upstream.md) for porting this look to a newer ps5-mvfg release.

@@ -19,6 +19,7 @@ src, prefix = sys.argv[1], sys.argv[2]
 sel = sys.argv[3] if len(sys.argv) > 3 else '1'
 vals = sys.argv[4] if len(sys.argv) > 4 else '00211000000000100'
 page = sys.argv[5] if len(sys.argv) > 5 else '0'
+style = sys.argv[6] if len(sys.argv) > 6 else '0'
 
 subprocess.run(['g++', '-std=c++20', '-O2', '-mavx2', '-Wall', '-Wextra', '-o', BIN,
                 os.path.join(HERE, 'menu_preview.cpp')], check=True)
@@ -62,7 +63,7 @@ for hdr in (0, 1):
         q = np.round(rgb * 255).astype(np.uint32)
         raw = (q[..., 0] | (q[..., 1] << 8) | (q[..., 2] << 16) | (255 << 24)).astype('<u4')
     raw.tofile('/tmp/menu_in.raw')
-    r = subprocess.run([BIN, sel, str(hdr), vals, '/tmp/menu_in.raw', '/tmp/menu_out.raw', page], check=True,
+    r = subprocess.run([BIN, sel, str(hdr), vals, '/tmp/menu_in.raw', '/tmp/menu_out.raw', page, style], check=True,
                        capture_output=True, text=True)
     print('HDR' if hdr else 'SDR', r.stdout.strip())
     o = np.fromfile('/tmp/menu_out.raw', '<u4').reshape(FH, FW)

@@ -139,6 +139,8 @@ int main(int argc, char **argv)
     th.col[MD_SEL_L] = ival[IT_SEL_L], th.col[MD_SEL_R] = ival[IT_SEL_R];
     th.col[MD_BODY] = ival[IT_BODYCOL], th.col[MD_TEXT] = ival[IT_TEXTCOL], th.col[MD_DESC] = ival[IT_DESCCOL];
     th.gradient = ival[IT_GRADIENT] == 0, th.icons = ival[IT_ICONS] == 0, th.header = ival[IT_HEADER] == 0;
+    if (argc > 7)
+        th.style = atoi(argv[7]);
     v.theme = th;
     theme_samples();
     page_samples(ival, v.hdr);

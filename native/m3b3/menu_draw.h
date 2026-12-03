@@ -20,6 +20,18 @@
 #include "menu_font.h"
 #include "menu_header.h"
 
+struct mf_atlas
+{
+    const mf_font *fonts;
+    const mf_glyph *glyphs;
+    const uint8_t *bits;
+    const mf_image *glow, *xlogo;
+};
+static const mf_atlas g_atlas_aera = {g_mf_fonts, g_mf_glyphs, g_mf_bits, &g_mf_glow, &g_mf_xlogo};
+#include "menu_font_retro.h"
+static const mf_atlas g_atlas_retro = {g_mf_r_fonts, g_mf_r_glyphs, g_mf_r_bits, &g_mf_glow, &g_mf_xlogo};
+static const mf_atlas *g_mf_atlas = &g_atlas_aera;
+
 #define MD_W 1024
 #define MD_H 1152
 #define MD_INSET 34
@@ -293,6 +305,7 @@ struct md_theme
 {
     int col[MD_COL_COUNT];
     int gradient, icons, header;
+    int style; /* 0 Aera/Luxury, 1 Retro neon */
     int body_alpha, desc_alpha;
 };
 static inline md_theme md_theme_default()
@@ -305,7 +318,7 @@ static inline md_theme md_theme_default()
     t.col[MD_BODY] = 13;   /* black */
     t.col[MD_TEXT] = 11;   /* white */
     t.col[MD_DESC] = 13;   /* black */
-    t.gradient = 1, t.icons = 1, t.header = 1;
+    t.gradient = 1, t.icons = 1, t.header = 1, t.style = 0;
     t.body_alpha = 180, t.desc_alpha = 220;
     return t;
 }
@@ -454,10 +467,10 @@ static uint32_t md_utf8(const char *&s)
 }
 static const mf_glyph *md_glyph(int font, uint32_t cp)
 {
-    const mf_font &f = g_mf_fonts[font];
+    const mf_font &f = g_mf_atlas->fonts[font];
     for (uint32_t i = f.first; i < (uint32_t)f.first + f.count; i++)
-        if (g_mf_glyphs[i].cp == cp)
-            return &g_mf_glyphs[i];
+        if (g_mf_atlas->glyphs[i].cp == cp)
+            return &g_mf_atlas->glyphs[i];
     return nullptr;
 }
 /* a string's width: advances plus the letter spacing between them (one line) */
@@ -515,7 +528,7 @@ static void md_glyph_blit(uint16_t *cv, const mf_glyph *g, int ox, int oy, md_rg
             if (x < 0 || x >= g_md_cw)
                 continue;
             const uint32_t n = (uint32_t)(j * g->w + i);
-            const uint32_t v = (g_mf_bits[g->off + (n >> 1)] >> ((n & 1u) * 4u)) & 15u;
+            const uint32_t v = (g_mf_atlas->bits[g->off + (n >> 1)] >> ((n & 1u) * 4u)) & 15u;
             if (v)
                 md_over(md_px(cv, x, y), kk, (float)v * (g_md_text_a / 15.f));
         }
@@ -865,8 +878,9 @@ static int md_wrap_help(const char *help, int font, float maxw, char *buf, size_
     return n;
 }
 
-static void md_render(uint16_t *cv, const md_view &v)
+static void md_render_aera(uint16_t *cv, const md_view &v)
 {
+    g_mf_atlas = &g_atlas_aera;
     g_md_cw = MD_W, g_md_ch = MD_H;
     memset(cv, 0, (size_t)MD_W * MD_H * 8u);
 
@@ -1044,6 +1058,176 @@ static void md_render(uint16_t *cv, const md_view &v)
     }
 }
 
+static void md_render_retro(uint16_t *cv, const md_view &v)
+{
+    g_mf_atlas = &g_atlas_retro;
+    memset(cv, 0, (size_t)MD_W * MD_H * 8u);
+
+    /* the panel, in one pass from transparent: outer glow, translucent body, top sheen, gradient border */
+    g_md_cw = MD_W, g_md_ch = MD_H;
+    const float cx = MD_W / 2.f, cy = MD_H / 2.f, hw = MD_W / 2.f - MD_INSET, hh = MD_H / 2.f - MD_INSET;
+    const md_rgb BODY0 = {27, 15, 51}, BODY1 = {10, 18, 34};
+    for (int y = 0; y < MD_H; y++)
+    {
+        const float py = (float)y + 0.5f;
+        const md_rgb body = md_mix(BODY0, BODY1, py / MD_H);
+        const float sheen = md_clip01(1.f - (py - MD_INSET) / 220.f) * 0.05f;
+        /* well inside the border (d < -3.5: no glow, no stroke) a row is one colour: worked out once */
+        uint16_t in[4] = {0, 0, 0, 0};
+        md_over(in, body, 0.88f);
+        md_over(in, MD_WHITE, sheen);
+        uint16_t *c = md_px(cv, 0, y);
+        for (int x = 0; x < MD_W; x++, c += 4)
+        {
+            const float px = (float)x + 0.5f;
+            const float d = md_sd_rrect(px, py, cx, cy, hw, hh, MD_RAD);
+            if (d < -3.5f)
+            {
+                memcpy(c, in, 8);
+                continue;
+            }
+            c[0] = c[1] = c[2] = c[3] = 0;
+            if (d > 100.f)
+                continue;
+            const md_rgb gr = md_grad(px, py);
+            if (d > 0.f)
+                md_over(c, gr, 0.55f * md_exp(-d / 11.f));
+            const float inside = md_clip01(0.5f - d);
+            if (inside > 0.f)
+            {
+                md_over(c, body, inside * 0.88f);
+                md_over(c, MD_WHITE, inside * sheen);
+            }
+            md_over(c, gr, md_clip01(1.f - md_abs(d + 1.5f) / 1.5f));
+        }
+    }
+
+    /* header: title, subtitle, sparkle */
+    const float L = MD_L;
+    md_text(cv, MF_TITLE, L, MD_INSET + 34, "FRAME GEN", MD_WHITE, 3.f, MD_TITLE_GRAD);
+    md_text(cv, MF_SUB, L + 2, MD_INSET + 136,
+            v.page == 5   ? "COLOURS"
+            : v.page == 4 ? "MENU SETTINGS"
+            : v.page == 3 ? "YOUR XML PATCHES"
+            : v.page == 2 ? "GAME PATCHES"
+            : v.page == 1 ? "TUNING"
+                          : "PS5-MVFG  ·  " MD_VERSION,
+            MD_MAG, 7.f);
+    const int sx = MD_W - MD_INSET - 150, sy = MD_INSET + 26;
+    md_image(cv, g_mf_glow, sx, sy, MD_MAG, 0.9f);
+    md_text(cv, MF_SPARK, (float)sx, (float)sy, "✦", md_rgb{255, 120, 230}, 0.f);
+
+    /* status chips: real fps, generated fps, the output format */
+    {
+        const float y = MD_INSET + 196;
+        char s[32];
+        float x = L;
+        md_dot(cv, x + 8, y + 15, MD_CYAN, 7);
+        if (v.real_fps >= 0)
+            snprintf(s, sizeof(s), "%d REAL", v.real_fps);
+        else
+            snprintf(s, sizeof(s), "-- REAL");
+        x = md_text(cv, MF_STAT, x + 26, y, s, md_rgb{200, 230, 245}, 2.f) + 44.f;
+        md_dot(cv, x + 8, y + 15, MD_MAG, 7);
+        if (v.gen_fps >= 0)
+            snprintf(s, sizeof(s), "%d GEN", v.gen_fps);
+        else
+            snprintf(s, sizeof(s), "-- GEN");
+        x = md_text(cv, MF_STAT, x + 26, y, s, md_rgb{245, 205, 235}, 2.f) + 56.f;
+        md_text(cv, MF_STAT, x, y, v.hdr ? "HDR 10-BIT" : "SDR 8-BIT", md_rgb{150, 158, 190}, 2.f);
+    }
+    md_hline(cv, MD_INSET + 252, 1.2f, L - 10, MD_W - L + 10, MD_WHITE, 0.7f, true);
+
+    /* the rows (seven fit at 90 px a row, six at the mock-up's 98) */
+    int count = 0;
+    const md_item *items = md_page_items(v.page, &count);
+    if (count > MD_MAX_ITEMS)
+        count = MD_MAX_ITEMS;
+    const float row_h = count > 7 ? 80.f : count > 6 ? 90.f : (float)MD_ROW_H;
+    for (int i = 0; i < count; i++)
+    {
+        const md_item &it = items[i];
+        const float ry = MD_Y0 + (float)i * row_h, rc = ry + row_h / 2.f;
+        const bool sel = i == v.sel;
+        if (sel) /* a glowing magenta capsule */
+        {
+            const float chw = MD_W / 2.f - MD_INSET - 22, chh = row_h / 2.f - 8, cr = (row_h - 16) / 2.f;
+            md_capsule(cv, MD_W / 2.f, rc, chw, chh, cr, MD_MAG, 0.45f, 8.f, 0.f, 0.f, 1.f);
+            md_capsule(cv, MD_W / 2.f, rc, chw, chh, cr, MD_MAG, 0.f, 1.f, 0.16f, 1.f, 1.f);
+        }
+        else if (i < count - 1) /* separators */
+            md_hline(cv, ry + row_h, 0.8f, L, MD_W - L, MD_WHITE, 0.07f, false);
+        const md_rgb ic = sel ? MD_MAG : (i % 2 == 0 ? md_rgb{120, 200, 255} : md_rgb{200, 140, 255});
+        md_text(cv, MF_ICON, L + 4, rc - 30, it.icon, ic, 0.f);
+        const int lf = sel ? MF_ROWB : MF_ROW;
+        const md_rgb lc = sel ? MD_WHITE : md_rgb{226, 230, 242};
+        const float rx_end = MD_W - L + 6, lx = L + 82;
+        char cut[128];
+        if (!it.nvals)
+        {
+            const bool chev = !it.info && strcmp(it.icon, "←") != 0; /* "Back" and information rows have none */
+            md_text(cv, lf, lx, rc - 26, md_fit(lf, it.label, rx_end - (chev ? 48.f : 0.f) - lx, cut, sizeof(cut)), lc,
+                    0.f);
+            if (chev)
+                md_text(cv, MF_CHEV, rx_end - 28, rc - 34, "›", md_rgb{220, 226, 240}, 0.f);
+            continue;
+        }
+        int vi = v.vals[i];
+        const bool shown_only = vi == it.nvals && vi < MD_MAX_VALS && it.vals[vi] && it.vals[vi][0];
+        if (vi < 0 || (vi >= it.nvals && !shown_only))
+            vi = 0;
+        const char *s = it.vals[vi] ? it.vals[vi] : "";
+        const bool on = !shown_only && strcmp(s, "OFF") != 0 && strcmp(s, "UNAVAILABLE") != 0;
+        const md_rgb col = on ? MD_CYAN : md_rgb{138, 144, 168};
+        const float tw = md_text_w(MF_PILL, s, 2.f);
+        float pw = (float)(int)(tw + 70.f + (sel ? 36.f : 0.f));
+        if (pw < 150.f)
+            pw = 150.f;
+        const float pcx = rx_end - pw / 2.f;
+        md_text(cv, lf, lx, rc - 26, md_fit(lf, it.label, rx_end - pw - 20.f - lx, cut, sizeof(cut)), lc, 0.f);
+        md_capsule(cv, pcx, rc, pw / 2.f, 30.f, 30.f, col, on ? 0.35f : 0.f, 7.f, on ? 0.14f : 0.06f, 1.f, 1.f);
+        float tx;
+        if (sel) /* the knob */
+        {
+            md_capsule(cv, pcx, rc, pw / 2.f, 30.f, 30.f, MD_MAG, 0.f, 1.f, 0.22f, 0.f, 1.f);
+            md_dot(cv, pcx - pw / 2.f + 30.f, rc, MD_MAG, 13.f);
+            tx = pcx - pw / 2.f + 56.f;
+        }
+        else
+            tx = pcx - tw / 2.f;
+        md_text(cv, MF_PILL, tx, rc - 19, s, on ? md_rgb{235, 252, 255} : col, 2.f);
+    }
+
+    /* help (up to two lines), footer: credit with the X logo, what Circle does */
+    {
+        const char *h = (v.sel >= 0 && v.sel < count && items[v.sel].help) ? items[v.sel].help : "";
+        char hbuf[1024];
+        const char *hl[2] = {"", ""};
+        const int hn = md_wrap_help(h, MF_HELP, (float)(MD_W - 2 * MD_L), hbuf, sizeof(hbuf), hl, 2);
+        float y = MD_Y0 + (float)count * row_h + 26.f;
+        for (int line = 0; line < hn; line++, y += 36.f)
+            md_text(cv, MF_HELP, L, y, hl[line], md_rgb{154, 163, 192}, 0.f);
+    }
+    const float yf = MD_H - MD_INSET - 62;
+    const md_rgb FOOT = {125, 132, 163};
+    const float xl = L + md_text_w(MF_FOOT, "MENU BY", 4.f) + 18.f;
+    md_text(cv, MF_FOOT, L, yf, "MENU BY", FOOT, 4.f);
+    md_image(cv, g_mf_xlogo, (int)(xl + 0.5f), (int)yf + 3, md_rgb{200, 206, 225}, 1.f);
+    md_text(cv, MF_FOOT, xl + MF_XLOGO_BOX + 14, yf, "@SWORD_PDF", md_rgb{190, 196, 220}, 3.f);
+    const char *hint = v.page ? "○  BACK" : "○  CLOSE";
+    const float hw_ = md_text_w(MF_FOOT, hint, 2.f) + 36.f;
+    md_capsule(cv, MD_W - L - hw_ / 2.f + 6.f, yf + 14.f, hw_ / 2.f, 22.f, 22.f, FOOT, 0.f, 1.f, 0.f, 0.8f, 0.8f);
+    md_text(cv, MF_FOOT, MD_W - L - hw_ + 24.f, yf, hint, md_rgb{160, 168, 196}, 2.f);
+}
+
+static void md_render(uint16_t *cv, const md_view &v)
+{
+    if (v.theme.style == 1)
+        md_render_retro(cv, v);
+    else
+        md_render_aera(cv, v);
+}
+
 /* ---- the stats overlay (top left): small text only - real and total fps, CPU temperature and use, GPU temperature
  * and clock, fan. The sensors are read the way PrefBar (X1NONs/PrefBar, GPL-3.0) reads them (menu.inc); the fps are
  * our own counts: real = the game's frames shown, total = everything shown (real + generated). ---- */
@@ -1084,6 +1268,7 @@ static float md_stext(uint16_t *cv, float x, float y, const char *s, md_rgb k)
 }
 static void md_render_stats(uint16_t *cv, const md_stats_view &v)
 {
+    g_mf_atlas = &g_atlas_aera;
     g_md_cw = MS_W, g_md_ch = MS_H;
     memset(cv, 0, (size_t)MS_W * MS_H * 8u);
     const md_rgb LABEL = {176, 182, 204}, VAL = {242, 244, 250};
