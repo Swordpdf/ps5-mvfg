@@ -15,7 +15,17 @@ the HUD of every generator; an old `/data/ps5-fg-hybrid` runs as FSR3.)
 from the real frame inside their outline - the depth where the player stands, an upright near shape, the same motion,
 far background close by - shifted by their own motion, so no ghost trails around them. The method is LPZ Framegen's
 Guard (Lilpez, GPL-3.0), written here as pass 8 of `native/m3b3/mvfg.comp`. It leaves the HUD alone: the compass bar,
-and everything the game marks as opaque UI.
+and everything the game marks as opaque UI. The real frame's pixel goes in only where frame A, along the same vector,
+shows the same colour: at a car's edge the vector taken can be the road's, and the roof was pasted above itself.
+
+**UI keep** (LSFG; on unless `/data/ps5-fg-nouikeep`): after the Guard, the UI pixels (the game's UI mark in SDR,
+the exact UI masks in HDR) are a plain blend of the two real frames, so prompts and mission text do not wobble with
+the optical flow.
+
+**Too-long motion** (MOTION; on unless `/data/ps5-fg-nolongcut`). The slow-motion aim (L3 + R3) fills the game's
+motion with vectors longer than the render is wide (12 – 16 % of them, against 0.0001 % in play). A frame where more
+than 1/64 of the vectors are that long is treated as a camera cut: its generated frame is the nearer real frame,
+whatever the Scene changes row says.
 
 **A fast camera pan** (since v0.8). MOTION fills the band a moving outline uncovers from the one real frame that shows
 it; before, the other frame's pixel was blended in and the player stood beside themselves a second time, see-through.
