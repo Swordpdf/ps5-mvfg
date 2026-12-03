@@ -14,9 +14,11 @@ On branch `aera-menu`:
 | `33f8d34` | Connected banner hills, left/right value arrows, fixed panel top |
 | `982f71c` | Priceup title, Cologne options, gradient selection |
 | `2a4b8f8` | Larger description text |
+| `a92c595` | Menu settings theme editor |
+| `d43551b` | Retro theme and its original DejaVu atlas |
 
-`2a4b8f8` contains the current generated `menu_font.h`; later commits supersede earlier
-versions of the same files.
+`d43551b` contains the current generated `menu_font.h` and `menu_font_retro.h`; later commits supersede
+earlier versions of the same files.
 
 ## Steps
 
@@ -34,10 +36,10 @@ versions of the same files.
    git switch -c aera-menu-v0.9 v0.9
    ```
 
-3. Cherry-pick the four commits:
+3. Cherry-pick the commits:
 
    ```bash
-   git cherry-pick 2e00bf2 33f8d34 982f71c 2a4b8f8
+   git cherry-pick 2e00bf2 33f8d34 982f71c 2a4b8f8 a92c595 d43551b
    ```
 
    If a conflict is only in a generated file, prefer the upstream version and regenerate it
