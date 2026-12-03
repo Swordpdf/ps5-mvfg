@@ -91,11 +91,11 @@ static void theme_samples(bool retro)
     row(4, 1, IT_ICONS, 2, MD_IT[IT_ICONS].vals, MD_IT[IT_ICONS].help);
     if (retro)
     {
-        row(4, 2, IT_COLOURS, 0, nullptr, MD_IT[IT_COLOURS].help);
-        row(4, 3, IT_SAVE_THEME, 0, nullptr, "Writes these settings as MY THEME N in /data/ps5-fg-menu-themes/.");
-        row(4, 4, IT_RESET_THEME, 0, nullptr, "Restore the built-in Retro look.");
-        g_md_rows[4][4].label = "Reset to Retro";
-        g_md_rcount[4] = 5;
+        row(4, 1, IT_COLOURS, 0, nullptr, MD_IT[IT_COLOURS].help);
+        row(4, 2, IT_SAVE_THEME, 0, nullptr, "Writes these settings as MY THEME N in /data/ps5-fg-menu-themes/.");
+        row(4, 3, IT_RESET_THEME, 0, nullptr, "Restore the built-in Retro look.");
+        g_md_rows[4][3].label = "Reset to Retro";
+        g_md_rcount[4] = 4;
     }
     else
     {
