@@ -47,7 +47,7 @@ static const mf_atlas *g_mf_atlas = &g_atlas_aera;
 #define MD_TILE_TEXELS 16384u
 #define MD_BUF_TPR 30u /* tiles in a display-buffer row (3840 / 128) */
 #ifndef MD_VERSION
-#define MD_VERSION "V0.8"
+#define MD_VERSION "V8.0B"
 #endif
 #ifndef G6_FSR3
 #define G6_FSR3 1 /* PC menu_preview.cpp builds without g6_build_config.h */
@@ -369,7 +369,7 @@ static inline md_theme md_theme_default()
     t.opt_scale = t.foot_scale = t.head_scale = t.desc_scale = 1.f;
     return t;
 }
-static const float MD_TEXT_SCALES[4] = {1.f, 0.9f, 1.06f, 1.12f};
+static const float MD_TEXT_SCALES[4] = {1.f, 0.9f, 1.16f, 1.30f};
 struct md_view
 {
     int page; /* 0 main, 1 tuning, 2 game patches, 3 your XML patches, 4 menu settings, 5 colours */

@@ -99,7 +99,10 @@ static void md_render_retro(uint16_t *cv, const md_view &v)
     const md_item *items = md_page_items(v.page, &count);
     if (count > MD_MAX_ITEMS)
         count = MD_MAX_ITEMS;
-    const float row_h = count > 7 ? 80.f : count > 6 ? 90.f : (float)MD_ROW_H;
+    const float desc_scale = v.theme.desc_scale;
+    const float row_h = count > 7 ? (desc_scale > 1.2f ? 72.f : 78.f)
+                        : count > 6 ? (desc_scale > 1.2f ? 80.f : 90.f)
+                                    : (float)MD_ROW_H;
     g_md_scale = v.theme.opt_scale;
     for (int i = 0; i < count; i++)
     {
@@ -161,11 +164,11 @@ static void md_render_retro(uint16_t *cv, const md_view &v)
     {
         const char *h = (v.sel >= 0 && v.sel < count && items[v.sel].help) ? items[v.sel].help : "";
         char hbuf[1024];
-        const char *hl[2] = {"", ""};
-        g_md_scale = v.theme.desc_scale;
-        const int hn = md_wrap_help(h, MF_HELP, (float)(MD_W - 2 * MD_L), hbuf, sizeof(hbuf), hl, 2);
+        const char *hl[3] = {"", "", ""};
+        g_md_scale = desc_scale;
+        const int hn = md_wrap_help(h, MF_HELP, (float)(MD_W - 2 * MD_L), hbuf, sizeof(hbuf), hl, 3);
         float y = MD_Y0 + (float)count * row_h + 26.f;
-        for (int line = 0; line < hn; line++, y += 36.f * g_md_scale)
+        for (int line = 0; line < hn; line++, y += 34.f * g_md_scale)
             md_text(cv, MF_HELP, L, y, hl[line], md_rgb{154, 163, 192}, 0.f);
     }
     g_md_scale = 1.f;
