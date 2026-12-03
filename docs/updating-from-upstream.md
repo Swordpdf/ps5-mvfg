@@ -17,6 +17,7 @@ On branch `aera-menu`:
 | `a92c595` | Menu settings theme editor |
 | `d43551b` | Retro theme and its original DejaVu atlas |
 | `066e652` | Editable Retro colours |
+| `861b0d3` | Reset follows the active style |
 
 `d43551b` contains the current generated `menu_font.h` and `menu_font_retro.h`; later commits supersede
 earlier versions of the same files.
@@ -40,7 +41,7 @@ earlier versions of the same files.
 3. Cherry-pick the commits:
 
    ```bash
-   git cherry-pick 2e00bf2 33f8d34 982f71c 2a4b8f8 a92c595 d43551b 066e652
+   git cherry-pick 2e00bf2 33f8d34 982f71c 2a4b8f8 a92c595 d43551b 066e652 861b0d3
    ```
 
    If a conflict is only in a generated file, prefer the upstream version and regenerate it
