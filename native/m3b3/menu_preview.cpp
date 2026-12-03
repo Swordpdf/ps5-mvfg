@@ -75,7 +75,7 @@ static void page_samples(const int *v, bool hdr)
 
 
 /* pages 4-5: sample Menu settings / Colours rows for the preview */
-static void theme_samples()
+static void theme_samples(bool retro)
 {
     auto row = [](int page, int i, int id, int n, const char *const *vals, const char *help) {
         md_item it = MD_IT[id];
@@ -99,9 +99,12 @@ static void theme_samples()
     static const char *CN[MD_MAX_VALS] = {};
     for (int k = 0; k < MD_COLOR_COUNT; k++)
         CN[k] = MD_COLORS[k].name;
-    static const int COLS[] = {IT_ACCENT, IT_NAV, IT_SEL_L, IT_SEL_R, IT_BODYCOL, IT_TEXTCOL, IT_DESCCOL};
+    static const int ACOLS[] = {IT_ACCENT, IT_NAV, IT_SEL_L, IT_SEL_R, IT_BODYCOL, IT_TEXTCOL, IT_DESCCOL};
+    static const int RCOLS[] = {IT_R_BORDER1, IT_R_BORDER2, IT_R_BORDER3, IT_R_BODY0,
+                                IT_R_BODY1, IT_R_GLOW, IT_R_TEXT};
+    const int *cols = retro ? RCOLS : ACOLS;
     for (int i = 0; i < 7; i++)
-        row(5, i, COLS[i], MD_COLOR_COUNT, CN, MD_IT[COLS[i]].help);
+        row(5, i, cols[i], MD_COLOR_COUNT, CN, MD_IT[cols[i]].help);
     g_md_rcount[5] = 7;
 }
 
@@ -132,6 +135,8 @@ int main(int argc, char **argv)
     ival[IT_ACCENT] = 1, ival[IT_NAV] = 14, ival[IT_SEL_L] = 0, ival[IT_SEL_R] = 15;
     ival[IT_BODYCOL] = 13, ival[IT_TEXTCOL] = 11, ival[IT_DESCCOL] = 13;
     ival[IT_ICONS] = 0, ival[IT_HEADER] = 0, ival[IT_GRADIENT] = 0;
+    ival[IT_R_BORDER1] = 9, ival[IT_R_BORDER2] = 10, ival[IT_R_BORDER3] = 16;
+    ival[IT_R_BODY0] = 17, ival[IT_R_BODY1] = 18, ival[IT_R_GLOW] = 9, ival[IT_R_TEXT] = 11;
     for (int i = 0; i < IT_COUNT && argv[3][i]; i++)
         ival[i] = argv[3][i] - '0';
     md_theme th = md_theme_default();
@@ -142,7 +147,7 @@ int main(int argc, char **argv)
     if (argc > 7)
         th.style = atoi(argv[7]);
     v.theme = th;
-    theme_samples();
+    theme_samples(v.theme.style == 1);
     page_samples(ival, v.hdr);
     int count = 0;
     (void)md_page_items(v.page, &count);

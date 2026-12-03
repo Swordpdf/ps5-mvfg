@@ -90,6 +90,13 @@ enum
     IT_BODYCOL,
     IT_TEXTCOL,
     IT_DESCCOL,
+    IT_R_BORDER1,
+    IT_R_BORDER2,
+    IT_R_BORDER3,
+    IT_R_BODY0,
+    IT_R_BODY1,
+    IT_R_GLOW,
+    IT_R_TEXT,
     IT_COUNT
 };
 /* the rows' values (a row's last name, past the ones a press steps through, is shown only: switches set by hand that
@@ -142,7 +149,7 @@ enum
 };
 #define MD_PAGES 6     /* 0 main, 1 tuning, 2 game patches, 3 XML, 4 menu settings, 5 colours */
 #define MD_MAX_ITEMS 8 /* rows on a page, at most */
-#define MD_MAX_VALS 16
+#define MD_MAX_VALS 20
 struct md_item
 {
     const char *icon, *label;
@@ -193,6 +200,13 @@ static const md_item MD_IT[IT_COUNT] = {
     {"▤", "Row body", 0, {}, "The translucent background behind the rows."},
     {"★", "Text", 0, {}, "The row, navbar and footer text."},
     {"☰", "Description", 0, {}, "The help box behind the description."},
+    {"◈", "Border 1", 0, {}, "The first colour of the neon border gradient."},
+    {"◈", "Border 2", 0, {}, "The middle colour of the neon border gradient."},
+    {"◈", "Border 3", 0, {}, "The last colour of the neon border gradient."},
+    {"▤", "Body top", 0, {}, "The top of the Retro panel body."},
+    {"▤", "Body bottom", 0, {}, "The bottom of the Retro panel body."},
+    {"☀", "Selection glow", 0, {}, "The glow and capsule around the selected row."},
+    {"★", "Text", 0, {}, "The Retro title, row text and values."},
 };
 /* the help of the rows whose values differ most: one a value */
 static const char *const MD_MODE_HELP[6] = {
@@ -289,7 +303,7 @@ static inline int md_row_of(int page, int id)
 }
 
 /* what one picture of the menu shows */
-#define MD_COLOR_COUNT 16
+#define MD_COLOR_COUNT 19
 enum
 {
     MD_ACCENT,
@@ -301,9 +315,21 @@ enum
     MD_DESC,
     MD_COL_COUNT
 };
+enum
+{
+    MD_R_BORDER1,
+    MD_R_BORDER2,
+    MD_R_BORDER3,
+    MD_R_BODY0,
+    MD_R_BODY1,
+    MD_R_GLOW,
+    MD_R_TEXT,
+    MD_R_COL_COUNT
+};
 struct md_theme
 {
     int col[MD_COL_COUNT];
+    int retro[MD_R_COL_COUNT];
     int gradient, icons, header;
     int style; /* 0 Aera/Luxury, 1 Retro neon */
     int body_alpha, desc_alpha;
@@ -318,6 +344,13 @@ static inline md_theme md_theme_default()
     t.col[MD_BODY] = 13;   /* black */
     t.col[MD_TEXT] = 11;   /* white */
     t.col[MD_DESC] = 13;   /* black */
+    t.retro[MD_R_BORDER1] = 9;  /* magenta */
+    t.retro[MD_R_BORDER2] = 10; /* violet */
+    t.retro[MD_R_BORDER3] = 16; /* neon cyan */
+    t.retro[MD_R_BODY0] = 17;
+    t.retro[MD_R_BODY1] = 18;
+    t.retro[MD_R_GLOW] = 9;
+    t.retro[MD_R_TEXT] = 11;
     t.gradient = 1, t.icons = 1, t.header = 1, t.style = 0;
     t.body_alpha = 180, t.desc_alpha = 220;
     return t;
@@ -361,7 +394,8 @@ static const md_color MD_COLORS[MD_COLOR_COUNT] = {
     {"ORANGE", {255, 140, 40}},   {"RED", {235, 55, 75}},       {"PINK", {255, 95, 170}},
     {"MAGENTA", {255, 47, 214}},  {"PURPLE", {150, 90, 255}},   {"WHITE", {235, 240, 248}},
     {"GREY", {140, 150, 165}},    {"BLACK", {8, 10, 14}},       {"NAVY", {0, 92, 150}},
-    {"DARK BLUE", {9, 34, 119}},
+    {"DARK BLUE", {9, 34, 119}},  {"NEON CYAN", {46, 230, 255}}, {"BODY TOP", {27, 15, 51}},
+    {"BODY BOTTOM", {10, 18, 34}},
 };
 
 static inline float md_clip01(float v)
@@ -418,10 +452,11 @@ static inline float md_sd_rrect(float px, float py, float cx, float cy, float hw
     return md_sqrt(ox * ox + oy * oy) + md_min(md_max(qx, qy), 0.f) - r;
 }
 /* the border gradient: magenta top-left -> violet -> cyan bottom-right */
+static md_rgb g_md_g0 = {255, 47, 214}, g_md_g1 = {150, 90, 255}, g_md_g2 = {46, 230, 255};
 static inline md_rgb md_grad(float px, float py)
 {
     const float t = md_clip01(px / (float)g_md_cw * 0.55f + py / (float)g_md_ch * 0.45f);
-    return t < 0.5f ? md_mix(MD_MAG, MD_VIOLET, t / 0.5f) : md_mix(MD_VIOLET, MD_CYAN, (t - 0.5f) / 0.5f);
+    return t < 0.5f ? md_mix(g_md_g0, g_md_g1, t / 0.5f) : md_mix(g_md_g1, g_md_g2, (t - 0.5f) / 0.5f);
 }
 
 /* ---- the canvas: MD_W x MD_H, premultiplied RGBA, 0..65535 = 0..1 ---- */
@@ -511,6 +546,7 @@ enum
     MD_PLAIN,
     MD_TITLE_GRAD /* white -> pink downwards (the title) */
 };
+static md_rgb g_md_tg0 = {255, 255, 255}, g_md_tg1 = {255, 170, 235};
 static float g_md_text_a = 1.f; /* text opacity (md_stext's shadow) */
 static void md_glyph_blit(uint16_t *cv, const mf_glyph *g, int ox, int oy, md_rgb k, int style)
 {
@@ -521,7 +557,7 @@ static void md_glyph_blit(uint16_t *cv, const mf_glyph *g, int ox, int oy, md_rg
             continue;
         md_rgb kk = k;
         if (style == MD_TITLE_GRAD)
-            kk = md_mix(MD_WHITE, md_rgb{255, 170, 235}, md_clip01(((float)y + 0.5f - (MD_INSET + 50)) / 80.f));
+            kk = md_mix(g_md_tg0, g_md_tg1, md_clip01(((float)y + 0.5f - (MD_INSET + 50)) / 80.f));
         for (int i = 0; i < g->w; i++)
         {
             const int x = ox + g->xoff + i;
@@ -621,6 +657,11 @@ static void md_capsule(uint16_t *cv, float cx, float cy, float hw, float hh, flo
 static inline md_rgb md_theme_col(const md_theme &t, int idx)
 {
     const int v = t.col[idx];
+    return MD_COLORS[v >= 0 && v < MD_COLOR_COUNT ? v : 0].rgb;
+}
+static inline md_rgb md_retro_col(const md_theme &t, int idx)
+{
+    const int v = t.retro[idx];
     return MD_COLORS[v >= 0 && v < MD_COLOR_COUNT ? v : 0].rgb;
 }
 
@@ -1062,11 +1103,19 @@ static void md_render_retro(uint16_t *cv, const md_view &v)
 {
     g_mf_atlas = &g_atlas_retro;
     memset(cv, 0, (size_t)MD_W * MD_H * 8u);
+    g_md_tg0 = md_retro_col(v.theme, MD_R_TEXT), g_md_tg1 = md_retro_col(v.theme, MD_R_BORDER1);
+
+    const md_rgb rmag = md_retro_col(v.theme, MD_R_BORDER1);
+    const md_rgb rvio = md_retro_col(v.theme, MD_R_BORDER2);
+    const md_rgb rcy = md_retro_col(v.theme, MD_R_BORDER3);
+    const md_rgb rbody0 = md_retro_col(v.theme, MD_R_BODY0), rbody1 = md_retro_col(v.theme, MD_R_BODY1);
+    const md_rgb rglow = md_retro_col(v.theme, MD_R_GLOW), rtext = md_retro_col(v.theme, MD_R_TEXT);
+    g_md_g0 = rmag, g_md_g1 = rvio, g_md_g2 = rcy;
 
     /* the panel, in one pass from transparent: outer glow, translucent body, top sheen, gradient border */
     g_md_cw = MD_W, g_md_ch = MD_H;
     const float cx = MD_W / 2.f, cy = MD_H / 2.f, hw = MD_W / 2.f - MD_INSET, hh = MD_H / 2.f - MD_INSET;
-    const md_rgb BODY0 = {27, 15, 51}, BODY1 = {10, 18, 34};
+    const md_rgb BODY0 = rbody0, BODY1 = rbody1;
     for (int y = 0; y < MD_H; y++)
     {
         const float py = (float)y + 0.5f;
@@ -1104,7 +1153,7 @@ static void md_render_retro(uint16_t *cv, const md_view &v)
 
     /* header: title, subtitle, sparkle */
     const float L = MD_L;
-    md_text(cv, MF_TITLE, L, MD_INSET + 34, "FRAME GEN", MD_WHITE, 3.f, MD_TITLE_GRAD);
+    md_text(cv, MF_TITLE, L, MD_INSET + 34, "FRAME GEN", rtext, 3.f, MD_TITLE_GRAD);
     md_text(cv, MF_SUB, L + 2, MD_INSET + 136,
             v.page == 5   ? "COLOURS"
             : v.page == 4 ? "MENU SETTINGS"
@@ -1112,9 +1161,9 @@ static void md_render_retro(uint16_t *cv, const md_view &v)
             : v.page == 2 ? "GAME PATCHES"
             : v.page == 1 ? "TUNING"
                           : "PS5-MVFG  ·  " MD_VERSION,
-            MD_MAG, 7.f);
+            rmag, 7.f);
     const int sx = MD_W - MD_INSET - 150, sy = MD_INSET + 26;
-    md_image(cv, g_mf_glow, sx, sy, MD_MAG, 0.9f);
+    md_image(cv, g_mf_glow, sx, sy, rmag, 0.9f);
     md_text(cv, MF_SPARK, (float)sx, (float)sy, "✦", md_rgb{255, 120, 230}, 0.f);
 
     /* status chips: real fps, generated fps, the output format */
@@ -1128,7 +1177,7 @@ static void md_render_retro(uint16_t *cv, const md_view &v)
         else
             snprintf(s, sizeof(s), "-- REAL");
         x = md_text(cv, MF_STAT, x + 26, y, s, md_rgb{200, 230, 245}, 2.f) + 44.f;
-        md_dot(cv, x + 8, y + 15, MD_MAG, 7);
+        md_dot(cv, x + 8, y + 15, rmag, 7);
         if (v.gen_fps >= 0)
             snprintf(s, sizeof(s), "%d GEN", v.gen_fps);
         else
@@ -1136,7 +1185,7 @@ static void md_render_retro(uint16_t *cv, const md_view &v)
         x = md_text(cv, MF_STAT, x + 26, y, s, md_rgb{245, 205, 235}, 2.f) + 56.f;
         md_text(cv, MF_STAT, x, y, v.hdr ? "HDR 10-BIT" : "SDR 8-BIT", md_rgb{150, 158, 190}, 2.f);
     }
-    md_hline(cv, MD_INSET + 252, 1.2f, L - 10, MD_W - L + 10, MD_WHITE, 0.7f, true);
+    md_hline(cv, MD_INSET + 252, 1.2f, L - 10, MD_W - L + 10, rtext, 0.7f, true);
 
     /* the rows (seven fit at 90 px a row, six at the mock-up's 98) */
     int count = 0;
@@ -1152,15 +1201,15 @@ static void md_render_retro(uint16_t *cv, const md_view &v)
         if (sel) /* a glowing magenta capsule */
         {
             const float chw = MD_W / 2.f - MD_INSET - 22, chh = row_h / 2.f - 8, cr = (row_h - 16) / 2.f;
-            md_capsule(cv, MD_W / 2.f, rc, chw, chh, cr, MD_MAG, 0.45f, 8.f, 0.f, 0.f, 1.f);
-            md_capsule(cv, MD_W / 2.f, rc, chw, chh, cr, MD_MAG, 0.f, 1.f, 0.16f, 1.f, 1.f);
+            md_capsule(cv, MD_W / 2.f, rc, chw, chh, cr, rglow, 0.45f, 8.f, 0.f, 0.f, 1.f);
+            md_capsule(cv, MD_W / 2.f, rc, chw, chh, cr, rglow, 0.f, 1.f, 0.16f, 1.f, 1.f);
         }
         else if (i < count - 1) /* separators */
-            md_hline(cv, ry + row_h, 0.8f, L, MD_W - L, MD_WHITE, 0.07f, false);
-        const md_rgb ic = sel ? MD_MAG : (i % 2 == 0 ? md_rgb{120, 200, 255} : md_rgb{200, 140, 255});
+            md_hline(cv, ry + row_h, 0.8f, L, MD_W - L, rtext, 0.07f, false);
+        const md_rgb ic = sel ? rglow : (i % 2 == 0 ? md_rgb{120, 200, 255} : md_rgb{200, 140, 255});
         md_text(cv, MF_ICON, L + 4, rc - 30, it.icon, ic, 0.f);
         const int lf = sel ? MF_ROWB : MF_ROW;
-        const md_rgb lc = sel ? MD_WHITE : md_rgb{226, 230, 242};
+        const md_rgb lc = rtext;
         const float rx_end = MD_W - L + 6, lx = L + 82;
         char cut[128];
         if (!it.nvals)
@@ -1189,13 +1238,13 @@ static void md_render_retro(uint16_t *cv, const md_view &v)
         float tx;
         if (sel) /* the knob */
         {
-            md_capsule(cv, pcx, rc, pw / 2.f, 30.f, 30.f, MD_MAG, 0.f, 1.f, 0.22f, 0.f, 1.f);
-            md_dot(cv, pcx - pw / 2.f + 30.f, rc, MD_MAG, 13.f);
+            md_capsule(cv, pcx, rc, pw / 2.f, 30.f, 30.f, rglow, 0.f, 1.f, 0.22f, 0.f, 1.f);
+            md_dot(cv, pcx - pw / 2.f + 30.f, rc, rglow, 13.f);
             tx = pcx - pw / 2.f + 56.f;
         }
         else
             tx = pcx - tw / 2.f;
-        md_text(cv, MF_PILL, tx, rc - 19, s, on ? md_rgb{235, 252, 255} : col, 2.f);
+        md_text(cv, MF_PILL, tx, rc - 19, s, on ? rtext : col, 2.f);
     }
 
     /* help (up to two lines), footer: credit with the X logo, what Circle does */

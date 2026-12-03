@@ -476,6 +476,7 @@ static mt_preset g_mt[2 + MT_USER_MAX];
 static volatile int g_mt_n = 2;     /* LUXURY + RETRO + the players' own */
 static volatile int g_mt_pick = 0;  /* the preset applied last (-1: custom) */
 static volatile bool g_mt_custom = false;
+static volatile int g_mt_style = 0; /* 0 Aera, 1 Retro; stays Retro while its own colours are edited */
 static volatile uint32_t g_mt_values = 0; /* bump on a theme change: the worker writes the active file */
 static uint32_t g_mt_values_applied = 0;
 static volatile uint32_t g_mt_save_req = 0, g_mt_save_done = 0;
@@ -484,9 +485,23 @@ static int g_mt_help_i = 0;
 static char g_mt_save_help[240] =
     "Writes these settings as MY THEME N in /data/ps5-fg-menu-themes/ and adds it to the Theme row.";
 
-static const int MT_IDS[] = {IT_ACCENT, IT_NAV,   IT_SEL_L, IT_SEL_R,  IT_BODYCOL,
-                             IT_TEXTCOL, IT_DESCCOL, IT_ICONS, IT_HEADER, IT_GRADIENT};
-#define MT_NIDS ((int)(sizeof(MT_IDS) / sizeof(MT_IDS[0])))
+struct mt_key
+{
+    const char *key;
+    int id;
+};
+static const mt_key MT_KEYS[] = {
+    {"accent", IT_ACCENT},   {"nav", IT_NAV},       {"sel_l", IT_SEL_L},     {"sel_r", IT_SEL_R},
+    {"body", IT_BODYCOL},    {"text", IT_TEXTCOL},  {"desc", IT_DESCCOL},    {"icons", IT_ICONS},
+    {"header", IT_HEADER},   {"gradient", IT_GRADIENT}, {"r_border1", IT_R_BORDER1},
+    {"r_border2", IT_R_BORDER2}, {"r_border3", IT_R_BORDER3}, {"r_body0", IT_R_BODY0},
+    {"r_body1", IT_R_BODY1}, {"r_glow", IT_R_GLOW}, {"r_text", IT_R_TEXT},
+};
+#define MT_NIDS ((int)(sizeof(MT_KEYS) / sizeof(MT_KEYS[0])))
+static bool mt_color_id(int id)
+{
+    return (id >= IT_ACCENT && id <= IT_DESCCOL) || (id >= IT_R_BORDER1 && id <= IT_R_TEXT);
+}
 
 static void mt_defaults(int8_t *v)
 {
@@ -502,6 +517,13 @@ static void mt_defaults(int8_t *v)
     v[IT_ICONS] = 0;   /* ON */
     v[IT_HEADER] = 0;  /* IMAGE */
     v[IT_GRADIENT] = 0; /* GRADIENT */
+    v[IT_R_BORDER1] = 9;  /* magenta */
+    v[IT_R_BORDER2] = 10; /* violet */
+    v[IT_R_BORDER3] = 16; /* neon cyan */
+    v[IT_R_BODY0] = 17;
+    v[IT_R_BODY1] = 18;
+    v[IT_R_GLOW] = 9;
+    v[IT_R_TEXT] = 11;
 }
 static void mt_set_name(char *dst, size_t cap, const char *src, size_t len)
 {
@@ -526,27 +548,25 @@ static void mt_set_name(char *dst, size_t cap, const char *src, size_t len)
 static void mt_apply_values(const int8_t *v)
 {
     for (int i = 0; i < MT_NIDS; i++)
-        if (v[MT_IDS[i]] >= 0)
-            g_ival[MT_IDS[i]] = v[MT_IDS[i]];
+        if (v[MT_KEYS[i].id] >= 0)
+            g_ival[MT_KEYS[i].id] = v[MT_KEYS[i].id];
 }
 static void mt_capture(int8_t *v)
 {
     for (int i = 0; i < IT_COUNT; i++)
         v[i] = -1;
     for (int i = 0; i < MT_NIDS; i++)
-        v[MT_IDS[i]] = (int8_t)g_ival[MT_IDS[i]];
+        v[MT_KEYS[i].id] = (int8_t)g_ival[MT_KEYS[i].id];
 }
 static int mt_key_id(const char *k)
 {
-    static const char *const KEYS[MT_NIDS] = {"accent", "nav",   "sel_l", "sel_r",  "body",
-                                              "text",   "desc",  "icons", "header", "gradient"};
     for (int i = 0; i < MT_NIDS; i++)
-        if (strcmp(k, KEYS[i]) == 0)
-            return MT_IDS[i];
+        if (strcmp(k, MT_KEYS[i].key) == 0)
+            return MT_KEYS[i].id;
     return -1;
 }
-/* parse a key=value file: theme settings, a name, and the active file's theme/custom keys */
-static void mt_parse(const char *buf, int8_t *v, char *name, size_t ncap, int *custom, int *theme)
+/* parse a key=value file: theme settings, a name, and the active file's theme/custom/style keys */
+static void mt_parse(const char *buf, int8_t *v, char *name, size_t ncap, int *custom, int *theme, int *style)
 {
     char line[256];
     const char *p = buf;
@@ -597,11 +617,17 @@ static void mt_parse(const char *buf, int8_t *v, char *name, size_t ncap, int *c
                 *theme = atoi(val);
             continue;
         }
+        if (strcmp(key, "style") == 0)
+        {
+            if (style)
+                *style = atoi(val) != 0;
+            continue;
+        }
         const int id = mt_key_id(key);
         if (id < 0)
             continue;
         int x = atoi(val);
-        if (id <= IT_DESCCOL)
+        if (mt_color_id(id))
         {
             if (x < 0 || x >= MD_COLOR_COUNT)
                 continue;
@@ -651,7 +677,9 @@ static void mt_load(void)
         snprintf(p.file, sizeof(p.file), "%s", f);
         mt_defaults(p.v);
         int custom = 0, theme = -1;
-        mt_parse(buf, p.v, p.name, sizeof(p.name), &custom, &theme);
+        int style = 0;
+        mt_parse(buf, p.v, p.name, sizeof(p.name), &custom, &theme, &style);
+        p.style = style;
         if (!p.name[0])
             mt_set_name(p.name, sizeof(p.name), f, strlen(f));
         p.style = 0;
@@ -663,33 +691,37 @@ static void mt_load(void)
     int8_t av[IT_COUNT];
     mt_defaults(av);
     char an[20] = "";
-    int custom = 0, theme = -1;
+    int custom = 0, theme = -1, style = 0;
     const ssize_t agot = menu_read_file(MT_ACTIVE, abuf, sizeof(abuf));
     if (agot >= 0)
-        mt_parse(abuf, av, an, sizeof(an), &custom, &theme);
+        mt_parse(abuf, av, an, sizeof(an), &custom, &theme, &style);
     if (agot >= 0 && custom)
     {
         mt_apply_values(av);
         g_mt_pick = -1;
         g_mt_custom = true;
+        g_mt_style = style;
     }
     else if (agot >= 0 && theme >= 0 && theme < g_mt_n)
     {
         mt_apply_values(g_mt[theme].v);
         g_mt_pick = theme;
         g_mt_custom = false;
+        g_mt_style = g_mt[theme].style;
     }
     else if (agot >= 0)
     {
         mt_apply_values(av);
         g_mt_pick = -1;
         g_mt_custom = true;
+        g_mt_style = style;
     }
     else
     {
         mt_apply_values(g_mt[0].v);
         g_mt_pick = 0;
         g_mt_custom = false;
+        g_mt_style = 0;
     }
     g_ival[IT_THEME] = g_mt_custom ? g_mt_n : (g_mt_pick >= 0 ? g_mt_pick : 0);
     flog("/data/ps5-worker.txt", "menu: theme %s, %d of yours from %s\n",
@@ -700,13 +732,11 @@ static void mt_write_active(void)
 {
     char text[1024];
     int o = snprintf(text, sizeof(text),
-                     "# ps5-mvfg menu theme - written by the menu\nname=%s\ntheme=%d\ncustom=%d\n", g_mt_custom ? "CUSTOM" : "PRESET",
-                     g_mt_custom ? -1 : g_mt_pick, g_mt_custom ? 1 : 0);
+                     "# ps5-mvfg menu theme - written by the menu\nname=%s\ntheme=%d\ncustom=%d\nstyle=%d\n",
+                     g_mt_custom ? "CUSTOM" : "PRESET", g_mt_custom ? -1 : g_mt_pick, g_mt_custom ? 1 : 0,
+                     g_mt_style);
     for (int i = 0; i < MT_NIDS && o < (int)sizeof(text); i++)
-        o += snprintf(text + o, sizeof(text) - (size_t)o, "%s=%d\n",
-                      i == 0 ? "accent" : i == 1 ? "nav" : i == 2 ? "sel_l" : i == 3 ? "sel_r" : i == 4 ? "body"
-                      : i == 5 ? "text" : i == 6 ? "desc" : i == 7 ? "icons" : i == 8 ? "header" : "gradient",
-                      g_ival[MT_IDS[i]]);
+        o += snprintf(text + o, sizeof(text) - (size_t)o, "%s=%d\n", MT_KEYS[i].key, g_ival[MT_KEYS[i].id]);
     const int fd = open(MT_ACTIVE, O_WRONLY | O_CREAT | O_TRUNC, 0777);
     if (fd >= 0)
     {
@@ -735,12 +765,9 @@ static void mt_save(void)
     snprintf(file, sizeof(file), "my-theme-%d.txt", num);
     snprintf(path, sizeof(path), MT_DIR "/%s", file);
     char text[1024];
-    int o = snprintf(text, sizeof(text), "name=MY THEME %d\n", num);
+    int o = snprintf(text, sizeof(text), "name=MY THEME %d\nstyle=%d\n", num, g_mt_style);
     for (int i = 0; i < MT_NIDS && o < (int)sizeof(text); i++)
-        o += snprintf(text + o, sizeof(text) - (size_t)o, "%s=%d\n",
-                      i == 0 ? "accent" : i == 1 ? "nav" : i == 2 ? "sel_l" : i == 3 ? "sel_r" : i == 4 ? "body"
-                      : i == 5 ? "text" : i == 6 ? "desc" : i == 7 ? "icons" : i == 8 ? "header" : "gradient",
-                      g_ival[MT_IDS[i]]);
+        o += snprintf(text + o, sizeof(text) - (size_t)o, "%s=%d\n", MT_KEYS[i].key, g_ival[MT_KEYS[i].id]);
     const int fd = num ? open(path, O_WRONLY | O_CREAT | O_TRUNC, 0777) : -1;
     const bool ok = fd >= 0 && write(fd, text, (size_t)o) == (ssize_t)o;
     if (fd >= 0)
@@ -762,7 +789,7 @@ static void mt_save(void)
     snprintf(p.file, sizeof(p.file), "%s", file);
     snprintf(p.name, sizeof(p.name), "MY THEME %d", num);
     mt_capture(p.v);
-    p.style = 0;
+    p.style = g_mt_style;
     g_mt_pick = g_mt_n;
     g_mt_custom = false;
     g_ival[IT_THEME] = g_mt_n;
@@ -782,10 +809,17 @@ static md_theme mt_theme(void)
     t.col[MD_BODY] = g_ival[IT_BODYCOL];
     t.col[MD_TEXT] = g_ival[IT_TEXTCOL];
     t.col[MD_DESC] = g_ival[IT_DESCCOL];
+    t.retro[MD_R_BORDER1] = g_ival[IT_R_BORDER1];
+    t.retro[MD_R_BORDER2] = g_ival[IT_R_BORDER2];
+    t.retro[MD_R_BORDER3] = g_ival[IT_R_BORDER3];
+    t.retro[MD_R_BODY0] = g_ival[IT_R_BODY0];
+    t.retro[MD_R_BODY1] = g_ival[IT_R_BODY1];
+    t.retro[MD_R_GLOW] = g_ival[IT_R_GLOW];
+    t.retro[MD_R_TEXT] = g_ival[IT_R_TEXT];
     t.gradient = g_ival[IT_GRADIENT] == 0;
     t.icons = g_ival[IT_ICONS] == 0;
     t.header = g_ival[IT_HEADER] == 0;
-    t.style = !g_mt_custom && g_mt_pick == 1 ? 1 : 0;
+    t.style = g_mt_style;
     return t;
 }
 static void mt_apply(int idx)
@@ -795,6 +829,7 @@ static void mt_apply(int idx)
     mt_apply_values(g_mt[idx].v);
     g_mt_pick = idx;
     g_mt_custom = false;
+    g_mt_style = g_mt[idx].style;
     g_ival[IT_THEME] = idx;
     g_mt_values++;
 }
@@ -854,9 +889,12 @@ static void mt_build_pages(void)
     const char *cn[MD_MAX_VALS] = {};
     for (int k = 0; k < MD_COLOR_COUNT; k++)
         cn[k] = MD_COLORS[k].name;
-    static const int COLS[] = {IT_ACCENT, IT_NAV, IT_SEL_L, IT_SEL_R, IT_BODYCOL, IT_TEXTCOL, IT_DESCCOL};
+    static const int ACOLS[] = {IT_ACCENT, IT_NAV, IT_SEL_L, IT_SEL_R, IT_BODYCOL, IT_TEXTCOL, IT_DESCCOL};
+    static const int RCOLS[] = {IT_R_BORDER1, IT_R_BORDER2, IT_R_BORDER3, IT_R_BODY0,
+                                IT_R_BODY1,   IT_R_GLOW,    IT_R_TEXT};
+    const int *cols = g_mt_style == 1 ? RCOLS : ACOLS;
     for (int i = 0; i < 7; i++)
-        row(5, i, COLS[i], MD_COLOR_COUNT, cn, MD_IT[COLS[i]].help);
+        row(5, i, cols[i], MD_COLOR_COUNT, cn, MD_IT[cols[i]].help);
     g_md_rcount[5] = 7;
 }
 
@@ -1376,7 +1414,8 @@ static void menu_input(uint32_t b, uint64_t now)
         mp_apply(next);
     else if (id == IT_THEME)
         mt_apply(next);
-    else if ((id >= IT_ICONS && id <= IT_GRADIENT) || (id >= IT_ACCENT && id <= IT_DESCCOL))
+    else if ((id >= IT_ICONS && id <= IT_GRADIENT) || (id >= IT_ACCENT && id <= IT_DESCCOL) ||
+             (id >= IT_R_BORDER1 && id <= IT_R_TEXT))
     {
         g_ival[id] = next;
         mt_mark_custom();
