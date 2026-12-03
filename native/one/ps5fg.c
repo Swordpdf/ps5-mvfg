@@ -610,7 +610,7 @@ int main(void) {
             snprintf(msg, sizeof(msg), "Frame generation: the firmware version could not be read.\nNothing was changed.");
         } else {
             out("This build refuses untested firmware (%#x has no row in fw_profiles.h). Nothing was written into the "
-                "game. To help add it, run fwprobe.elf twice and post both /data/ps5-mvfg/fwprobe-*.txt files (README, \"To "
+                "game. To help add it, run fwprobe.elf twice and post both /data/ps5-mvfg/logs/ps5-fwprobe-*.txt files (README, \"To "
                 "add one\").\nps5-fg: done\n", fw);
             snprintf(msg, sizeof(msg), "Frame generation: firmware %x.%02x is not supported by this build.\nNothing was "
                      "changed.", (fw >> 24) & 0xff, (fw >> 16) & 0xff);

@@ -484,7 +484,7 @@ struct fg_writer
     void commit(VkDevice device) { vkUpdateDescriptorSets(device, n, w, 0, nullptr); }
 };
 
-extern "C" void lsfg_heap_dump(const char *title); /* heap.cpp: the chunks and blocks into /data/ps5-mvfg/heap.txt */
+extern "C" void lsfg_heap_dump(const char *title); /* heap.cpp: the chunks and blocks into /data/ps5-mvfg/logs/ps5-heap.txt */
 extern "C" void lsfg_heap_scope(int delta);        /* heap.cpp: +1 / -1 around building pipelines (its arena) */
 static void mvfg_init(VkDevice device, VmaAllocator allocator)
 {

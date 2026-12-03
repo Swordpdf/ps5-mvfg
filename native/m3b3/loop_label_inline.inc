@@ -86,7 +86,7 @@ static uint32_t g_driver_flags = 0;
 static volatile bool g_hide_gens = false;
 /* the frame capture: when /data/ps5-mvfg/ps5-fg-capture appears, the present thread writes everything it shows for the next
  * CAPTURE_FRAMES frames (gen 1/3, gen 2/3, real - or gen 1/2, real at 30 -> 60 - as tiled 64KB_R_X, the display layout) to
- * /data/ps5-mvfg/cap-NN-<seq>-<kind>.raw, with /data/ps5-mvfg/logs/ps5-cap-index.txt; native/tools/detile_frames.py turns them
+ * /data/ps5-mvfg/logs/ps5-cap-NN-<seq>-<kind>.raw, with /data/ps5-mvfg/logs/ps5-cap-index.txt; native/tools/detile_frames.py turns them
  * into PNGs. Once per appearance of the flag (remove it and make it again for another capture). */
 #define CAPTURE_FRAMES 3
 /* 2026-12-01: the capture is staged. Written straight to /data from the present thread, each image stalled the loop
@@ -1909,7 +1909,7 @@ static void refresh_track(void)
 }
 /* 2026-12-02: a job module_start hands to the frame worker and waits for - for the worker's 8 MiB stack. On 13.00 under
  * the backport shim the driver cannot start its own 32 MiB compile thread during start-up (no room for that stack in
- * the heap's one chunk: /data/ps5-mvfg/heap.txt), so a pipeline built in module_start is compiled on module_start's own
+ * the heap's one chunk: /data/ps5-mvfg/logs/ps5-heap.txt), so a pipeline built in module_start is compiled on module_start's own
  * thread, whose stack is whatever the loader's thread was given. MOTION's resolve is the largest shader built at
  * start-up and the compiler recurses over its control flow (fifteen levels of nir_opt_copy_prop_vars in a klog
  * backtrace): it is built where there is room. (That backtrace's crash itself was the game's heap running out, not

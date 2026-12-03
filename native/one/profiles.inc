@@ -15,7 +15,7 @@
  * What happened is in the loader log, and the last applied profile's id in <logs>/ps5-fg-profile.txt.
  * Included by ps5fg.c after patches.inc (gp_model) - FG_PROFILE_ROOT and the two hooks below exist for the host test. */
 #ifndef FG_PROFILE_ROOT
-#define FG_PROFILE_ROOT "/data"
+#define FG_PROFILE_ROOT "/data/ps5-mvfg"
 #endif
 #ifndef FG_PROFILE_MARK
 #define FG_PROFILE_MARK "/data/ps5-mvfg/logs/ps5-fg-profile.txt"

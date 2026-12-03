@@ -47,7 +47,7 @@ extern const unsigned char _binary_vk_bin_end[];
 #define testmod _binary_vk_bin_start
 #define testmod_len ((unsigned int)(_binary_vk_bin_end - _binary_vk_bin_start))
 #ifndef M3B3C_EMBED_DLL
-#define M3B3C_EMBED_DLL 1 /* 0 (native/one tester builds): no Lossless.dll inside; the player's own copy must be in /data/ps5-mvfg/lsfg */
+#define M3B3C_EMBED_DLL 1 /* 0 (native/one tester builds): no Lossless.dll inside; the player's own copy must be in /data/ps5-mvfg/ps5-lsfg */
 #endif
 #if M3B3C_EMBED_DLL
 extern const unsigned char _binary_lossless_bin_start[];
@@ -73,7 +73,7 @@ extern const unsigned char _binary_lossless_bin_end[];
 #ifndef G6_INPROC_LOAD
 #define G6_INPROC_LOAD 1
 #endif
-#define IMAGE_PATH "/data/ps5-mvfg/lsfg/module.img"
+#define IMAGE_PATH "/data/ps5-mvfg/ps5-lsfg/module.img"
 
 /* --- ELF64 (little-endian x86_64) --- */
 typedef uint64_t Elf64_Addr, Elf64_Off, Elf64_Xword;
@@ -337,10 +337,10 @@ int main(void) {
     /* write the player's Lossless.dll to /data so the module can load its shaders */
 #if M3B3C_EMBED_DLL
     {
-        mkdir("/data/ps5-mvfg/lsfg", 0777);
-        int fd = open("/data/ps5-mvfg/lsfg/Lossless.dll", O_WRONLY | O_CREAT | O_TRUNC, 0777);
+        mkdir("/data/ps5-mvfg/ps5-lsfg", 0777);
+        int fd = open("/data/ps5-mvfg/ps5-lsfg/Lossless.dll", O_WRONLY | O_CREAT | O_TRUNC, 0777);
         if (fd < 0) {
-            out("WARNING: could not write /data/ps5-mvfg/lsfg/Lossless.dll (errno %d); the module will fail to load shaders\n", errno);
+            out("WARNING: could not write /data/ps5-mvfg/ps5-lsfg/Lossless.dll (errno %d); the module will fail to load shaders\n", errno);
         } else {
             const size_t n = (size_t)(_binary_lossless_bin_end - _binary_lossless_bin_start);
             size_t off = 0;
@@ -351,11 +351,11 @@ int main(void) {
                 off += (size_t)w;
             }
             close(fd);
-            out("wrote /data/ps5-mvfg/lsfg/Lossless.dll (%zu bytes)\n", off);
+            out("wrote /data/ps5-mvfg/ps5-lsfg/Lossless.dll (%zu bytes)\n", off);
         }
     }
 #else
-    out("using the Lossless.dll already in /data/ps5-mvfg/lsfg (not embedded in this build)\n");
+    out("using the Lossless.dll already in /data/ps5-mvfg/ps5-lsfg (not embedded in this build)\n");
 #endif
 
     /* ---- parse the ELF header ---- */
@@ -840,7 +840,7 @@ dyn_done:
     /* ---- in-process load: write the assembled image, then let the in-game thread read it into its
      * own region (no cross-process write of that region). Verify by fnv1a-64 checksum. ---- */
     {
-        mkdir("/data/ps5-mvfg/lsfg", 0777);
+        mkdir("/data/ps5-mvfg/ps5-lsfg", 0777);
         int fd = open(IMAGE_PATH, O_WRONLY | O_CREAT | O_TRUNC, 0777);
         if (fd < 0) {
             out("ABORT: cannot write %s (errno %d)\n", IMAGE_PATH, errno);

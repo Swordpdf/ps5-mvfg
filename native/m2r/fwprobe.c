@@ -9,7 +9,7 @@
  * Standalone: no PC needed. Close the game, run fwprobe.elf from your payload manager (or send it to port 9021),
  * launch the game within 5 minutes when the notification says so, and wait for the "fwprobe: done" notification
  * (about 4 minutes after the launch: load your save into the world meanwhile). The game runs normally; nothing is added to it. Results stay on the console:
- *   /data/ps5-mvfg/fwprobe-<date>-<time>.txt  this run (one file per run, kept)
+ *   /data/ps5-mvfg/logs/ps5-fwprobe-<date>-<time>.txt  this run (one file per run, kept)
  *   /data/ps5-mvfg/logs/ps5-fwprobe.txt                a copy of the latest run
  * (stdout too, for send_payload.py / a loader that shows output).
  *
@@ -90,7 +90,7 @@ static void notify(const char *fmt, ...) {
     (void)sceKernelSendNotificationRequest(0, &req, sizeof(req), 0);
 }
 
-static char g_run_path[128]; /* /data/ps5-mvfg/fwprobe-<date>-<time>.txt */
+static char g_run_path[128]; /* /data/ps5-mvfg/logs/ps5-fwprobe-<date>-<time>.txt */
 static void append(const char *path, const char *line) {
     const int fd = open(path, O_WRONLY | O_CREAT | O_APPEND, 0777);
     if (fd >= 0) {

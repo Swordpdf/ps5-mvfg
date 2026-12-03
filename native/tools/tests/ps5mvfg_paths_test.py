@@ -35,6 +35,15 @@ for macro in ("PS5MVFG_DIR", "PS5MVFG_LOG_DIR", "PS5MVFG_LSFG_DIR", "PS5MVFG_PAT
               "PS5MVFG_FILE", "PS5MVFG_LOG", "PS5MVFG_ASSET"):
     check(re.search(r"#define\s+%s\b" % macro, header) is not None, "header " + macro)
 
+# the profile and cleanup code build their paths from a root macro: it must be the console folder, not /data
+for name, macro in (("profiles.inc", "FG_PROFILE_ROOT"), ("cleanup.inc", "FG_CLEANUP_ROOT")):
+    text = open(os.path.join(REPO, "native", "one", name), encoding="utf-8").read()
+    check(re.search(r'#define\s+%s\s+"/data/ps5-mvfg"' % macro, text) is not None,
+          "%s: %s must default to /data/ps5-mvfg" % (name, macro))
+
+# every file under /data/ps5-mvfg is either one of its folders or keeps the ps5- prefix (catches /lsfg, /pssroff-gpumem)
+subdirs = ("logs", "ps5-lsfg", "ps5-fg-patches", "ps5-fg-presets")
+
 # no source may still name an old root-level file (comments included: the docs use the same layout)
 exts = (".c", ".h", ".inc", ".cpp", ".py", ".sh")
 self_path = os.path.abspath(__file__)
@@ -58,6 +67,12 @@ for root, dirs, files in os.walk(REPO):
             if not m.group(0).startswith(allowed):
                 check(False, "%s: %s" % (os.path.relpath(path, REPO), m.group(0)))
                 break
+        for m in re.finditer(r"/data/ps5-mvfg/([A-Za-z0-9_.*?<>%/-]+)", text):
+            seg = m.group(1).split("/")[0].rstrip(".")
+            if seg.startswith("ps5-") or seg in subdirs:
+                continue
+            check(False, "%s: %s has no ps5- prefix" % (os.path.relpath(path, REPO), m.group(0)))
+            break
 
 # the archives the module links must not keep a run-time old path
 r = subprocess.run([sys.executable, os.path.join(REPO, "native", "tools", "patch_prebuilt_paths.py"), "--check"],

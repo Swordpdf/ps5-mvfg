@@ -1,7 +1,7 @@
-/* cleanup.inc - tester builds (v0.9 TEST 4, 2026-12-03): the switches earlier test rounds left in /data are removed at
+/* cleanup.inc - tester builds (v0.9 TEST 4, 2026-12-03): the switches earlier test rounds left in /data/ps5-mvfg are removed at
  * the payload's start, and named in the loader log.
  *
- * Each of them exists for an A/B, a debug view, a capture or a test size. Left in /data, they change what frame
+ * Each of them exists for an A/B, a debug view, a capture or a test size. Left in /data/ps5-mvfg, they change what frame
  * generation does or shows, and nothing in the menu says so: two testers with the same file saw different pictures.
  * Never touched: the player's own settings (what the in-game menu writes), the game patches (patch-*, closefix-off and
  * PSSR's included), their XML entries (xml-*), the launch resolution (profile-balanced / -fast / -perf), their presets,
@@ -10,7 +10,7 @@
  * Included by ps5fg.c in tester builds, after profiles.inc. FG_CLEANUP_ROOT exists for the host test
  * (native/one/tests/profiles_test.c). */
 #ifndef FG_CLEANUP_ROOT
-#define FG_CLEANUP_ROOT "/data"
+#define FG_CLEANUP_ROOT "/data/ps5-mvfg"
 #endif
 static const char *const FG_CLEANUP_NAMES[] = {
     /* A/B and debug switches the module reads live */
@@ -74,7 +74,7 @@ static void fg_cleanup(void) {
             fg_cleanup_add(left, sizeof(left), &nl, found[i]);
     }
     if (ng)
-        out("cleanup: removed what earlier tests left in /data:%s (debug views, A/B switches, captures, test sizes - "
+        out("cleanup: removed what earlier tests left in /data/ps5-mvfg:%s (debug views, A/B switches, captures, test sizes - "
             "your own settings stay)\n",
             gone);
     if (nl)

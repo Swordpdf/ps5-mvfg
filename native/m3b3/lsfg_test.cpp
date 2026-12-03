@@ -24,7 +24,7 @@ extern "C" void ps5vk_ps5_set_pool(void *base, uint64_t bytes);
 #include <string.h>
 
 /* Every log goes to one folder, /data/ps5-mvfg/logs. The Vulkan driver is linked prebuilt (driver/prebuilt) and
- * writes its own logs to /data/ps5-mvfg/*.txt, so build-lsfg.sh renames its open and fopen to these two, which send a
+ * writes its own logs to /data/ps5-mvfg/logs/ps5-*.txt, so build-lsfg.sh renames its open and fopen to these two, which send a
  * file directly in /data named ps5-... to the folder and pass everything else through untouched. */
 #define PS5FG_LOG_DIR "/data/ps5-mvfg/logs"
 static const char *ps5fg_log_path(const char *p, char *buf, size_t n)
@@ -53,7 +53,7 @@ extern "C" FILE *ps5fg_log_fopen(const char *path, const char *how)
     return fopen(ps5fg_log_path(path, buf, sizeof(buf)), how);
 }
 
-#define LSFG_FOLDER "/data/ps5-mvfg/lsfg"
+#define LSFG_FOLDER "/data/ps5-mvfg/ps5-lsfg"
 #define LSFG_W 3840u
 #define LSFG_H 2160u
 #define LSFG_FORMAT VK_FORMAT_R8G8B8A8_UNORM

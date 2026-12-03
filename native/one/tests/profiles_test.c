@@ -1,6 +1,6 @@
 /* Host test of a tester build's start-up switch handling (v0.9 TEST 4): the cleanup of what earlier test rounds left in
  * /data (cleanup.inc), and the settings profiles (profiles.inc: the built-in "default" turns the game's motion blur off
- * on a console with no settings). Runs in the run script's temporary folder, with ./t-data as /data.
+ * on a console with no settings). Runs in the run script's temporary folder, with ./t-data/ps5-mvfg as /data/ps5-mvfg.
  *   bash native/one/tests/run_profiles_test.sh */
 #define _GNU_SOURCE
 #include <dirent.h>
@@ -15,9 +15,9 @@
 #include <unistd.h>
 
 /* what ps5fg.c gives profiles.inc and cleanup.inc */
-#define FG_PROFILE_ROOT "t-data"
-#define FG_PROFILE_MARK "t-data/ps5-framegen-logs/ps5-fg-profile.txt"
-#define FG_CLEANUP_ROOT "t-data"
+#define FG_PROFILE_ROOT "t-data/ps5-mvfg"
+#define FG_PROFILE_MARK "t-data/ps5-mvfg/logs/ps5-fg-profile.txt"
+#define FG_CLEANUP_ROOT "t-data/ps5-mvfg"
 enum { GP_MODEL_UNKNOWN, GP_MODEL_BASE, GP_MODEL_PRO }; /* patches.inc */
 static char g_out[1 << 14];
 static void out(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
@@ -47,12 +47,12 @@ static int g_fail = 0, g_checks = 0;
 static int has(const char *name) {
     char p[256];
     struct stat st;
-    snprintf(p, sizeof(p), "t-data/%s", name);
+    snprintf(p, sizeof(p), "t-data/ps5-mvfg/%s", name);
     return stat(p, &st) == 0;
 }
 static void mk(const char *name) {
     char p[256];
-    snprintf(p, sizeof(p), "t-data/%s", name);
+    snprintf(p, sizeof(p), "t-data/ps5-mvfg/%s", name);
     if (mkdir(p, 0777) != 0) {
         perror(p);
         exit(2);
@@ -60,7 +60,7 @@ static void mk(const char *name) {
 }
 static void mkfile(const char *name, const char *text) {
     char p[256];
-    snprintf(p, sizeof(p), "t-data/%s", name);
+    snprintf(p, sizeof(p), "t-data/ps5-mvfg/%s", name);
     FILE *f = fopen(p, "w");
     if (!f) {
         perror(p);
@@ -84,8 +84,9 @@ static void fresh(const char *title) {
     printf("\n== %s\n", title);
     if (system("rm -rf t-data") != 0)
         exit(2);
+    (void)mkdir("t-data", 0777);
     mk("");
-    mk("ps5-framegen-logs");
+    mk("logs");
     g_out[0] = 0;
 }
 #define BASE_1300 GP_MODEL_BASE, 0x13000040u
@@ -121,14 +122,14 @@ int main(void) {
     CHECK(!has("ps5-fg-patch-noblur"), "no patch-noblur");
 
     fresh("every switch deleted, the logs folder kept (mark 'own settings'): the default again");
-    mkfile("ps5-framegen-logs/ps5-fg-profile.txt", "own settings\n");
+    mkfile("logs/ps5-fg-profile.txt", "own settings\n");
     mk("ps5-fg-xml-0c65f701"); /* an XML entry is not a menu setting */
     fg_profiles(PRO_1300);
     CHECK(has("ps5-fg-patch-noblur"), "patch-noblur created");
     CHECK(has("ps5-fg-xml-0c65f701"), "the XML entry kept");
 
     fresh("every switch deleted after the default was applied once (mark 'default'): the default again");
-    mkfile("ps5-framegen-logs/ps5-fg-profile.txt", "default\n");
+    mkfile("logs/ps5-fg-profile.txt", "default\n");
     fg_profiles(BASE_1300);
     CHECK(has("ps5-fg-patch-noblur"), "patch-noblur created");
 
@@ -177,7 +178,7 @@ int main(void) {
                                        "ps5-fg-profile-s3x",  "ps5-fg-xml-0c65f701",  "ps5-fg-patch-closefix-off",
                                        "ps5-fg-patch-pssr-off", "ps5-fg-mvfg",        "ps5-fg-rcas-med",
                                        "ps5-fg-presets",      "ps5-fg-test",          "ps5-fg-nouimask",
-                                       "ps5-fg-noguard",      "ps5-lsfg",             "ps5-framegen-logs/keep"};
+                                       "ps5-fg-noguard",      "ps5-lsfg",             "logs/keep"};
     for (size_t i = 0; i < sizeof(GONE) / sizeof(GONE[0]); i++)
         mk(GONE[i]);
     for (size_t i = 0; i < sizeof(STAY) / sizeof(STAY[0]); i++)
@@ -201,7 +202,7 @@ int main(void) {
     CHECK(!has("ps5-fg-uidesc.txt"), "removed: the uidesc.txt file");
     CHECK(has("ps5-fg-pad.txt") && has("ps5-fg-uimask-ok.txt"), "kept: the pad and UI-mask files");
     CHECK(has("ps5-fg-replay/set.bin"), "kept: a folder with files in it");
-    CHECK(strstr(g_out, "cleanup: removed what earlier tests left in /data:") != NULL, "one removed line");
+    CHECK(strstr(g_out, "cleanup: removed what earlier tests left in /data/ps5-mvfg:") != NULL, "one removed line");
     CHECK(strstr(g_out, " hidegens") && strstr(g_out, " ps5-mv-calib") && strstr(g_out, " uidesc.txt") &&
               strstr(g_out, " profile-s30"),
           "the removed line names them");

@@ -146,7 +146,7 @@ static int wr(pid_t pid, uintptr_t addr, const void *src, size_t n) {
     return -1;
 }
 
-#define GPUMEM_FLAG "/data/ps5-mvfg/pssroff-gpumem"
+#define GPUMEM_FLAG "/data/ps5-mvfg/ps5-pssroff-gpumem"
 
 static const uint32_t VA_GPUMEM[10] = {
     0x00c7a3e1u, 0x00c7a627u, 0x0148f3b7u, 0x064a230eu, 0x067a2cf2u,
