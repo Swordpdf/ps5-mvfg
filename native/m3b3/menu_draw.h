@@ -63,6 +63,21 @@ enum
     IT_BLUR,
     IT_SKIPINTRO,
     IT_XML, /* -> the players' own XML patches */
+    IT_SETTINGS, /* -> the menu settings page */
+    IT_THEME,
+    IT_ICONS,
+    IT_HEADER,
+    IT_GRADIENT,
+    IT_COLOURS, /* -> the colours page */
+    IT_SAVE_THEME,
+    IT_RESET_THEME,
+    IT_ACCENT,
+    IT_NAV,
+    IT_SEL_L,
+    IT_SEL_R,
+    IT_BODYCOL,
+    IT_TEXTCOL,
+    IT_DESCCOL,
     IT_COUNT
 };
 /* the rows' values (a row's last name, past the ones a press steps through, is shown only: switches set by hand that
@@ -113,8 +128,8 @@ enum
     OVL_GAME,  /* bit 1: the game's own FPS counter (next launch) */
     OVL_BOTH
 };
-#define MD_PAGES 4     /* 0 main, 1 tuning, 2 game patches, 3 your XML patches */
-#define MD_MAX_ITEMS 7 /* rows on a page, at most */
+#define MD_PAGES 6     /* 0 main, 1 tuning, 2 game patches, 3 XML, 4 menu settings, 5 colours */
+#define MD_MAX_ITEMS 8 /* rows on a page, at most */
 #define MD_MAX_VALS 16
 struct md_item
 {
@@ -151,6 +166,21 @@ static const md_item MD_IT[IT_COUNT] = {
      "Skips the logo movie at startup (ZiZc3’s patch).\nApplies at the next launch."},
     {"◈", "Your XML patches", 0, {},
      "Your own patches in the PS Patch System's XML format,\nfrom /data/ps5-fg-patches/ or its xml_prospero folder."},
+    {"▦", "Menu settings", 0, {}, "The menu's colours, icons, header and saved themes."},
+    {"✦", "Theme", 0, {}, ""}, /* values and help from the theme list */
+    {"◈", "Icons", 2, {"ON", "OFF"}, "Show the icon column on the left of each row."},
+    {"▤", "Header", 2, {"IMAGE", "TEXT"}, "The palm banner, or a plain gradient header."},
+    {"≋", "Selection", 2, {"GRADIENT", "SOLID"}, "The selected row: a blue gradient or one solid colour."},
+    {"☀", "Colours", 0, {}, "Accent, navbar, selection, body, text and description colours."},
+    {"✚", "Save as theme", 0, {}, ""}, /* help from the theme state */
+    {"↻", "Reset to Luxury", 0, {}, "Restore the built-in Luxury look."},
+    {"☀", "Accent", 0, {}, "The accent line and the header title."},
+    {"▣", "Navbar", 0, {}, "The page bar between the banner and the rows."},
+    {"◈", "Selection left", 0, {}, "The left end of the selection gradient."},
+    {"◈", "Selection right", 0, {}, "The right end of the selection gradient."},
+    {"▤", "Row body", 0, {}, "The translucent background behind the rows."},
+    {"★", "Text", 0, {}, "The row, navbar and footer text."},
+    {"☰", "Description", 0, {}, "The help box behind the description."},
 };
 /* the help of the rows whose values differ most: one a value */
 static const char *const MD_MODE_HELP[6] = {
@@ -180,10 +210,10 @@ struct md_state
     const char *preset_names[MD_MAX_VALS]; /* [npresets]: the shown-only name (CUSTOM / STOCK) */
     const char *preset_help, *save_help;
 };
-/* pages 0-2: the rows that apply now (md_build_pages), with the item each one is */
-static md_item g_md_rows[3][MD_MAX_ITEMS];
-static int g_md_rowid[3][MD_MAX_ITEMS];
-static volatile int g_md_rcount[3] = {};
+/* pages 0-2: the rows that apply now (md_build_pages), with the item each one is; pages 4-5 are built by menu.inc */
+static md_item g_md_rows[MD_PAGES][MD_MAX_ITEMS];
+static int g_md_rowid[MD_PAGES][MD_MAX_ITEMS];
+static volatile int g_md_rcount[MD_PAGES] = {};
 /* page 3, the players' own XML patches: rows built at run time from the list the payload writes at launch (menu.inc
  * mx_build_rows; menu_preview.cpp fills samples). Every vals[] slot always points at a string. */
 static md_item g_md_xitems[MD_MAX_ITEMS];
@@ -220,7 +250,7 @@ static void md_page_set(int page, const int *ids, int n, const md_state &s)
  * LSFG in SDR, LSFG's rows show with LSFG, "LSFG in HDR" in HDR only) */
 static void md_build_pages(const md_state &s)
 {
-    static const int MAIN[] = {IT_PRESET, IT_MODE, IT_GEN, IT_RCAS, IT_COLOR, IT_TUNING, IT_PATCHES};
+    static const int MAIN[] = {IT_PRESET, IT_MODE, IT_GEN, IT_RCAS, IT_COLOR, IT_TUNING, IT_SETTINGS, IT_PATCHES};
     static const int PATCHES[] = {IT_OVERLAY, IT_BLUR, IT_SKIPINTRO, IT_XML};
     const int gen = s.v[IT_GEN];
     int tuning[MD_MAX_ITEMS], n = 0;
@@ -240,20 +270,53 @@ static void md_build_pages(const md_state &s)
 /* the row an item is on (-1: not on that page now) */
 static inline int md_row_of(int page, int id)
 {
-    for (int i = 0; page >= 0 && page < 3 && i < g_md_rcount[page]; i++)
+    for (int i = 0; page >= 0 && page < MD_PAGES && page != 3 && i < g_md_rcount[page]; i++)
         if (g_md_rowid[page][i] == id)
             return i;
     return -1;
 }
 
 /* what one picture of the menu shows */
+#define MD_COLOR_COUNT 16
+enum
+{
+    MD_ACCENT,
+    MD_NAV,
+    MD_SEL_L,
+    MD_SEL_R,
+    MD_BODY,
+    MD_TEXT,
+    MD_DESC,
+    MD_COL_COUNT
+};
+struct md_theme
+{
+    int col[MD_COL_COUNT];
+    int gradient, icons, header;
+    int body_alpha, desc_alpha;
+};
+static inline md_theme md_theme_default()
+{
+    md_theme t = {};
+    t.col[MD_ACCENT] = 1;  /* cyan */
+    t.col[MD_NAV] = 14;    /* navy */
+    t.col[MD_SEL_L] = 0;   /* blue */
+    t.col[MD_SEL_R] = 15;  /* dark blue */
+    t.col[MD_BODY] = 13;   /* black */
+    t.col[MD_TEXT] = 11;   /* white */
+    t.col[MD_DESC] = 13;   /* black */
+    t.gradient = 1, t.icons = 1, t.header = 1;
+    t.body_alpha = 180, t.desc_alpha = 220;
+    return t;
+}
 struct md_view
 {
-    int page; /* 0 the main page, 1 tuning, 2 game patches, 3 your XML patches */
+    int page; /* 0 main, 1 tuning, 2 game patches, 3 your XML patches, 4 menu settings, 5 colours */
     int sel;
     int vals[MD_MAX_ITEMS]; /* the page's values, a row each */
     int real_fps, gen_fps;  /* < 0: still measuring */
     bool hdr;
+    md_theme theme;
 };
 static inline const md_item *md_page_items(int page, int *count)
 {
@@ -262,7 +325,7 @@ static inline const md_item *md_page_items(int page, int *count)
         *count = g_md_xcount;
         return g_md_xitems;
     }
-    const int p = page >= 0 && page < 3 ? page : 0;
+    const int p = page >= 0 && page < MD_PAGES ? page : 0;
     *count = g_md_rcount[p];
     return g_md_rows[p];
 }
@@ -274,6 +337,19 @@ struct md_rgb
 };
 static const md_rgb MD_MAG = {255, 47, 214}, MD_CYAN = {46, 230, 255}, MD_VIOLET = {150, 90, 255};
 static const md_rgb MD_WHITE = {255, 255, 255};
+struct md_color
+{
+    const char *name;
+    md_rgb rgb;
+};
+static const md_color MD_COLORS[MD_COLOR_COUNT] = {
+    {"BLUE", {37, 114, 255}},     {"CYAN", {0, 186, 255}},      {"TEAL", {0, 200, 180}},
+    {"GREEN", {40, 200, 90}},     {"LIME", {150, 220, 50}},     {"YELLOW", {255, 210, 50}},
+    {"ORANGE", {255, 140, 40}},   {"RED", {235, 55, 75}},       {"PINK", {255, 95, 170}},
+    {"MAGENTA", {255, 47, 214}},  {"PURPLE", {150, 90, 255}},   {"WHITE", {235, 240, 248}},
+    {"GREY", {140, 150, 165}},    {"BLACK", {8, 10, 14}},       {"NAVY", {0, 92, 150}},
+    {"DARK BLUE", {9, 34, 119}},
+};
 
 static inline float md_clip01(float v)
 {
@@ -529,18 +605,11 @@ static void md_capsule(uint16_t *cv, float cx, float cy, float hw, float hh, flo
 }
 
 /* ---- the menu: the Aera palette, a blue palm banner, black translucent rows ---- */
-static const md_rgb AC_ACCENT = {0, 186, 255};
-static const md_rgb AC_NAV = {0, 92, 150};
-static const md_rgb AC_SEL_L = {37, 114, 255};
-static const md_rgb AC_SEL_R = {9, 34, 119};
-static const md_rgb AC_BAR = {0, 0, 0};
-static const md_rgb AC_TEXT = {255, 255, 255};
-static const md_rgb AC_DIM = {185, 210, 228};
-static const md_rgb AC_DESC = {0, 0, 0};
-#define AC_A_NAV (235.f / 255.f)
-#define AC_A_BODY (180.f / 255.f)
-#define AC_A_BAR (235.f / 255.f)
-#define AC_A_DESC (220.f / 255.f)
+static inline md_rgb md_theme_col(const md_theme &t, int idx)
+{
+    const int v = t.col[idx];
+    return MD_COLORS[v >= 0 && v < MD_COLOR_COUNT ? v : 0].rgb;
+}
 
 /* the banner's RGB pixels, opaque, at (x, y) */
 static void md_banner(uint16_t *cv, float x, float y)
@@ -811,6 +880,15 @@ static void md_render(uint16_t *cv, const md_view &v)
     if (sel >= count)
         sel = count ? count - 1 : 0;
 
+    md_theme th = v.theme;
+    if (th.col[MD_TEXT] < 0 || th.col[MD_TEXT] >= MD_COLOR_COUNT || th.body_alpha <= 0)
+        th = md_theme_default();
+    const md_rgb accent = md_theme_col(th, MD_ACCENT), nav = md_theme_col(th, MD_NAV);
+    const md_rgb sel_l = md_theme_col(th, MD_SEL_L), sel_r = md_theme_col(th, MD_SEL_R);
+    const md_rgb body = md_theme_col(th, MD_BODY), text = md_theme_col(th, MD_TEXT);
+    const md_rgb desc = md_theme_col(th, MD_DESC);
+    const float body_a = (float)th.body_alpha / 255.f, desc_a = (float)th.desc_alpha / 255.f;
+
     /* the example's proportions at 4K: a wide right-side panel, a banner, compact rows */
     const float panel_w = 820.f, pad = 26.f;
     const float header_h = (float)AC_HDR_H, nav_h = 56.f, row_h = 60.f, footer_h = 56.f;
@@ -833,23 +911,27 @@ static void md_render(uint16_t *cv, const md_view &v)
         top = 24.f;
 
     /* the banner, with the title and subtitle drawn over it */
-    md_banner(cv, x0, top);
-    md_fill_rect(cv, x0, top + header_h - 2.f, panel_w, 2.f, AC_ACCENT, 1.f);
+    if (th.header)
+        md_banner(cv, x0, top);
+    else
+        md_fill_hgrad(cv, x0, top, panel_w, header_h, accent, nav);
+    md_fill_rect(cv, x0, top + header_h - 2.f, panel_w, 2.f, accent, 1.f);
     {
         const char *title = "FRAME GEN";
         const float tw = md_text_w(MF_TITLE, title, 0.f);
-        md_text_shadow(cv, MF_TITLE, x0 + (panel_w - tw) * 0.5f, md_vcenter(MF_TITLE, top + 72.f), title, AC_TEXT,
-                       0.f);
+        md_text_shadow(cv, MF_TITLE, x0 + (panel_w - tw) * 0.5f, md_vcenter(MF_TITLE, top + 72.f), title, text, 0.f);
         const char *sub = "PS5-MVFG";
         const float sw = md_text_w(MF_SUB, sub, 4.f);
-        md_text_shadow(cv, MF_SUB, x0 + (panel_w - sw) * 0.5f, md_vcenter(MF_SUB, top + 150.f), sub, AC_DIM, 4.f);
+        md_text_shadow(cv, MF_SUB, x0 + (panel_w - sw) * 0.5f, md_vcenter(MF_SUB, top + 150.f), sub, text, 4.f);
     }
 
     /* navbar: version left, page centred, row counter right */
     const float ny = top + header_h;
-    md_fill_rect(cv, x0, ny, panel_w, nav_h, AC_NAV, AC_A_NAV);
+    md_fill_rect(cv, x0, ny, panel_w, nav_h, nav, 235.f / 255.f);
     {
-        const char *name = v.page == 3   ? "XML PATCHES"
+        const char *name = v.page == 5   ? "COLOURS"
+                           : v.page == 4 ? "MENU SETTINGS"
+                           : v.page == 3 ? "XML PATCHES"
                            : v.page == 2 ? "GAME PATCHES"
                            : v.page == 1 ? "TUNING"
                                          : "MAIN MENU";
@@ -857,28 +939,33 @@ static void md_render(uint16_t *cv, const md_view &v)
         snprintf(num, sizeof(num), "%d / %d", count ? sel + 1 : 0, count);
         const float vw = md_text_w(MF_ROW, MD_VERSION, 0.f);
         const float nw = md_text_w(MF_ROW, num, 0.f);
-        md_text(cv, MF_ROW, x0 + pad, md_vcenter(MF_ROW, ny + nav_h * 0.5f), MD_VERSION, AC_TEXT, 0.f);
-        md_text(cv, MF_ROW, right - nw, md_vcenter(MF_ROW, ny + nav_h * 0.5f), num, AC_TEXT, 0.f);
+        md_text(cv, MF_ROW, x0 + pad, md_vcenter(MF_ROW, ny + nav_h * 0.5f), MD_VERSION, text, 0.f);
+        md_text(cv, MF_ROW, right - nw, md_vcenter(MF_ROW, ny + nav_h * 0.5f), num, text, 0.f);
         char namecut[64];
         const float nmax = panel_w - 2.f * pad - vw - nw - 48.f;
         const char *nm = md_fit(MF_ROW, name, nmax, namecut, sizeof(namecut));
         const float nmw = md_text_w(MF_ROW, nm, 0.f);
-        md_text(cv, MF_ROW, x0 + (panel_w - nmw) * 0.5f, md_vcenter(MF_ROW, ny + nav_h * 0.5f), nm, AC_TEXT, 0.f);
+        md_text(cv, MF_ROW, x0 + (panel_w - nmw) * 0.5f, md_vcenter(MF_ROW, ny + nav_h * 0.5f), nm, text, 0.f);
     }
 
     /* rows: black translucent body, a blue selection bar, a left icon column */
     const float ry = ny + nav_h;
-    md_fill_rect(cv, x0, ry, panel_w, list_h, AC_BAR, AC_A_BODY);
+    md_fill_rect(cv, x0, ry, panel_w, list_h, body, body_a);
     for (int i = 0; i < count; i++)
     {
         const md_item &it = items[i];
         const float y = ry + (float)i * row_h, rc = y + row_h * 0.5f;
         const bool selected = i == sel;
         if (selected)
-            md_fill_hgrad(cv, x0, y, panel_w, row_h, AC_SEL_L, AC_SEL_R);
-        const md_rgb fg = AC_TEXT;
+        {
+            if (th.gradient)
+                md_fill_hgrad(cv, x0, y, panel_w, row_h, sel_l, sel_r);
+            else
+                md_fill_rect(cv, x0, y, panel_w, row_h, sel_l, 1.f);
+        }
+        const md_rgb fg = text;
 
-        if (it.icon && *it.icon)
+        if (th.icons && it.icon && *it.icon)
         {
             const char *ic = it.icon;
             const uint32_t cp = md_utf8(ic);
@@ -895,8 +982,8 @@ static void md_render(uint16_t *cv, const md_view &v)
         const bool toggle = it.nvals == 2 && !shown_only &&
                             ((strcmp(it.vals[0], "ON") == 0 && strcmp(it.vals[1], "OFF") == 0) ||
                              (strcmp(it.vals[0], "OFF") == 0 && strcmp(it.vals[1], "ON") == 0));
-        const int rid = v.page >= 0 && v.page < 3 ? g_md_rowid[v.page][i] : -1;
-        const bool chevron = !it.nvals && !it.info && rid != IT_SAVE;
+        const int rid = v.page >= 0 && v.page < MD_PAGES && v.page != 3 ? g_md_rowid[v.page][i] : -1;
+        const bool chevron = !it.nvals && !it.info && rid != IT_SAVE && rid != IT_SAVE_THEME && rid != IT_RESET_THEME;
 
         float widget_w = 0.f;
         if (toggle)
@@ -907,7 +994,7 @@ static void md_render(uint16_t *cv, const md_view &v)
             widget_w = 22.f;
 
         char cut[160];
-        const float lx = x0 + pad + 52.f;
+        const float lx = x0 + pad + (th.icons ? 52.f : 0.f);
         const float lm = right - widget_w - (widget_w > 0.f ? 18.f : 0.f);
         md_text(cv, MF_ROW, lx, md_vcenter(MF_ROW, rc), md_fit(MF_ROW, it.label, lm - lx, cut, sizeof(cut)), fg, 0.f);
 
@@ -934,26 +1021,26 @@ static void md_render(uint16_t *cv, const md_view &v)
         }
     }
 
-    /* footer: a blue hairline, the build name, and the up/down arrows */
+    /* footer: a blue hairline and the build name */
     const float fy = ry + list_h;
-    md_fill_rect(cv, x0, fy, panel_w, footer_h, AC_BAR, AC_A_BAR);
-    md_fill_rect(cv, x0, fy, panel_w, 2.f, AC_ACCENT, 1.f);
+    md_fill_rect(cv, x0, fy, panel_w, footer_h, body, 235.f / 255.f);
+    md_fill_rect(cv, x0, fy, panel_w, 2.f, accent, 1.f);
     {
         const char *foot = "MADE BY SWORDPDF";
         const float fw = md_text_w(MF_SUB, foot, 0.f);
-        md_text(cv, MF_SUB, x0 + (panel_w - fw) * 0.5f, md_vcenter(MF_SUB, fy + footer_h * 0.5f), foot, AC_DIM, 2.f);
+        md_text(cv, MF_SUB, x0 + (panel_w - fw) * 0.5f, md_vcenter(MF_SUB, fy + footer_h * 0.5f), foot, text, 2.f);
     }
 
     /* the description: a blue hairline and a black box below the footer */
     if (nhelp)
     {
         const float dy = fy + footer_h + desc_gap;
-        md_fill_rect(cv, x0, dy, panel_w, desc_line, AC_ACCENT, 1.f);
+        md_fill_rect(cv, x0, dy, panel_w, desc_line, accent, 1.f);
         const float by = dy + desc_line + desc_gap;
-        md_fill_rect(cv, x0, by, panel_w, desc_h, AC_DESC, AC_A_DESC);
+        md_fill_rect(cv, x0, by, panel_w, desc_h, desc, desc_a);
         float ly = by + 14.f + 17.f;
         for (int line = 0; line < nhelp; line++, ly += 34.f)
-            md_text(cv, MF_HELP, x0 + pad, md_vcenter(MF_HELP, ly), help_lines[line], AC_TEXT, 0.f);
+            md_text(cv, MF_HELP, x0 + pad, md_vcenter(MF_HELP, ly), help_lines[line], text, 0.f);
     }
 }
 

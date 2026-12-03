@@ -6,8 +6,9 @@ This fork keeps ps5-mvfg v0.8's behaviour and replaces only the in-game menu's l
 - **Header:** an original 820 x 205 blue palm banner, with `FRAME GEN` in Priceup and `PS5-MVFG` in Cologne over it.
 - **Position:** right side, inside the existing 1024 x 1152 display region.
 - **Rows:** CologneSixty text, the original left icons, right chevrons, value arrows and ON/OFF checkboxes.
-- **Footer:** `PS5-MVFG · V0.8` with the up/down arrows.
+- **Footer:** `MADE BY SWORDPDF`.
 - **Description:** blue hairline and black box below the list; the panel top stays fixed when the help changes height.
+- **Menu settings:** main-page row opening a theme editor. Built-in `LUXURY` is this look; changing anything switches to `CUSTOM`, and `Save as theme` writes `MY THEME N`. Colours, icons, header image and the selection gradient are editable.
 
 No Aera code, GTA sprites or example image are included. The banner is generated from scratch by `native/m3b3/make_menu_header.py`.
 
@@ -23,6 +24,13 @@ No Aera code, GTA sprites or example image are included. The banner is generated
 - `native/m3b3/menu_font.h` — generated glyph atlas (Priceup + CologneSixty + DejaVu).
 - `native/m3b3/gen_menu_font.py` — regenerates `menu_font.h`.
 - `native/m3b3/setup.sh` — stages the generated headers for the module build.
+- `native/m3b3/menu.inc` — Menu settings pages, theme persistence and saved themes.
+
+Theme files:
+
+- active theme: `/data/ps5-fg-menu-theme.txt`
+- saved themes: `/data/ps5-fg-menu-themes/*.txt`
+- manifest: `/data/ps5-fg-menu-themes/list.txt`
 
 ## Build
 

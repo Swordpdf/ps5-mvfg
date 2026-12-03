@@ -73,6 +73,38 @@ static void page_samples(const int *v, bool hdr)
     md_build_pages(s);
 }
 
+
+/* pages 4-5: sample Menu settings / Colours rows for the preview */
+static void theme_samples()
+{
+    auto row = [](int page, int i, int id, int n, const char *const *vals, const char *help) {
+        md_item it = MD_IT[id];
+        it.nvals = n;
+        for (int j = 0; j < MD_MAX_VALS; j++)
+            it.vals[j] = vals && j < n ? vals[j] : "";
+        it.help = help ? help : "";
+        g_md_rows[page][i] = it;
+        g_md_rowid[page][i] = id;
+    };
+    static const char *const THEMES[] = {"LUXURY", "NIGHT DRIVE", "CUSTOM"};
+    row(4, 0, IT_THEME, 3, THEMES, "LUXURY: the blue palm look, Priceup title and blue gradient selection.");
+    row(4, 1, IT_ICONS, 2, MD_IT[IT_ICONS].vals, MD_IT[IT_ICONS].help);
+    row(4, 2, IT_HEADER, 2, MD_IT[IT_HEADER].vals, MD_IT[IT_HEADER].help);
+    row(4, 3, IT_GRADIENT, 2, MD_IT[IT_GRADIENT].vals, MD_IT[IT_GRADIENT].help);
+    row(4, 4, IT_COLOURS, 0, nullptr, MD_IT[IT_COLOURS].help);
+    row(4, 5, IT_SAVE_THEME, 0, nullptr, "Writes these settings as MY THEME N in /data/ps5-fg-menu-themes/.");
+    row(4, 6, IT_RESET_THEME, 0, nullptr, MD_IT[IT_RESET_THEME].help);
+    g_md_rcount[4] = 7;
+
+    static const char *CN[MD_MAX_VALS] = {};
+    for (int k = 0; k < MD_COLOR_COUNT; k++)
+        CN[k] = MD_COLORS[k].name;
+    static const int COLS[] = {IT_ACCENT, IT_NAV, IT_SEL_L, IT_SEL_R, IT_BODYCOL, IT_TEXTCOL, IT_DESCCOL};
+    for (int i = 0; i < 7; i++)
+        row(5, i, COLS[i], MD_COLOR_COUNT, CN, MD_IT[COLS[i]].help);
+    g_md_rcount[5] = 7;
+}
+
 static double ms_since(std::chrono::steady_clock::time_point t0)
 {
     return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
@@ -91,15 +123,24 @@ int main(int argc, char **argv)
     }
     md_init_tiling();
     md_view v = {};
+    v.theme = md_theme_default();
     v.sel = atoi(argv[1]);
     v.hdr = atoi(argv[2]) != 0;
     v.page = argc > 6 ? atoi(argv[6]) : 0;
-    xml_samples(v.page == 4);
-    if (v.page == 4)
-        v.page = 3;
+    xml_samples(false);
     int ival[IT_COUNT] = {};
+    ival[IT_ACCENT] = 1, ival[IT_NAV] = 14, ival[IT_SEL_L] = 0, ival[IT_SEL_R] = 15;
+    ival[IT_BODYCOL] = 13, ival[IT_TEXTCOL] = 11, ival[IT_DESCCOL] = 13;
+    ival[IT_ICONS] = 0, ival[IT_HEADER] = 0, ival[IT_GRADIENT] = 0;
     for (int i = 0; i < IT_COUNT && argv[3][i]; i++)
         ival[i] = argv[3][i] - '0';
+    md_theme th = md_theme_default();
+    th.col[MD_ACCENT] = ival[IT_ACCENT], th.col[MD_NAV] = ival[IT_NAV];
+    th.col[MD_SEL_L] = ival[IT_SEL_L], th.col[MD_SEL_R] = ival[IT_SEL_R];
+    th.col[MD_BODY] = ival[IT_BODYCOL], th.col[MD_TEXT] = ival[IT_TEXTCOL], th.col[MD_DESC] = ival[IT_DESCCOL];
+    th.gradient = ival[IT_GRADIENT] == 0, th.icons = ival[IT_ICONS] == 0, th.header = ival[IT_HEADER] == 0;
+    v.theme = th;
+    theme_samples();
     page_samples(ival, v.hdr);
     int count = 0;
     (void)md_page_items(v.page, &count);
