@@ -1813,8 +1813,17 @@ void main()
          texelFetch(frameB, clamp(ivec2(so), ivec2(0), osz - 1), 0).a >= 0.784))
         return;
     const vec4 her = textureLod(frameB, so / fsz, 0.0);
+    /* B's pixel only where A, at the place the same vector puts it, agrees (2026-12-02, base PS5 captures): at a car's
+     * edge the vector used was the road's and the roof was pasted above itself, dark specks over the roof */
+    const vec2 soA = (r + bm * pc.t + 0.5) * pc.s;
+    if (any(lessThan(soA, vec2(1.0))) || any(greaterThanEqual(soA, fsz - 1.0)))
+        return;
+    const vec3 dA = abs(her.rgb - textureLod(frameA, soA / fsz, 0.0).rgb);
+    const float w = a * (1.0 - smoothstep(0.06, 0.16, max(dA.r, max(dA.g, dA.b))));
+    if (w <= 0.0)
+        return;
     const vec4 gen = imageLoad(outImg, o);
-    imageStore(outImg, o, vec4(mix(gen.rgb, her.rgb, a), gen.a));
+    imageStore(outImg, o, vec4(mix(gen.rgb, her.rgb, w), gen.a));
 }
 #elif PASS == 9 // ---------------- the LSFG Guard (#153, Arctco): MOTION's Guard (PASS 8) with LPZ Framegen v1.2.1's head fix
 /* and HDR (LSFG's 10-bit views, the exact UI masks for the alpha mark). Dispatched for LSFG only (mvfg.inc
