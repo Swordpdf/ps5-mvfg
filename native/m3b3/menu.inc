@@ -884,6 +884,8 @@ static void mt_build_pages(void)
     row(4, 4, IT_COLOURS, 0, nullptr, MD_IT[IT_COLOURS].help);
     row(4, 5, IT_SAVE_THEME, 0, nullptr, g_mt_save_help);
     row(4, 6, IT_RESET_THEME, 0, nullptr, MD_IT[IT_RESET_THEME].help);
+    g_md_rows[4][6].label = g_mt_style == 1 ? "Reset to Retro" : "Reset to Luxury";
+    g_md_rows[4][6].help = g_mt_style == 1 ? "Restore the built-in Retro look." : "Restore the built-in Luxury look.";
     g_md_rcount[4] = 7;
 
     const char *cn[MD_MAX_VALS] = {};
@@ -1400,7 +1402,7 @@ static void menu_input(uint32_t b, uint64_t now)
             g_mt_save_req++; /* the worker writes the theme (menu_poll) */
         else if (id == IT_RESET_THEME && (pressed & (MB_CROSS | MB_RIGHT)))
         {
-            mt_apply(0);
+            mt_apply(g_mt_style == 1 ? 1 : 0);
             menu_refresh();
         }
         return;
