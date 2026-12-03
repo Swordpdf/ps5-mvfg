@@ -89,14 +89,24 @@ static void theme_samples(bool retro)
     static const char *const THEMES[] = {"LUXURY", "NIGHT DRIVE", "CUSTOM"};
     row(4, 0, IT_THEME, 3, THEMES, "LUXURY: the blue palm look, Priceup title and blue gradient selection.");
     row(4, 1, IT_ICONS, 2, MD_IT[IT_ICONS].vals, MD_IT[IT_ICONS].help);
-    row(4, 2, IT_HEADER, 2, MD_IT[IT_HEADER].vals, MD_IT[IT_HEADER].help);
-    row(4, 3, IT_GRADIENT, 2, MD_IT[IT_GRADIENT].vals, MD_IT[IT_GRADIENT].help);
-    row(4, 4, IT_COLOURS, 0, nullptr, MD_IT[IT_COLOURS].help);
-    row(4, 5, IT_SAVE_THEME, 0, nullptr, "Writes these settings as MY THEME N in /data/ps5-fg-menu-themes/.");
-    row(4, 6, IT_RESET_THEME, 0, nullptr, MD_IT[IT_RESET_THEME].help);
-    g_md_rows[4][6].label = retro ? "Reset to Retro" : "Reset to Luxury";
-    g_md_rows[4][6].help = retro ? "Restore the built-in Retro look." : "Restore the built-in Luxury look.";
-    g_md_rcount[4] = 7;
+    if (retro)
+    {
+        row(4, 2, IT_COLOURS, 0, nullptr, MD_IT[IT_COLOURS].help);
+        row(4, 3, IT_SAVE_THEME, 0, nullptr, "Writes these settings as MY THEME N in /data/ps5-fg-menu-themes/.");
+        row(4, 4, IT_RESET_THEME, 0, nullptr, "Restore the built-in Retro look.");
+        g_md_rows[4][4].label = "Reset to Retro";
+        g_md_rcount[4] = 5;
+    }
+    else
+    {
+        row(4, 2, IT_HEADER, 2, MD_IT[IT_HEADER].vals, MD_IT[IT_HEADER].help);
+        row(4, 3, IT_GRADIENT, 2, MD_IT[IT_GRADIENT].vals, MD_IT[IT_GRADIENT].help);
+        row(4, 4, IT_COLOURS, 0, nullptr, MD_IT[IT_COLOURS].help);
+        row(4, 5, IT_SAVE_THEME, 0, nullptr, "Writes these settings as MY THEME N in /data/ps5-fg-menu-themes/.");
+        row(4, 6, IT_RESET_THEME, 0, nullptr, "Restore the built-in Luxury look.");
+        g_md_rows[4][6].label = "Reset to Luxury";
+        g_md_rcount[4] = 7;
+    }
 
     static const char *CN[MD_MAX_VALS] = {};
     for (int k = 0; k < MD_COLOR_COUNT; k++)

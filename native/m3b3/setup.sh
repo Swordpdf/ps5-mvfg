@@ -131,6 +131,8 @@ if [ "$G6_FSR3" = 1 ]; then
   cp "$M3/fsr3_spv.h" /tmp/fsr3_spv.h
 fi
 cp "$M3/menu.inc" /tmp/menu.inc           # the in-game menu (included by the inline loop)
+cp "$M3/menu_theme.inc" /tmp/menu_theme.inc # the Menu settings theme editor
+cp "$M3/menu_retro.h" /tmp/menu_retro.h   # the original neon renderer
 cp "$M3/menu_draw.h" /tmp/menu_draw.h     # its look + compositing (no console code; menu_preview.py runs it on a PC)
 cp "$M3/menu_font.h" /tmp/menu_font.h     # its text (gen_menu_font.py from DejaVu Sans)
 cp "$M3/menu_font_retro.h" /tmp/menu_font_retro.h # the original v0.8 DejaVu atlas for the Retro theme
