@@ -962,6 +962,8 @@ static void menu_input(uint32_t b, uint64_t now)
             g_mp_save_req++; /* the worker writes the file (menu_poll) */
         else if (id == IT_SAVE_THEME && (pressed & MB_CROSS))
             g_mt_save_req++; /* the worker writes the theme (menu_poll) */
+        else if (id == IT_DELETE_THEME && (pressed & MB_CROSS))
+            g_mt_delete_req++; /* the worker removes the theme (menu_poll) */
         else if (id == IT_RESET_THEME && (pressed & (MB_CROSS | MB_RIGHT)))
         {
             mt_apply(g_mt_style == 1 ? 1 : 0);
@@ -1622,6 +1624,16 @@ static void menu_poll(void)
         mt_save();
         mt_write_active();
         mpad_lock();
+        menu_refresh();
+        mpad_unlock();
+    }
+    const uint32_t mtd = g_mt_delete_req;
+    if (mtd != g_mt_delete_done)
+    {
+        g_mt_delete_done = mtd;
+        mpad_lock();
+        mt_delete();
+        mt_write_active();
         menu_refresh();
         mpad_unlock();
     }

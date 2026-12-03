@@ -22,7 +22,9 @@ static volatile int g_mt_style = 0; /* 0 Aera, 1 Retro; stays Retro while its ow
 static volatile uint32_t g_mt_values = 0; /* bump on a theme change: the worker writes the active file */
 static uint32_t g_mt_values_applied = 0;
 static volatile uint32_t g_mt_save_req = 0, g_mt_save_done = 0;
+static volatile uint32_t g_mt_delete_req = 0, g_mt_delete_done = 0;
 static char g_mt_help[2][420];
+static char g_mt_delete_help[240];
 static int g_mt_help_i = 0;
 static char g_mt_save_help[240] =
     "Writes these settings as MY THEME N in /data/ps5-fg-menu-themes/ and adds it to the Theme row.";
@@ -340,6 +342,42 @@ static void mt_save(void)
              file, p.name);
     flog("/data/ps5-worker.txt", "menu: theme saved %s (%s)\n", path, p.name);
 }
+static void mt_delete(void)
+{
+    if (g_mt_custom || g_mt_pick < 2 || g_mt_pick >= g_mt_n)
+        return;
+
+    const int k = g_mt_pick;
+    char path[128];
+    snprintf(path, sizeof(path), MT_DIR "/%s", g_mt[k].file);
+    unlink(path);
+
+    for (int i = k; i + 1 < g_mt_n; i++)
+        g_mt[i] = g_mt[i + 1];
+    g_mt_n = g_mt_n - 1;
+
+    /* rewrite the manifest from the remaining user themes */
+    const int fd = open(MT_LIST, O_WRONLY | O_CREAT | O_TRUNC, 0777);
+    if (fd >= 0)
+    {
+        for (int i = 2; i < g_mt_n; i++)
+        {
+            (void)!write(fd, g_mt[i].file, strlen(g_mt[i].file));
+            (void)!write(fd, "\n", 1);
+        }
+        close(fd);
+    }
+
+    const int fallback = g_mt_style == 1 ? 1 : 0; /* RETRO or LUXURY */
+    mt_apply_values(g_mt[fallback].v);
+    g_mt_pick = fallback;
+    g_mt_custom = false;
+    g_mt_style = g_mt[fallback].style;
+    g_ival[IT_THEME] = fallback;
+    g_mt_values++;
+    flog("/data/ps5-worker.txt", "menu: theme deleted %s\n", path);
+}
+
 static md_theme mt_theme(void)
 {
     md_theme t = md_theme_default();
@@ -418,25 +456,36 @@ static void mt_build_pages(void)
         g_md_rows[page][i] = it;
         g_md_rowid[page][i] = id;
     };
-    row(4, 0, IT_THEME, tn, names, mt_help());
+    const bool can_delete = !g_mt_custom && g_mt_pick >= 2 && g_mt_pick < g_mt_n;
+    if (can_delete)
+        snprintf(g_mt_delete_help, sizeof(g_mt_delete_help),
+                 "Deletes %s from /data/ps5-fg-menu-themes/.\nThe Theme row falls back to %s.",
+                 g_mt[g_mt_pick].name, g_mt_style == 1 ? "RETRO" : "LUXURY");
+
+    int r = 0;
+    row(4, r++, IT_THEME, tn, names, mt_help());
     if (g_mt_style == 1) /* Retro has no header image, selection gradient or icon toggle of its own */
     {
-        row(4, 1, IT_COLOURS, 0, nullptr, MD_IT[IT_COLOURS].help);
-        row(4, 2, IT_SAVE_THEME, 0, nullptr, g_mt_save_help);
-        row(4, 3, IT_RESET_THEME, 0, nullptr, "Restore the built-in Retro look.");
-        g_md_rows[4][3].label = "Reset to Retro";
-        g_md_rcount[4] = 4;
+        row(4, r++, IT_COLOURS, 0, nullptr, MD_IT[IT_COLOURS].help);
+        row(4, r++, IT_SAVE_THEME, 0, nullptr, g_mt_save_help);
+        if (can_delete)
+            row(4, r++, IT_DELETE_THEME, 0, nullptr, g_mt_delete_help);
+        row(4, r, IT_RESET_THEME, 0, nullptr, "Restore the built-in Retro look.");
+        g_md_rows[4][r].label = "Reset to Retro";
+        g_md_rcount[4] = r + 1;
     }
     else
     {
-        row(4, 1, IT_ICONS, 2, MD_IT[IT_ICONS].vals, MD_IT[IT_ICONS].help);
-        row(4, 2, IT_HEADER, 2, MD_IT[IT_HEADER].vals, MD_IT[IT_HEADER].help);
-        row(4, 3, IT_GRADIENT, 2, MD_IT[IT_GRADIENT].vals, MD_IT[IT_GRADIENT].help);
-        row(4, 4, IT_COLOURS, 0, nullptr, MD_IT[IT_COLOURS].help);
-        row(4, 5, IT_SAVE_THEME, 0, nullptr, g_mt_save_help);
-        row(4, 6, IT_RESET_THEME, 0, nullptr, "Restore the built-in Luxury look.");
-        g_md_rows[4][6].label = "Reset to Luxury";
-        g_md_rcount[4] = 7;
+        row(4, r++, IT_ICONS, 2, MD_IT[IT_ICONS].vals, MD_IT[IT_ICONS].help);
+        row(4, r++, IT_HEADER, 2, MD_IT[IT_HEADER].vals, MD_IT[IT_HEADER].help);
+        row(4, r++, IT_GRADIENT, 2, MD_IT[IT_GRADIENT].vals, MD_IT[IT_GRADIENT].help);
+        row(4, r++, IT_COLOURS, 0, nullptr, MD_IT[IT_COLOURS].help);
+        row(4, r++, IT_SAVE_THEME, 0, nullptr, g_mt_save_help);
+        if (can_delete)
+            row(4, r++, IT_DELETE_THEME, 0, nullptr, g_mt_delete_help);
+        row(4, r, IT_RESET_THEME, 0, nullptr, "Restore the built-in Luxury look.");
+        g_md_rows[4][r].label = "Reset to Luxury";
+        g_md_rcount[4] = r + 1;
     }
 
     const char *cn[MD_MAX_VALS] = {};

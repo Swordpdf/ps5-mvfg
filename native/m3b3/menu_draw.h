@@ -82,6 +82,7 @@ enum
     IT_GRADIENT,
     IT_COLOURS, /* -> the colours page */
     IT_SAVE_THEME,
+    IT_DELETE_THEME,
     IT_RESET_THEME,
     IT_ACCENT,
     IT_NAV,
@@ -192,6 +193,7 @@ static const md_item MD_IT[IT_COUNT] = {
     {"≋", "Selection", 2, {"GRADIENT", "SOLID"}, "The selected row: a blue gradient or one solid colour."},
     {"☀", "Colours", 0, {}, "Accent, navbar, selection, body, text and description colours."},
     {"✚", "Save as theme", 0, {}, ""}, /* help from the theme state */
+    {"✕", "Delete theme", 0, {}, ""}, /* help from the theme state */
     {"↻", "Reset to Luxury", 0, {}, "Restore the built-in Luxury look."},
     {"☀", "Accent", 0, {}, "The accent line and the header title."},
     {"▣", "Navbar", 0, {}, "The page bar between the banner and the rows."},
@@ -1038,7 +1040,7 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
                             ((strcmp(it.vals[0], "ON") == 0 && strcmp(it.vals[1], "OFF") == 0) ||
                              (strcmp(it.vals[0], "OFF") == 0 && strcmp(it.vals[1], "ON") == 0));
         const int rid = v.page >= 0 && v.page < MD_PAGES && v.page != 3 ? g_md_rowid[v.page][i] : -1;
-        const bool chevron = !it.nvals && !it.info && rid != IT_SAVE && rid != IT_SAVE_THEME && rid != IT_RESET_THEME;
+        const bool chevron = !it.nvals && !it.info && rid != IT_SAVE && rid != IT_SAVE_THEME && rid != IT_DELETE_THEME && rid != IT_RESET_THEME;
 
         float widget_w = 0.f;
         if (toggle)
