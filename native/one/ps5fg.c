@@ -38,6 +38,7 @@
 
 #include "reg_shared.h"
 #include "alloc_shared.h"
+#include "proc_write.h"
 
 int m2inj_main(void);
 extern int m2inj_wait_launch_s; /* m2inj.c: seconds to wait for the launch, < 0 = no limit */
@@ -230,9 +231,10 @@ static int wr(pid_t pid, uintptr_t addr, const void *src, size_t n) {
     uint8_t back[64];
     if (n > sizeof(back))
         return -1;
-    if (kernel_proc_copyin(pid, src, (intptr_t)addr, n) == 0 && rd(pid, addr, back, n) == 0 && memcmp(back, src, n) == 0)
+    if (proc_copyin_paged(kernel_proc_copyin, pid, src, addr, n) == 0 && rd(pid, addr, back, n) == 0 &&
+        memcmp(back, src, n) == 0)
         return 0;
-    if (mdbg_copyin(pid, src, (intptr_t)addr, n) == 0 && rd(pid, addr, back, n) == 0 && memcmp(back, src, n) == 0)
+    if (proc_copyin_paged(mdbg_copyin, pid, src, addr, n) == 0 && rd(pid, addr, back, n) == 0 && memcmp(back, src, n) == 0)
         return 0;
     return -1;
 }
@@ -708,6 +710,12 @@ int main(void) {
     return 0;
 #else
     watch_registrations(pid, base, "before the module load");
+    if (rd(pid, base + VA_REG_DATA, &rs, sizeof(rs)) != 0 || !rs.expanded) {
+        out("the game re-registered its display buffers without ours (registrations %lu): frame generation cannot "
+            "show its frames. Close the game and send this again.\nps5-fg: done\n",
+            (unsigned long)rs.seen_calls);
+        return 1;
+    }
     step("Frame generation is loading.\nIt takes up to a minute. Keep playing, do not close the game.");
     const int r = m3b3c_main();
     watch_registrations(pid, base, "during the module load");
