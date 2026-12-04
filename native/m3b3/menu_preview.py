@@ -1,7 +1,7 @@
 """Preview the in-game menu with its console code (menu_draw.h via menu_preview.cpp) over a real frame, in SDR and in
 HDR (the frame is PQ-encoded, run through the menu's HDR path, decoded back for the PNG). Run in WSL (needs g++, PIL,
 numpy):
-    python3 native/m3b3/menu_preview.py <frame.png> <out-prefix> [selected-row] [values, a digit an item (IT_*)] [page 0-7]
+    python3 native/m3b3/menu_preview.py <frame.png> <out-prefix> [selected-row] [values, a digit an item (IT_*)] [page 0-8]
 Writes <out-prefix>-sdr.png, -hdr.png (1920 x 1080) and -sdr-crop.png, -hdr-crop.png (the menu at full size)."""
 import os
 import subprocess

@@ -60,7 +60,8 @@ static void md_render_retro(uint16_t *cv, const md_view &v)
     md_text(cv, MF_TITLE, L, MD_INSET + 34, "FRAME GEN", rtext, 3.f, MD_TITLE_GRAD);
     g_md_scale = v.theme.head_scale;
     md_text(cv, MF_SUB, L + 2, MD_INSET + 136,
-            v.page == 6   ? "FONT SIZE"
+            v.page == 8   ? "MANAGE PRESETS"
+            : v.page == 6   ? "FONT SIZE"
             : v.page == 5   ? "COLOURS"
             : v.page == 4 ? "MENU SETTINGS"
             : v.page == 3 ? "YOUR XML PATCHES"

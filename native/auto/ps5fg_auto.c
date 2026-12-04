@@ -178,6 +178,206 @@ static long run_generated(void) {
     return g ? strtol(g + 5, NULL, 10) : -1;
 }
 
+/* ---- the PS5 keyboard for the menu's Rename preset (ime-relay's layout, run in this resident payload) ---- */
+#define IME_REQ "/data/ps5-fg-ime-request.txt"
+#define IME_RESULT "/data/ps5-fg-ime-result.txt"
+#define IME_STARTED "/data/ps5-fg-ime-started"
+typedef struct {
+    int32_t user_id;
+    uint32_t type;
+    uint64_t supported_languages;
+    uint32_t enter_label;
+    uint32_t input_method;
+    void *filter;
+    uint32_t option;
+    uint32_t max_text_length;
+    uint16_t *input_text_buffer;
+    float posx, posy;
+    uint32_t horizontal_alignment, vertical_alignment;
+    const uint16_t *placeholder;
+    const uint16_t *title;
+    int8_t reserved[16];
+} ImeParam;
+typedef struct {
+    uint32_t end_status;
+    int32_t reserved[16];
+} ImeResult;
+int sceImeDialogInit(ImeParam *param, void *extended);
+int sceImeDialogGetStatus(void);
+int sceImeDialogGetResult(ImeResult *result);
+int sceImeDialogTerm(void);
+int sceKernelLoadStartModule(const char *path, size_t args, const void *argp, unsigned flags, void *opt, int *res);
+int sceKernelDlsym(int handle, const char *symbol, void **addrp);
+
+static void ime_field(const char *req, const char *key, char *out, size_t room) {
+    out[0] = 0;
+    const size_t kl = strlen(key);
+    for (const char *p = req; *p;) {
+        const char *e = strchr(p, '\n');
+        const size_t n = e ? (size_t)(e - p) : strlen(p);
+        if (n > kl && strncmp(p, key, kl) == 0 && p[kl] == '=') {
+            size_t m = n - kl - 1;
+            if (m >= room)
+                m = room - 1;
+            memcpy(out, p + kl + 1, m);
+            out[m] = 0;
+            while (m && (out[m - 1] == '\r' || out[m - 1] == ' ' || out[m - 1] == '\t'))
+                out[--m] = 0;
+            return;
+        }
+        p = e ? e + 1 : p + n;
+    }
+}
+static size_t ime_utf8_to_16(const char *s, uint16_t *out, size_t room) {
+    size_t n = 0;
+    while (*s && n + 2 < room) {
+        const unsigned char c = (unsigned char)*s;
+        uint32_t cp = c;
+        int len = 1;
+        if (c >= 0xF0 && s[1] && s[2] && s[3])
+            cp = ((c & 0x07u) << 18) | ((s[1] & 0x3Fu) << 12) | ((s[2] & 0x3Fu) << 6) | (s[3] & 0x3Fu), len = 4;
+        else if (c >= 0xE0 && s[1] && s[2])
+            cp = ((c & 0x0Fu) << 12) | ((s[1] & 0x3Fu) << 6) | (s[2] & 0x3Fu), len = 3;
+        else if (c >= 0xC0 && s[1])
+            cp = ((c & 0x1Fu) << 6) | (s[1] & 0x3Fu), len = 2;
+        s += len;
+        if (cp >= 0x10000) {
+            cp -= 0x10000;
+            out[n++] = (uint16_t)(0xD800 + (cp >> 10));
+            out[n++] = (uint16_t)(0xDC00 + (cp & 0x3FF));
+        } else
+            out[n++] = (uint16_t)cp;
+    }
+    out[n] = 0;
+    return n;
+}
+static void ime_utf16_to_8(const uint16_t *s, char *out, size_t room) {
+    size_t n = 0;
+    for (size_t i = 0; s[i]; i++) {
+        uint32_t cp = s[i];
+        if (cp >= 0xD800 && cp < 0xDC00 && s[i + 1] >= 0xDC00 && s[i + 1] < 0xE000)
+            cp = 0x10000 + ((cp - 0xD800) << 10) + (s[++i] - 0xDC00);
+        char tmp[4];
+        int len;
+        if (cp < 0x80)
+            tmp[0] = (char)cp, len = 1;
+        else if (cp < 0x800)
+            tmp[0] = (char)(0xC0 | (cp >> 6)), tmp[1] = (char)(0x80 | (cp & 0x3F)), len = 2;
+        else if (cp < 0x10000)
+            tmp[0] = (char)(0xE0 | (cp >> 12)), tmp[1] = (char)(0x80 | ((cp >> 6) & 0x3F)),
+            tmp[2] = (char)(0x80 | (cp & 0x3F)), len = 3;
+        else
+            tmp[0] = (char)(0xF0 | (cp >> 18)), tmp[1] = (char)(0x80 | ((cp >> 12) & 0x3F)),
+            tmp[2] = (char)(0x80 | ((cp >> 6) & 0x3F)), tmp[3] = (char)(0x80 | (cp & 0x3F)), len = 4;
+        if (n + (size_t)len + 1 > room)
+            break;
+        memcpy(out + n, tmp, (size_t)len);
+        n += (size_t)len;
+    }
+    out[n] = 0;
+}
+static void ime_write_file(const char *path, const char *text) {
+    char tmp[640];
+    snprintf(tmp, sizeof(tmp), "%s.tmp", path);
+    FILE *f = fopen(tmp, "w");
+    if (!f)
+        return;
+    fputs(text, f);
+    fclose(f);
+    if (rename(tmp, path) != 0)
+        unlink(tmp);
+}
+static void ime_common_dialog(void) {
+    static int state = 0;
+    if (state)
+        return;
+    state = -1;
+    int res = 0;
+    const int mod = sceKernelLoadStartModule("/system/common/lib/libSceCommonDialog.sprx", 0, NULL, 0, NULL, &res);
+    if (mod >= 0) {
+        int (*init)(void) = NULL;
+        if (sceKernelDlsym(mod, "sceCommonDialogInitialize", (void **)&init) == 0 && init) {
+            (void)init();
+            state = 1;
+        }
+    }
+    logf_("ime: libSceCommonDialog %s (%#x)\n", state == 1 ? "ready" : "not ready", (unsigned)mod);
+}
+static void *ime_thread(void *arg) {
+    (void)arg;
+    for (;;) {
+        if (!exists(IME_REQ)) {
+            usleep(200000);
+            continue;
+        }
+        char req[2048];
+        if (!read_text(IME_REQ, req, sizeof(req))) {
+            usleep(200000);
+            continue;
+        }
+        unlink(IME_REQ);
+        char title[200] = "Rename preset", text[600] = "", maxs[24] = "24";
+        ime_field(req, "title", title, sizeof(title));
+        ime_field(req, "text", text, sizeof(text));
+        ime_field(req, "max", maxs, sizeof(maxs));
+        unlink(IME_RESULT);
+        unlink(IME_STARTED);
+        logf_("ime: keyboard title=\"%s\" text=\"%s\"\n", title, text);
+        ime_common_dialog();
+        static uint16_t buffer[520], title16[128];
+        memset(buffer, 0, sizeof(buffer));
+        memset(title16, 0, sizeof(title16));
+        ime_utf8_to_16(text, buffer, 513);
+        ime_utf8_to_16(title, title16, 128);
+        ImeParam p;
+        memset(&p, 0, sizeof(p));
+        p.option = 0x2 | 0x20;
+        const int mx = atoi(maxs);
+        p.max_text_length = (uint32_t)(mx > 0 && mx <= 512 ? mx : 24);
+        p.input_text_buffer = buffer;
+        p.posx = 960.0f;
+        p.posy = 300.0f;
+        p.horizontal_alignment = 1;
+        p.vertical_alignment = 1;
+        p.title = title16;
+        const int rc = sceImeDialogInit(&p, NULL);
+        logf_("ime: sceImeDialogInit %#x\n", (unsigned)rc);
+        if (rc < 0) {
+            char out[128];
+            snprintf(out, sizeof(out), "status=error\nrc=%x\n", (unsigned)rc);
+            ime_write_file(IME_RESULT, out);
+            continue;
+        }
+        touch(IME_STARTED);
+        int status = 1;
+        const time_t t0 = time(NULL);
+        while (status == 1 && time(NULL) - t0 < 600) {
+            usleep(100000);
+            status = sceImeDialogGetStatus();
+        }
+        ImeResult r;
+        memset(&r, 0, sizeof(r));
+        int rrc = -1;
+        if (status == 2)
+            rrc = sceImeDialogGetResult(&r);
+        sceImeDialogTerm();
+        char out[2400];
+        if (status == 2 && rrc == 0 && r.end_status == 0) {
+            char typed[2200];
+            ime_utf16_to_8(buffer, typed, sizeof(typed));
+            snprintf(out, sizeof(out), "status=ok\ntext=%s\n", typed);
+        } else if (r.end_status == 1)
+            snprintf(out, sizeof(out), "status=cancel\n");
+        else
+            snprintf(out, sizeof(out), "status=error\nrc=%x\n", (unsigned)rrc);
+        ime_write_file(IME_RESULT, out);
+        unlink(IME_STARTED);
+        logf_("ime: result %s (status %d, end %u)\n", out, status, (unsigned)r.end_status);
+        usleep(200000);
+    }
+    return NULL;
+}
+
 /* send the embedded payload to the local ELF loader */
 static int send_payload(void) {
     const int s = socket(AF_INET, SOCK_STREAM, 0);
@@ -303,11 +503,20 @@ int main(void) {
     proc_set_name(AUTO_PROC_NAME); /* listed (and endable) in a payload manager; how a newer launcher finds this one */
     signal(SIGPIPE, SIG_IGN); /* the sender of this payload may disconnect at any time */
     raise_rights();
+    (void)unlink(IME_REQ); /* stale requests from a previous launcher run */
+    (void)unlink(IME_RESULT);
+    (void)unlink(IME_STARTED);
     (void)unlink(LOG_PATH);
     take_auto_lock();
     {
         pthread_t th;
         if (pthread_create(&th, NULL, sensors_thread, NULL) == 0) /* the stats overlay's readings */
+            pthread_detach(th);
+    }
+    ime_common_dialog(); /* libSceCommonDialog first, from the launcher's main thread */
+    {
+        pthread_t th;
+        if (pthread_create(&th, NULL, ime_thread, NULL) == 0) /* the menu's Rename preset keyboard */
             pthread_detach(th);
     }
     logf_("resident (payload %zu bytes embedded)\n", (size_t)(g_payload_end - g_payload));

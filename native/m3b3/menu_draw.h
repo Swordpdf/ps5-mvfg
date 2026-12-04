@@ -89,6 +89,9 @@ enum
     IT_GRADIENT,
     IT_COLOURS, /* -> the colours page */
     IT_FONT_SIZE, /* -> the font size page */
+    IT_PRESET_SETTINGS, /* -> the manage presets page */
+    IT_DELETE_PRESET,
+    IT_RENAME_PRESET,
     IT_SAVE_THEME,
     IT_DELETE_THEME,
     IT_RESET_THEME,
@@ -174,7 +177,7 @@ enum
     OVL_GAME,  /* bit 1: the game's own FPS counter (next launch) */
     OVL_BOTH
 };
-#define MD_PAGES 8     /* 0 main, 1 tuning, 2 patches, 3 XML, 4 settings, 5 colours, 6 font size, 7 layout */
+#define MD_PAGES 9     /* 0 main, 1 tuning, 2 patches, 3 XML, 4 settings, 5 colours, 6 font size, 7 layout, 8 presets */
 #define MD_MAX_ITEMS 20 /* rows a page can hold; the layout page is the longest */
 #define MD_MAX_VALS 20
 
@@ -249,6 +252,9 @@ static const md_item MD_IT[IT_COUNT] = {
     {"≋", "Selection", 2, {"GRADIENT", "SOLID"}, "The selected row: a blue gradient or one solid colour."},
     {"☀", "Colours", 0, {}, "Accent, navbar, selection, body, text and description colours."},
     {"✚", "Font size", 0, {}, "Option, footer, header and description text sizes."},
+    {"▦", "Manage presets", 0, {}, "Save, delete or rename your gameplay presets."},
+    {"✕", "Delete preset", 0, {}, ""}, /* help from the preset state */
+    {"▤", "Rename preset", 0, {}, ""}, /* help from the preset state */
     {"✚", "Save as theme", 0, {}, ""}, /* help from the theme state */
     {"✕", "Delete theme", 0, {}, ""}, /* help from the theme state */
     {"↻", "Reset to Luxury", 0, {}, "Restore the built-in Luxury look."},
@@ -1281,7 +1287,8 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
     md_fill_rect(cv, x0, ny, panel_w, nav_h, nav, 235.f / 255.f);
     g_md_scale = th.head_scale * menu_scale;
     {
-        const char *name = v.page == 7   ? "LAYOUT AND SIZE"
+        const char *name = v.page == 8   ? "MANAGE PRESETS"
+                           : v.page == 7 ? "LAYOUT AND SIZE"
                            : v.page == 6 ? "FONT SIZE"
                            : v.page == 5 ? "COLOURS"
                            : v.page == 4 ? "MENU SETTINGS"

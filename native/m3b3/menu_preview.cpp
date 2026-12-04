@@ -1,7 +1,7 @@
 /* menu_preview.cpp - run the in-game menu's console code (menu_draw.h) on a PC: one frame in the display buffers'
  * layout (3840 x 2176, 64KB_R_X tiles) through md_render + md_convert + md_copy_frame, as show() does on the console.
  * menu_preview.py builds and drives it (PNG in, PNG out, SDR and HDR).
- *   menu_preview <sel> <hdr 0|1> <values, one digit an item in IT_* order> <frame-in.raw> <frame-out.raw> [page 0-7]
+ *   menu_preview <sel> <hdr 0|1> <values, one digit an item in IT_* order> <frame-in.raw> <frame-out.raw> [page 0-8]
  * Pages: 0 main, 1 tuning, 2 game patches, 3 your XML patches with sample entries (the console builds it from the
  * payload's list, menu.inc), 4 Menu settings, 5 Colours, 6 Font size, 7 Layout and Size with sample rows. Page 3 is
  * shown empty by `xml_samples` unless the samples are filled. The Preset row lists the four built-in presets and
@@ -161,6 +161,27 @@ static void layout_samples()
     g_md_rcount[7] = 12;
 }
 
+/* page 8: sample Manage presets rows */
+static void preset_samples()
+{
+    auto row = [](int i, int id, int n, const char *const *vals, const char *help) {
+        md_item it = MD_IT[id];
+        it.nvals = n;
+        for (int j = 0; j < MD_MAX_VALS; j++)
+            it.vals[j] = vals && j < n ? vals[j] : "";
+        it.help = help ? help : "";
+        g_md_rows[8][i] = it;
+        g_md_rowid[8][i] = id;
+    };
+    static const char *const NAMES[5] = {"AUTO", "SHARP", "CLEAN UI", "LIGHT", "MY PRESET 1"};
+    row(0, IT_PRESET, 5, NAMES, "Yours, from /data/ps5-fg-presets/: MY PRESET 1.");
+    row(1, IT_SAVE, 0, nullptr, "Saves these settings as a .txt file in /data/ps5-fg-presets/.");
+    row(2, IT_DELETE_PRESET, 0, nullptr, "Deletes MY PRESET 1 from /data/ps5-fg-presets/.");
+    row(3, IT_RENAME_PRESET, 0, nullptr, "Opens the PS5 keyboard to rename MY PRESET 1.");
+    g_md_rows[8][1].label = "Save current as preset";
+    g_md_rcount[8] = 4;
+}
+
 static double ms_since(std::chrono::steady_clock::time_point t0)
 {
     return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
@@ -228,6 +249,7 @@ int main(int argc, char **argv)
     }
     theme_samples(v.theme.style == 1);
     layout_samples();
+    preset_samples();
     page_samples(ival, v.hdr);
     int count = 0;
     (void)md_page_items(v.page, &count);
