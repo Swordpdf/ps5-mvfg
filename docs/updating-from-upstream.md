@@ -26,6 +26,7 @@ On branch `aera-menu`:
 | `7367254` | V8.0B test label and larger text scales |
 | `1de2f1c` | Medium footer/description defaults |
 | `cf868dc` | Font size Preset row |
+| `d0088d8` | Show CUSTOM on the Font size Preset |
 
 `d43551b` contains the current generated `menu_font.h` and `menu_font_retro.h`; later commits supersede
 earlier versions of the same files.
@@ -49,7 +50,7 @@ earlier versions of the same files.
 3. Cherry-pick the commits:
 
    ```bash
-   git cherry-pick 2e00bf2 33f8d34 982f71c 2a4b8f8 a92c595 d43551b 066e652 861b0d3 ce02e5f 3b6d8e6 83f9dec 1c6a3e7 1ed5eb8 7367254 1de2f1c cf868dc
+   git cherry-pick 2e00bf2 33f8d34 982f71c 2a4b8f8 a92c595 d43551b 066e652 861b0d3 ce02e5f 3b6d8e6 83f9dec 1c6a3e7 1ed5eb8 7367254 1de2f1c cf868dc d0088d8
    ```
 
    If a conflict is only in a generated file, prefer the upstream version and regenerate it
