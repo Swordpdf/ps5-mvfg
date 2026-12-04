@@ -1,9 +1,10 @@
 /* menu_preview.cpp - run the in-game menu's console code (menu_draw.h) on a PC: one frame in the display buffers'
  * layout (3840 x 2176, 64KB_R_X tiles) through md_render + md_convert + md_copy_frame, as show() does on the console.
  * menu_preview.py builds and drives it (PNG in, PNG out, SDR and HDR).
- *   menu_preview <sel> <hdr 0|1> <values, one digit an item in IT_* order> <frame-in.raw> <frame-out.raw> [page 0-4]
+ *   menu_preview <sel> <hdr 0|1> <values, one digit an item in IT_* order> <frame-in.raw> <frame-out.raw> [page 0-7]
  * Pages: 0 main, 1 tuning, 2 game patches, 3 your XML patches with sample entries (the console builds it from the
- * payload's list, menu.inc), 4 the same page with no patches found. The Preset row lists the four built-in presets and
+ * payload's list, menu.inc), 4 Menu settings, 5 Colours, 6 Font size, 7 Layout and Size with sample rows. Page 3 is
+ * shown empty by `xml_samples` unless the samples are filled. The Preset row lists the four built-in presets and
  * a sample of the players' own; its digit past them shows CUSTOM.
  * The raw frames are linear (row-major) 3840 x 2176 texels of 4 bytes, in the display format. */
 #include <chrono>
@@ -99,15 +100,16 @@ static void theme_samples(bool retro)
     }
     else
     {
-        row(4, 1, IT_ICONS, 2, MD_IT[IT_ICONS].vals, MD_IT[IT_ICONS].help);
-        row(4, 2, IT_HEADER, 2, MD_IT[IT_HEADER].vals, MD_IT[IT_HEADER].help);
-        row(4, 3, IT_GRADIENT, 2, MD_IT[IT_GRADIENT].vals, MD_IT[IT_GRADIENT].help);
-        row(4, 4, IT_COLOURS, 0, nullptr, MD_IT[IT_COLOURS].help);
-        row(4, 5, IT_FONT_SIZE, 0, nullptr, MD_IT[IT_FONT_SIZE].help);
-        row(4, 6, IT_SAVE_THEME, 0, nullptr, "Writes these settings as MY THEME N in /data/ps5-fg-menu-themes/.");
-        row(4, 7, IT_RESET_THEME, 0, nullptr, "Restore the built-in Luxury look.");
-        g_md_rows[4][7].label = "Reset to Luxury";
-        g_md_rcount[4] = 8;
+        row(4, 1, IT_LAYOUT, 0, nullptr, MD_IT[IT_LAYOUT].help);
+        row(4, 2, IT_ICONS, 2, MD_IT[IT_ICONS].vals, MD_IT[IT_ICONS].help);
+        row(4, 3, IT_HEADER, 2, MD_IT[IT_HEADER].vals, MD_IT[IT_HEADER].help);
+        row(4, 4, IT_GRADIENT, 2, MD_IT[IT_GRADIENT].vals, MD_IT[IT_GRADIENT].help);
+        row(4, 5, IT_COLOURS, 0, nullptr, MD_IT[IT_COLOURS].help);
+        row(4, 6, IT_FONT_SIZE, 0, nullptr, MD_IT[IT_FONT_SIZE].help);
+        row(4, 7, IT_SAVE_THEME, 0, nullptr, "Writes these settings as MY THEME N in /data/ps5-fg-menu-themes/.");
+        row(4, 8, IT_RESET_THEME, 0, nullptr, "Restore the built-in Luxury look.");
+        g_md_rows[4][8].label = "Reset to Luxury";
+        g_md_rcount[4] = 9;
     }
 
     static const char *CN[MD_MAX_VALS] = {};
@@ -130,6 +132,30 @@ static void theme_samples(bool retro)
     row(6, 3, IT_HEAD_SIZE, 4, SIZES, MD_IT[IT_HEAD_SIZE].help);
     row(6, 4, IT_DESC_SIZE, 4, SIZES, MD_IT[IT_DESC_SIZE].help);
     g_md_rcount[6] = 5;
+}
+
+/* page 7: sample Layout and Size rows */
+static void layout_samples()
+{
+    auto row = [](int i, int id, int n, const char *const *vals) {
+        md_item it = MD_IT[id];
+        it.nvals = n;
+        for (int j = 0; j < MD_MAX_VALS; j++)
+            it.vals[j] = vals && j < n ? vals[j] : "";
+        g_md_rows[7][i] = it;
+        g_md_rowid[7][i] = id;
+    };
+    static const char *const ANCHORS[3] = {"LEFT", "CENTER", "RIGHT"};
+    row(0, IT_LAY_ANCHOR, 3, ANCHORS);
+    for (int i = 1; i < 15; i++)
+    {
+        static const int IDS[14] = {IT_LAY_X,       IT_LAY_Y,        IT_LAY_W,         IT_LAY_ROWS,
+                                    IT_LAY_ROW_H,   IT_LAY_HEAD_H,   IT_LAY_STRIP_H,   IT_LAY_PAD,
+                                    IT_LAY_VALUE_W, IT_LAY_COMPACT,  IT_LAY_COMFORT,   IT_LAY_CENTERED,
+                                    IT_LAY_RESET_POS, IT_LAY_RESET_SIZE};
+        row(i, IDS[i - 1], 0, nullptr);
+    }
+    g_md_rcount[7] = 15;
 }
 
 static double ms_since(std::chrono::steady_clock::time_point t0)
@@ -161,6 +187,11 @@ int main(int argc, char **argv)
     ival[IT_ICONS] = 0, ival[IT_HEADER] = 0, ival[IT_GRADIENT] = 0;
     ival[IT_R_BORDER1] = 9, ival[IT_R_BORDER2] = 10, ival[IT_R_BORDER3] = 16;
     ival[IT_R_BODY0] = 17, ival[IT_R_BODY1] = 18, ival[IT_R_GLOW] = 9, ival[IT_R_TEXT] = 11;
+    ival[IT_LAY_ANCHOR] = MD_LAY_DEF_ANCHOR;
+    ival[IT_LAY_X] = MD_LAY_DEF_X, ival[IT_LAY_Y] = MD_LAY_DEF_Y, ival[IT_LAY_W] = MD_LAY_DEF_W;
+    ival[IT_LAY_ROWS] = MD_LAY_DEF_ROWS, ival[IT_LAY_ROW_H] = MD_LAY_DEF_ROW_H;
+    ival[IT_LAY_HEAD_H] = MD_LAY_DEF_HEAD_H, ival[IT_LAY_STRIP_H] = MD_LAY_DEF_STRIP_H;
+    ival[IT_LAY_PAD] = MD_LAY_DEF_PAD, ival[IT_LAY_VALUE_W] = MD_LAY_DEF_VALUE_W;
     for (int i = 0; i < IT_COUNT && argv[3][i]; i++)
         ival[i] = argv[3][i] - '0';
     md_theme th = md_theme_default();
@@ -172,10 +203,27 @@ int main(int argc, char **argv)
     th.foot_scale = MD_TEXT_SCALES[ival[IT_FOOT_SIZE] & 3];
     th.head_scale = MD_TEXT_SCALES[ival[IT_HEAD_SIZE] & 3];
     th.desc_scale = MD_TEXT_SCALES[ival[IT_DESC_SIZE] & 3];
+    th.layout.anchor = ival[IT_LAY_ANCHOR];
+    th.layout.x = (float)ival[IT_LAY_X] / MD_LAY_DIV;
+    th.layout.y = (float)ival[IT_LAY_Y] / MD_LAY_DIV;
+    th.layout.width = (float)ival[IT_LAY_W] / MD_LAY_DIV;
+    th.layout.rows = ival[IT_LAY_ROWS];
+    th.layout.row_h = (float)ival[IT_LAY_ROW_H] / MD_LAY_DIV;
+    th.layout.header_h = (float)ival[IT_LAY_HEAD_H] / MD_LAY_DIV;
+    th.layout.strip_h = (float)ival[IT_LAY_STRIP_H] / MD_LAY_DIV;
+    th.layout.pad = (float)ival[IT_LAY_PAD] / MD_LAY_DIV;
+    th.layout.value_w = (float)ival[IT_LAY_VALUE_W] / MD_LAY_DIV;
     if (argc > 7)
         th.style = atoi(argv[7]);
     v.theme = th;
+    {
+        int vis = th.layout.rows < MD_LAY_ROWS_MIN ? MD_LAY_ROWS_MIN
+                  : th.layout.rows > MD_LAY_ROWS_MAX ? MD_LAY_ROWS_MAX
+                                                     : th.layout.rows;
+        v.scroll = v.sel >= vis ? v.sel - vis + 1 : 0;
+    }
     theme_samples(v.theme.style == 1);
+    layout_samples();
     page_samples(ival, v.hdr);
     int count = 0;
     (void)md_page_items(v.page, &count);

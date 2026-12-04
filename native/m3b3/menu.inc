@@ -46,6 +46,7 @@ static volatile int g_ival[IT_COUNT] = {}; /* every row's value (menu_draw.h IT_
 static volatile bool g_menu_open = false;
 static volatile int g_menu_page = 0;
 static volatile int g_menu_sel = 0;
+static volatile int g_menu_scroll = 0; /* the first row on screen (pages can be longer than the visible rows) */
 static volatile uint32_t g_menu_change = 1; /* bumped on every visible change (the menu is drawn again) */
 static volatile uint32_t g_menu_values = 0; /* bumped on every value change (the worker writes the switches) */
 static uint32_t g_menu_values_applied = 0;
@@ -494,6 +495,32 @@ static void menu_refresh(void)
     g_menu_change++;
 }
 
+/* keep the selected row inside the visible window (the layout page and Menu settings can scroll) */
+static void menu_scroll_keep(int count)
+{
+    int vis = mt_visible_rows();
+    if (vis < 1)
+        vis = 1;
+    if (count < 1)
+    {
+        g_menu_scroll = 0;
+        return;
+    }
+    if (g_menu_sel < 0)
+        g_menu_sel = 0;
+    if (g_menu_sel >= count)
+        g_menu_sel = count - 1;
+    const int max_scroll = count > vis ? count - vis : 0;
+    if (g_menu_sel < g_menu_scroll)
+        g_menu_scroll = g_menu_sel;
+    if (g_menu_sel >= g_menu_scroll + vis)
+        g_menu_scroll = g_menu_sel - vis + 1;
+    if (g_menu_scroll > max_scroll)
+        g_menu_scroll = max_scroll;
+    if (g_menu_scroll < 0)
+        g_menu_scroll = 0;
+}
+
 /* a preset's name as the row can show it: capitals, digits, spaces, - . % (the pill's letters) */
 static void mp_set_name(mp_preset &p, const char *src, size_t len)
 {
@@ -881,7 +908,7 @@ static void menu_input(uint32_t b, uint64_t now)
         g_menu_open = !g_menu_open;
         if (g_menu_open)
         {
-            g_menu_page = 0, g_menu_sel = 0;
+            g_menu_page = 0, g_menu_sel = 0, g_menu_scroll = 0;
             g_menu_opens++;
         }
         g_menu_change++;
@@ -914,14 +941,17 @@ static void menu_input(uint32_t b, uint64_t now)
         g_menu_sel = (g_menu_sel + count - 1) % count, g_menu_change++;
     if (nav & MB_DOWN)
         g_menu_sel = (g_menu_sel + 1) % count, g_menu_change++;
+    menu_scroll_keep(count);
     const int s = g_menu_sel;
     auto go_to = [](int p, int row) {
-        g_menu_page = p, g_menu_sel = row > 0 ? row : 0;
+        g_menu_page = p, g_menu_sel = row > 0 ? row : 0, g_menu_scroll = 0;
         g_menu_change++;
     };
     if (pressed & MB_CIRCLE) /* back a page, or close */
     {
-        if (page == 6)
+        if (page == 7)
+            go_to(4, md_row_of(4, IT_LAYOUT));
+        else if (page == 6)
             go_to(4, md_row_of(4, IT_FONT_SIZE));
         else if (page == 5)
             go_to(4, md_row_of(4, IT_COLOURS));
@@ -940,9 +970,30 @@ static void menu_input(uint32_t b, uint64_t now)
     if (page == 3) /* your XML patches */
     {
         mx_pad(s, pressed);
+        menu_scroll_keep(g_md_xcount);
         return;
     }
     const int id = g_md_rowid[page][s];
+    if (items[s].number) /* a numeric layout row */
+    {
+        const int d = (pressed & (MB_RIGHT | MB_CROSS)) ? 1 : (pressed & MB_LEFT) ? -1 : 0;
+        if (!d || id < 0 || id >= IT_COUNT)
+            return;
+        const int lo = items[s].nmin, hi = items[s].nmax, step = items[s].nstep > 0 ? items[s].nstep : 1;
+        int cur = g_ival[id];
+        if (cur < lo || cur > hi)
+            cur = lo;
+        int next = cur + d * step;
+        if (next > hi)
+            next = lo;
+        else if (next < lo)
+            next = hi;
+        g_ival[id] = next;
+        mt_mark_custom();
+        menu_scroll_keep(count);
+        menu_refresh();
+        return;
+    }
     if (!items[s].nvals) /* the action rows */
     {
         const bool go = (pressed & (MB_CROSS | MB_RIGHT)) != 0;
@@ -956,6 +1007,8 @@ static void menu_input(uint32_t b, uint64_t now)
             go_to(5, 0);
         else if (id == IT_FONT_SIZE && go)
             go_to(6, 0);
+        else if (id == IT_LAYOUT && go)
+            go_to(7, 0);
         else if (id == IT_XML && go)
         {
             g_mx_off = 0;
@@ -973,6 +1026,16 @@ static void menu_input(uint32_t b, uint64_t now)
             mt_apply(g_mt_style == 1 ? 1 : 0);
             menu_refresh();
         }
+        else if (id == IT_LAY_COMPACT && go)
+            mt_layout_preset(0), menu_refresh();
+        else if (id == IT_LAY_COMFORT && go)
+            mt_layout_preset(1), menu_refresh();
+        else if (id == IT_LAY_CENTERED && go)
+            mt_layout_preset(2), menu_refresh();
+        else if (id == IT_LAY_RESET_POS && go)
+            mt_layout_reset_positions(), menu_refresh();
+        else if (id == IT_LAY_RESET_SIZE && go)
+            mt_layout_reset_sizes(), menu_refresh();
         return;
     }
     const int d = (pressed & (MB_RIGHT | MB_CROSS)) ? 1 : (pressed & MB_LEFT) ? -1 : 0;
@@ -993,7 +1056,8 @@ static void menu_input(uint32_t b, uint64_t now)
         mt_mark_custom();
     }
     else if ((id >= IT_ICONS && id <= IT_GRADIENT) || (id >= IT_ACCENT && id <= IT_DESCCOL) ||
-             (id >= IT_R_BORDER1 && id <= IT_R_TEXT) || (id >= IT_OPT_SIZE && id <= IT_DESC_SIZE))
+             (id >= IT_R_BORDER1 && id <= IT_R_TEXT) || (id >= IT_OPT_SIZE && id <= IT_DESC_SIZE) ||
+             (id >= IT_LAY_ANCHOR && id <= IT_LAY_VALUE_W))
     {
         g_ival[id] = next;
         mt_mark_custom();
@@ -1405,6 +1469,7 @@ static void *menu_thread(void *arg)
             md_view v = {};
             v.page = g_menu_page >= 0 && g_menu_page < MD_PAGES ? g_menu_page : 0;
             v.sel = g_menu_sel;
+            v.scroll = g_menu_scroll;
             int count = 0;
             (void)md_page_items(v.page, &count);
             for (int i = 0; i < count && i < MD_MAX_ITEMS; i++)

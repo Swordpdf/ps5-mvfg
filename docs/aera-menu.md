@@ -4,11 +4,12 @@ This fork keeps ps5-mvfg v0.8's behaviour and replaces only the in-game menu's l
 
 - **Palette:** Aera-style blue navbar, black translucent rows/footer, white text, and a blue-to-dark-blue gradient on the selected row.
 - **Header:** an original 820 x 205 blue palm banner, with `FRAME GEN` in Priceup and `PS5-MVFG` in Cologne over it.
-- **Position:** right side, inside the existing 1024 x 1152 display region.
+- **Position:** right side by default, inside the existing 1024 x 1152 display region; the Aera layout can move and resize it.
 - **Rows:** CologneSixty text, the original left icons, right chevrons, value arrows and ON/OFF checkboxes.
 - **Footer:** `MADE BY SWORDPDF`.
 - **Description:** blue hairline and black box below the list; the panel top stays fixed when the help changes height.
-- **Menu settings:** main-page row opening a theme editor. Built-in `LUXURY` is this look; built-in `RETRO` is the original v0.8 neon menu. Changing an Aera setting switches to `CUSTOM`, and `Save as theme` writes `MY THEME N`. Colours, icons, header image and the selection gradient are editable. Retro has its own Colours page: border gradient, body top/bottom, selection glow and text; editing them keeps the Retro renderer and marks the theme CUSTOM. Retro's Menu settings page hides Header, Selection and Icons (it has none of those toggles), leaving Theme, Colours, Font size, Save, Delete and Reset. Delete appears only for a saved theme, removes its file and manifest entry, and falls back to the built-in theme of the same style.
+- **Menu settings:** `Theme` first, then `Layout and Size` (Aera only), then Icons, Header, Selection, Colours, Font size, Save as theme, Delete theme and Reset. Built-in `LUXURY` is this look; built-in `RETRO` is the original v0.8 neon menu. Changing an Aera setting switches to `CUSTOM`, and `Save as theme` writes `MY THEME N`. Colours, icons, header image and the selection gradient are editable. Retro has its own Colours page: border gradient, body top/bottom, selection glow and text; editing them keeps the Retro renderer and marks the theme CUSTOM. Retro's Menu settings page hides Layout and Size, Header, Selection and Icons (it has none of those), leaving Theme, Colours, Font size, Save, Delete and Reset. Delete appears only for a saved theme, removes its file and manifest entry, and falls back to the built-in theme of the same style.
+- **Layout and Size:** Anchor (left/center/right), horizontal and vertical position, menu width, visible rows, row height, header height, page strip height, horizontal padding and value column width, plus Compact, Comfortable and Centered presets and resets for positions and sizes. Values are stored in the theme, so a saved theme keeps its layout. Pages longer than the visible-row count scroll; Menu settings also scrolls when Delete is present. Labels are normalised to the 1024 x 1152 canvas (horizontal values to its width, heights to its height).
 
 No Aera code, GTA sprites or example image are included. The banner is generated from scratch by `native/m3b3/make_menu_header.py`.
 
@@ -30,6 +31,8 @@ No Aera code, GTA sprites or example image are included. The banner is generated
 - `native/m3b3/menu_retro.h` — the original v0.8 neon renderer, kept separate.
 
 Font size page: option text, footer text, header text and description text, each DEFAULT/SMALL/MEDIUM/LARGE. Runtime glyph scaling; the banner title stays fixed.
+
+Layout keys are written with the theme as `lay_anchor`, `lay_x`, `lay_y`, `lay_w`, `lay_rows`, `lay_row_h`, `lay_head_h`, `lay_strip_h`, `lay_pad` and `lay_value_w`. Fractional values use thousandths so the file stays plain integers. Old theme files that lack them fall back to the original right-side layout.
 
 Theme files:
 

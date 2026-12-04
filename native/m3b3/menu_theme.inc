@@ -11,7 +11,7 @@ struct mt_preset
 {
     char name[20];
     char file[48];
-    int8_t v[IT_COUNT]; /* -1: not set */
+    int16_t v[IT_COUNT]; /* -1: not set */
     int style;          /* 0 Aera, 1 Retro neon */
 };
 static mt_preset g_mt[2 + MT_USER_MAX];
@@ -41,6 +41,9 @@ static const mt_key MT_KEYS[] = {
     {"r_border2", IT_R_BORDER2}, {"r_border3", IT_R_BORDER3}, {"r_body0", IT_R_BODY0},
     {"r_body1", IT_R_BODY1}, {"r_glow", IT_R_GLOW}, {"r_text", IT_R_TEXT},
     {"opt_size", IT_OPT_SIZE}, {"foot_size", IT_FOOT_SIZE}, {"head_size", IT_HEAD_SIZE}, {"desc_size", IT_DESC_SIZE},
+    {"lay_anchor", IT_LAY_ANCHOR}, {"lay_x", IT_LAY_X}, {"lay_y", IT_LAY_Y}, {"lay_w", IT_LAY_W},
+    {"lay_rows", IT_LAY_ROWS}, {"lay_row_h", IT_LAY_ROW_H}, {"lay_head_h", IT_LAY_HEAD_H},
+    {"lay_strip_h", IT_LAY_STRIP_H}, {"lay_pad", IT_LAY_PAD}, {"lay_value_w", IT_LAY_VALUE_W},
 };
 #define MT_NIDS ((int)(sizeof(MT_KEYS) / sizeof(MT_KEYS[0])))
 static bool mt_color_id(int id)
@@ -48,7 +51,7 @@ static bool mt_color_id(int id)
     return (id >= IT_ACCENT && id <= IT_DESCCOL) || (id >= IT_R_BORDER1 && id <= IT_R_TEXT);
 }
 
-static void mt_defaults(int8_t *v)
+static void mt_defaults(int16_t *v)
 {
     for (int i = 0; i < IT_COUNT; i++)
         v[i] = -1;
@@ -73,6 +76,16 @@ static void mt_defaults(int8_t *v)
     v[IT_FOOT_SIZE] = 0;
     v[IT_HEAD_SIZE] = 0;
     v[IT_DESC_SIZE] = 0;
+    v[IT_LAY_ANCHOR] = MD_LAY_DEF_ANCHOR;
+    v[IT_LAY_X] = MD_LAY_DEF_X;
+    v[IT_LAY_Y] = MD_LAY_DEF_Y;
+    v[IT_LAY_W] = MD_LAY_DEF_W;
+    v[IT_LAY_ROWS] = MD_LAY_DEF_ROWS;
+    v[IT_LAY_ROW_H] = MD_LAY_DEF_ROW_H;
+    v[IT_LAY_HEAD_H] = MD_LAY_DEF_HEAD_H;
+    v[IT_LAY_STRIP_H] = MD_LAY_DEF_STRIP_H;
+    v[IT_LAY_PAD] = MD_LAY_DEF_PAD;
+    v[IT_LAY_VALUE_W] = MD_LAY_DEF_VALUE_W;
 }
 static void mt_set_name(char *dst, size_t cap, const char *src, size_t len)
 {
@@ -94,18 +107,18 @@ static void mt_set_name(char *dst, size_t cap, const char *src, size_t len)
         o--;
     dst[o] = 0;
 }
-static void mt_apply_values(const int8_t *v)
+static void mt_apply_values(const int16_t *v)
 {
     for (int i = 0; i < MT_NIDS; i++)
         if (v[MT_KEYS[i].id] >= 0)
             g_ival[MT_KEYS[i].id] = v[MT_KEYS[i].id];
 }
-static void mt_capture(int8_t *v)
+static void mt_capture(int16_t *v)
 {
     for (int i = 0; i < IT_COUNT; i++)
         v[i] = -1;
     for (int i = 0; i < MT_NIDS; i++)
-        v[MT_KEYS[i].id] = (int8_t)g_ival[MT_KEYS[i].id];
+        v[MT_KEYS[i].id] = (int16_t)g_ival[MT_KEYS[i].id];
 }
 static int mt_key_id(const char *k)
 {
@@ -115,7 +128,7 @@ static int mt_key_id(const char *k)
     return -1;
 }
 /* parse a key=value file: theme settings, a name, and the active file's theme/custom/style keys */
-static void mt_parse(const char *buf, int8_t *v, char *name, size_t ncap, int *custom, int *theme, int *style)
+static void mt_parse(const char *buf, int16_t *v, char *name, size_t ncap, int *custom, int *theme, int *style)
 {
     char line[256];
     const char *p = buf;
@@ -183,9 +196,37 @@ static void mt_parse(const char *buf, int8_t *v, char *name, size_t ncap, int *c
         }
         else if (id == IT_ICONS || id == IT_HEADER || id == IT_GRADIENT)
             x = x != 0;
+        else if (id == IT_LAY_ANCHOR)
+        {
+            if (x < MD_ANCHOR_LEFT || x > MD_ANCHOR_RIGHT)
+                continue;
+        }
+        else if (id == IT_LAY_ROWS)
+        {
+            if (x < MD_LAY_ROWS_MIN || x > MD_LAY_ROWS_MAX)
+                continue;
+        }
+        else if (id >= IT_LAY_X && id <= IT_LAY_VALUE_W)
+        {
+            int lo = 0, hi = MD_LAY_DIV;
+            if (id == IT_LAY_W)
+                lo = 200;
+            else if (id == IT_LAY_ROW_H)
+                lo = 20, hi = 100;
+            else if (id == IT_LAY_HEAD_H)
+                lo = 50, hi = 300;
+            else if (id == IT_LAY_STRIP_H)
+                lo = 15, hi = 120;
+            else if (id == IT_LAY_PAD)
+                lo = 5, hi = 100;
+            else if (id == IT_LAY_VALUE_W)
+                lo = 150, hi = 700;
+            if (x < lo || x > hi)
+                continue;
+        }
         else if (x < 0 || x > 3)
             continue;
-        v[id] = (int8_t)x;
+        v[id] = (int16_t)x;
     }
 }
 static void mt_build_pages(void);
@@ -238,7 +279,7 @@ static void mt_load(void)
 
     /* the active settings */
     char abuf[4096];
-    int8_t av[IT_COUNT];
+    int16_t av[IT_COUNT];
     mt_defaults(av);
     char an[20] = "";
     int custom = 0, theme = -1, style = 0;
@@ -410,6 +451,16 @@ static md_theme mt_theme(void)
     t.foot_scale = MD_FOOT_SCALES[g_ival[IT_FOOT_SIZE] & 3];
     t.head_scale = MD_TEXT_SCALES[g_ival[IT_HEAD_SIZE] & 3];
     t.desc_scale = MD_DESC_SCALES[g_ival[IT_DESC_SIZE] & 3];
+    t.layout.anchor = g_ival[IT_LAY_ANCHOR];
+    t.layout.x = (float)g_ival[IT_LAY_X] / MD_LAY_DIV;
+    t.layout.y = (float)g_ival[IT_LAY_Y] / MD_LAY_DIV;
+    t.layout.width = (float)g_ival[IT_LAY_W] / MD_LAY_DIV;
+    t.layout.rows = g_ival[IT_LAY_ROWS];
+    t.layout.row_h = (float)g_ival[IT_LAY_ROW_H] / MD_LAY_DIV;
+    t.layout.header_h = (float)g_ival[IT_LAY_HEAD_H] / MD_LAY_DIV;
+    t.layout.strip_h = (float)g_ival[IT_LAY_STRIP_H] / MD_LAY_DIV;
+    t.layout.pad = (float)g_ival[IT_LAY_PAD] / MD_LAY_DIV;
+    t.layout.value_w = (float)g_ival[IT_LAY_VALUE_W] / MD_LAY_DIV;
     return t;
 }
 static void mt_apply(int idx)
@@ -429,6 +480,79 @@ static void mt_mark_custom(void)
         g_mt_custom = true;
     g_ival[IT_THEME] = g_mt_n;
     g_mt_values++;
+}
+/* the rows the layout page shows at once (Retro keeps its fixed nine-row panel) */
+static int mt_visible_rows(void)
+{
+    if (g_mt_style == 1)
+        return MD_LAY_DEF_ROWS;
+    int rows = g_ival[IT_LAY_ROWS];
+    if (rows < MD_LAY_ROWS_MIN)
+        rows = MD_LAY_ROWS_MIN;
+    if (rows > MD_LAY_ROWS_MAX)
+        rows = MD_LAY_ROWS_MAX;
+    return rows;
+}
+static void mt_layout_preset(int which)
+{
+    if (which == 0) /* Compact */
+    {
+        g_ival[IT_LAY_ANCHOR] = MD_ANCHOR_RIGHT;
+        g_ival[IT_LAY_X] = 967;
+        g_ival[IT_LAY_Y] = 110;
+        g_ival[IT_LAY_W] = 620;
+        g_ival[IT_LAY_ROWS] = 10;
+        g_ival[IT_LAY_ROW_H] = 34;
+        g_ival[IT_LAY_HEAD_H] = 120;
+        g_ival[IT_LAY_STRIP_H] = 36;
+        g_ival[IT_LAY_PAD] = 18;
+        g_ival[IT_LAY_VALUE_W] = 390;
+    }
+    else if (which == 1) /* Comfortable */
+    {
+        g_ival[IT_LAY_ANCHOR] = MD_ANCHOR_RIGHT;
+        g_ival[IT_LAY_X] = 967;
+        g_ival[IT_LAY_Y] = 24;
+        g_ival[IT_LAY_W] = 840;
+        g_ival[IT_LAY_ROWS] = 7;
+        g_ival[IT_LAY_ROW_H] = 70;
+        g_ival[IT_LAY_HEAD_H] = 220;
+        g_ival[IT_LAY_STRIP_H] = 60;
+        g_ival[IT_LAY_PAD] = 30;
+        g_ival[IT_LAY_VALUE_W] = 430;
+    }
+    else /* Centered */
+    {
+        g_ival[IT_LAY_ANCHOR] = MD_ANCHOR_CENTER;
+        g_ival[IT_LAY_X] = 500;
+        g_ival[IT_LAY_Y] = 120;
+        g_ival[IT_LAY_W] = 720;
+        g_ival[IT_LAY_ROWS] = 9;
+        g_ival[IT_LAY_ROW_H] = 58;
+        g_ival[IT_LAY_HEAD_H] = 180;
+        g_ival[IT_LAY_STRIP_H] = 50;
+        g_ival[IT_LAY_PAD] = 28;
+        g_ival[IT_LAY_VALUE_W] = 430;
+    }
+    mt_mark_custom();
+}
+static void mt_layout_reset_positions(void)
+{
+    g_ival[IT_LAY_ANCHOR] = MD_LAY_DEF_ANCHOR;
+    g_ival[IT_LAY_X] = MD_LAY_DEF_X;
+    g_ival[IT_LAY_Y] = MD_LAY_DEF_Y;
+    mt_mark_custom();
+}
+static void mt_layout_reset_sizes(void)
+{
+    g_ival[IT_LAY_W] = MD_LAY_DEF_W;
+    g_ival[IT_LAY_ROWS] = MD_LAY_DEF_ROWS;
+    g_ival[IT_LAY_ROW_H] = MD_LAY_DEF_ROW_H;
+    g_ival[IT_LAY_HEAD_H] = MD_LAY_DEF_HEAD_H;
+    g_ival[IT_LAY_STRIP_H] = MD_LAY_DEF_STRIP_H;
+    g_ival[IT_LAY_PAD] = MD_LAY_DEF_PAD;
+    g_ival[IT_LAY_VALUE_W] = MD_LAY_DEF_VALUE_W;
+    mt_mark_custom();
 }
 static const char *mt_help(void)
 {
@@ -475,6 +599,8 @@ static void mt_build_pages(void)
 
     int r = 0;
     row(4, r++, IT_THEME, tn, names, mt_help());
+    if (g_mt_style != 1)
+        row(4, r++, IT_LAYOUT, 0, nullptr, MD_IT[IT_LAYOUT].help);
     if (g_mt_style == 1) /* Retro has no header image, selection gradient or icon toggle of its own */
     {
         row(4, r++, IT_COLOURS, 0, nullptr, MD_IT[IT_COLOURS].help);
@@ -525,5 +651,23 @@ static void mt_build_pages(void)
     row(6, 3, IT_HEAD_SIZE, 4, SIZES, MD_IT[IT_HEAD_SIZE].help);
     row(6, 4, IT_DESC_SIZE, 4, SIZES, MD_IT[IT_DESC_SIZE].help);
     g_md_rcount[6] = 5;
+
+    static const char *const ANCHORS[3] = {"LEFT", "CENTER", "RIGHT"};
+    row(7, 0, IT_LAY_ANCHOR, 3, ANCHORS, MD_IT[IT_LAY_ANCHOR].help);
+    row(7, 1, IT_LAY_X, 0, nullptr, MD_IT[IT_LAY_X].help);
+    row(7, 2, IT_LAY_Y, 0, nullptr, MD_IT[IT_LAY_Y].help);
+    row(7, 3, IT_LAY_W, 0, nullptr, MD_IT[IT_LAY_W].help);
+    row(7, 4, IT_LAY_ROWS, 0, nullptr, MD_IT[IT_LAY_ROWS].help);
+    row(7, 5, IT_LAY_ROW_H, 0, nullptr, MD_IT[IT_LAY_ROW_H].help);
+    row(7, 6, IT_LAY_HEAD_H, 0, nullptr, MD_IT[IT_LAY_HEAD_H].help);
+    row(7, 7, IT_LAY_STRIP_H, 0, nullptr, MD_IT[IT_LAY_STRIP_H].help);
+    row(7, 8, IT_LAY_PAD, 0, nullptr, MD_IT[IT_LAY_PAD].help);
+    row(7, 9, IT_LAY_VALUE_W, 0, nullptr, MD_IT[IT_LAY_VALUE_W].help);
+    row(7, 10, IT_LAY_COMPACT, 0, nullptr, MD_IT[IT_LAY_COMPACT].help);
+    row(7, 11, IT_LAY_COMFORT, 0, nullptr, MD_IT[IT_LAY_COMFORT].help);
+    row(7, 12, IT_LAY_CENTERED, 0, nullptr, MD_IT[IT_LAY_CENTERED].help);
+    row(7, 13, IT_LAY_RESET_POS, 0, nullptr, MD_IT[IT_LAY_RESET_POS].help);
+    row(7, 14, IT_LAY_RESET_SIZE, 0, nullptr, MD_IT[IT_LAY_RESET_SIZE].help);
+    g_md_rcount[7] = 15;
 }
 

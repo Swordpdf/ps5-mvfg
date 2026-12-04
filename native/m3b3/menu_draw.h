@@ -104,6 +104,22 @@ enum
     IT_FOOT_SIZE,
     IT_HEAD_SIZE,
     IT_DESC_SIZE,
+    IT_LAYOUT, /* -> the layout and size page */
+    IT_LAY_ANCHOR,
+    IT_LAY_X,
+    IT_LAY_Y,
+    IT_LAY_W,
+    IT_LAY_ROWS,
+    IT_LAY_ROW_H,
+    IT_LAY_HEAD_H,
+    IT_LAY_STRIP_H,
+    IT_LAY_PAD,
+    IT_LAY_VALUE_W,
+    IT_LAY_COMPACT,
+    IT_LAY_COMFORT,
+    IT_LAY_CENTERED,
+    IT_LAY_RESET_POS,
+    IT_LAY_RESET_SIZE,
     IT_COUNT
 };
 /* the rows' values (a row's last name, past the ones a press steps through, is shown only: switches set by hand that
@@ -154,9 +170,28 @@ enum
     OVL_GAME,  /* bit 1: the game's own FPS counter (next launch) */
     OVL_BOTH
 };
-#define MD_PAGES 7     /* 0 main, 1 tuning, 2 patches, 3 XML, 4 settings, 5 colours, 6 font size */
-#define MD_MAX_ITEMS 9 /* rows on a page, at most */
+#define MD_PAGES 8     /* 0 main, 1 tuning, 2 patches, 3 XML, 4 settings, 5 colours, 6 font size, 7 layout */
+#define MD_MAX_ITEMS 20 /* rows a page can hold; the layout page is the longest */
 #define MD_MAX_VALS 20
+
+/* the layout values are stored as thousandths so a theme file stays plain integers */
+#define MD_LAY_DIV 1000
+#define MD_LAY_ROWS_MIN 3
+#define MD_LAY_ROWS_MAX 15
+#define MD_ANCHOR_LEFT 0
+#define MD_ANCHOR_CENTER 1
+#define MD_ANCHOR_RIGHT 2
+#define MD_LAY_DEF_ANCHOR MD_ANCHOR_RIGHT
+#define MD_LAY_DEF_X 967 /* the old panel's right edge: MD_W - MD_INSET */
+#define MD_LAY_DEF_Y 24  /* the old panel's top, in the middle of the canvas */
+#define MD_LAY_DEF_W 801 /* 820 px of 1024 */
+#define MD_LAY_DEF_ROWS 9
+#define MD_LAY_DEF_ROW_H 52   /* 60 px of 1152 */
+#define MD_LAY_DEF_HEAD_H 178 /* 205 px of 1152 */
+#define MD_LAY_DEF_STRIP_H 49 /* 56 px of 1152 */
+#define MD_LAY_DEF_PAD 25      /* 26 px of 1024 */
+#define MD_LAY_DEF_VALUE_W 430
+
 struct md_item
 {
     const char *icon, *label;
@@ -164,6 +199,8 @@ struct md_item
     const char *vals[MD_MAX_VALS]; /* vals[nvals], when set: shown only (see above) */
     const char *help;              /* one or two lines ('\n') */
     bool info = false;             /* an action row that only tells something: no chevron */
+    bool number = false;           /* a numeric row (vals[] unused) */
+    int nmin = 0, nmax = 0, nstep = 1, ndiv = 1;
 };
 static const char *const MD_GEN_NAMES[4] = {"MOTION", "LSFG", "FSR3", "HYBRID"};
 static const md_item MD_IT[IT_COUNT] = {
@@ -192,7 +229,7 @@ static const md_item MD_IT[IT_COUNT] = {
      "Skips the logo movie at startup (ZiZc3’s patch).\nApplies at the next launch."},
     {"◈", "Your XML patches", 0, {},
      "Your own patches in the PS Patch System's XML format,\nfrom /data/ps5-fg-patches/ or its xml_prospero folder."},
-    {"▦", "Menu settings", 0, {}, "The menu's colours, icons, header and saved themes."},
+    {"▦", "Menu settings", 0, {}, "The menu's theme, layout, colours, icons, header and saved themes."},
     {"✦", "Theme", 0, {}, ""}, /* values and help from the theme list */
     {"◈", "Icons", 2, {"ON", "OFF"}, "Show the icon column on the left of each row."},
     {"▤", "Header", 2, {"IMAGE", "TEXT"}, "The palm banner, or a plain gradient header."},
@@ -221,6 +258,31 @@ static const md_item MD_IT[IT_COUNT] = {
     {"▤", "Footer text", 4, {"DEFAULT", "SMALL", "MEDIUM", "LARGE"}, "The MADE BY SWORDPDF footer."},
     {"▤", "Header text", 4, {"DEFAULT", "SMALL", "MEDIUM", "LARGE"}, "The page name, version and row counter."},
     {"▤", "Description text", 4, {"DEFAULT", "SMALL", "MEDIUM", "LARGE"}, "The help box below the list."},
+    {"▦", "Layout and Size", 0, {}, "The panel's anchor, position, width, rows and heights.\nAera theme only."},
+    {"◈", "Anchor", 3, {"LEFT", "CENTER", "RIGHT"},
+     "Which edge of the panel sits at the horizontal position.\nVertical position is the panel's top edge."},
+    {"◈", "Horizontal position", 0, {}, "Where the panel's anchor edge sits across the screen.", false, true, 0, MD_LAY_DIV,
+     5, MD_LAY_DIV},
+    {"◈", "Vertical position", 0, {}, "Where the panel's top edge sits down the screen.", false, true, 0, MD_LAY_DIV, 5,
+     MD_LAY_DIV},
+    {"▤", "Menu width", 0, {}, "The panel's width, as a fraction of the screen.", false, true, 200, MD_LAY_DIV, 5,
+     MD_LAY_DIV},
+    {"▤", "Visible rows", 0, {}, "How many rows fit on screen at once; the rest scroll.", false, true, MD_LAY_ROWS_MIN,
+     MD_LAY_ROWS_MAX, 1, 1},
+    {"▤", "Row height", 0, {}, "The height of one row, as a fraction of the screen.", false, true, 20, 100, 1,
+     MD_LAY_DIV},
+    {"▤", "Header height", 0, {}, "The banner's height, as a fraction of the screen.", false, true, 50, 300, 2,
+     MD_LAY_DIV},
+    {"▤", "Page strip height", 0, {}, "The page bar between the banner and the rows.", false, true, 15, 120, 1,
+     MD_LAY_DIV},
+    {"▤", "Horizontal padding", 0, {}, "The panel's inner left and right margin.", false, true, 5, 100, 1, MD_LAY_DIV},
+    {"▤", "Value column width", 0, {}, "How much of the row the values take; labels use the rest.", false, true, 150,
+     700, 5, MD_LAY_DIV},
+    {"▤", "Compact Layout", 0, {}, "A narrower panel with tighter rows."},
+    {"▤", "Comfortable Layout", 0, {}, "A wider panel with roomier rows."},
+    {"▤", "Centered Layout", 0, {}, "The comfortable sizes, centred on screen."},
+    {"↻", "Reset all positions", 0, {}, "Puts the panel back on the right, where it starts."},
+    {"↻", "Reset all sizes", 0, {}, "Restores the panel's width, rows and heights."},
 };
 /* the help of the rows whose values differ most: one a value */
 static const char *const MD_MODE_HELP[6] = {
@@ -340,6 +402,28 @@ enum
     MD_R_TEXT,
     MD_R_COL_COUNT
 };
+struct md_layout
+{
+    int anchor;
+    float x, y, width; /* normalised: x/y are the anchor edge/top, width of the screen */
+    int rows;          /* visible rows */
+    float row_h, header_h, strip_h, pad, value_w; /* fractions of MD_H, MD_H, MD_H, MD_W, content width */
+};
+static inline md_layout md_layout_default()
+{
+    md_layout l = {};
+    l.anchor = MD_LAY_DEF_ANCHOR;
+    l.x = (float)MD_LAY_DEF_X / MD_LAY_DIV;
+    l.y = (float)MD_LAY_DEF_Y / MD_LAY_DIV;
+    l.width = (float)MD_LAY_DEF_W / MD_LAY_DIV;
+    l.rows = MD_LAY_DEF_ROWS;
+    l.row_h = (float)MD_LAY_DEF_ROW_H / MD_LAY_DIV;
+    l.header_h = (float)MD_LAY_DEF_HEAD_H / MD_LAY_DIV;
+    l.strip_h = (float)MD_LAY_DEF_STRIP_H / MD_LAY_DIV;
+    l.pad = (float)MD_LAY_DEF_PAD / MD_LAY_DIV;
+    l.value_w = (float)MD_LAY_DEF_VALUE_W / MD_LAY_DIV;
+    return l;
+}
 struct md_theme
 {
     int col[MD_COL_COUNT];
@@ -348,6 +432,7 @@ struct md_theme
     int style; /* 0 Aera/Luxury, 1 Retro neon */
     int body_alpha, desc_alpha;
     float opt_scale, foot_scale, head_scale, desc_scale;
+    md_layout layout;
 };
 static inline md_theme md_theme_default()
 {
@@ -369,6 +454,7 @@ static inline md_theme md_theme_default()
     t.gradient = 1, t.icons = 1, t.header = 1, t.style = 0;
     t.body_alpha = 180, t.desc_alpha = 220;
     t.opt_scale = t.foot_scale = t.head_scale = t.desc_scale = 1.f;
+    t.layout = md_layout_default();
     return t;
 }
 static const float MD_TEXT_SCALES[4] = {1.f, 0.9f, 1.16f, 1.30f};
@@ -376,8 +462,8 @@ static const float MD_FOOT_SCALES[4] = {1.16f, 1.f, 1.30f, 1.42f};
 static const float MD_DESC_SCALES[4] = {1.16f, 1.f, 1.30f, 1.42f};
 struct md_view
 {
-    int page; /* 0 main, 1 tuning, 2 game patches, 3 your XML patches, 4 menu settings, 5 colours */
-    int sel;
+    int page; /* 0 main, 1 tuning, 2 game patches, 3 your XML patches, 4 menu settings, 5 colours, 6 font size, 7 layout */
+    int sel, scroll;        /* the selected row, and the first row on screen */
     int vals[MD_MAX_ITEMS]; /* the page's values, a row each */
     int real_fps, gen_fps;  /* < 0: still measuring */
     bool hdr;
@@ -724,18 +810,46 @@ static inline md_rgb md_retro_col(const md_theme &t, int idx)
     return MD_COLORS[v >= 0 && v < MD_COLOR_COUNT ? v : 0].rgb;
 }
 
-/* the banner's RGB pixels, opaque, at (x, y) */
-static void md_banner(uint16_t *cv, float x, float y)
+/* the banner's RGB pixels, opaque, scaled into (x, y, w, h) - the layout can resize the panel */
+static void md_banner(uint16_t *cv, float x, float y, float w, float h)
 {
-    for (int j = 0; j < AC_HDR_H; j++)
+    if (w < 1.f || h < 1.f)
+        return;
+    const int iw = (int)(w + 0.5f), ih = (int)(h + 0.5f);
+    for (int j = 0; j < ih; j++)
     {
-        uint16_t *c = md_px(cv, (int)x, (int)y + j);
-        for (int i = 0; i < AC_HDR_W; i++, c += 4)
+        float sy = ((float)j + 0.5f) * (float)AC_HDR_H / (float)ih - 0.5f;
+        if (sy < 0.f)
+            sy = 0.f;
+        if (sy > (float)(AC_HDR_H - 1))
+            sy = (float)(AC_HDR_H - 1);
+        const int y0 = (int)sy, y1 = y0 + 1 < AC_HDR_H ? y0 + 1 : y0;
+        const float fy = sy - (float)y0;
+        uint16_t *c = md_px(cv, (int)(x + 0.5f), (int)(y + 0.5f) + j);
+        for (int i = 0; i < iw; i++, c += 4)
         {
-            const uint32_t p = g_ac_header[(size_t)j * AC_HDR_W + i];
-            c[0] = (uint16_t)(((p >> 16) & 255u) * 257u);
-            c[1] = (uint16_t)(((p >> 8) & 255u) * 257u);
-            c[2] = (uint16_t)((p & 255u) * 257u);
+            float sx = ((float)i + 0.5f) * (float)AC_HDR_W / (float)iw - 0.5f;
+            if (sx < 0.f)
+                sx = 0.f;
+            if (sx > (float)(AC_HDR_W - 1))
+                sx = (float)(AC_HDR_W - 1);
+            const int x0 = (int)sx, x1 = x0 + 1 < AC_HDR_W ? x0 + 1 : x0;
+            const float fx = sx - (float)x0;
+            const uint32_t p00 = g_ac_header[(size_t)y0 * AC_HDR_W + x0];
+            const uint32_t p10 = g_ac_header[(size_t)y0 * AC_HDR_W + x1];
+            const uint32_t p01 = g_ac_header[(size_t)y1 * AC_HDR_W + x0];
+            const uint32_t p11 = g_ac_header[(size_t)y1 * AC_HDR_W + x1];
+            float rgb[3];
+            for (int k = 0; k < 3; k++)
+            {
+                const int sh = 16 - 8 * k;
+                const float a = (float)((p00 >> sh) & 255u), b = (float)((p10 >> sh) & 255u);
+                const float d = (float)((p01 >> sh) & 255u), e = (float)((p11 >> sh) & 255u);
+                rgb[k] = (a + (b - a) * fx) * (1.f - fy) + (d + (e - d) * fx) * fy;
+            }
+            c[0] = (uint16_t)(rgb[0] * 257.f);
+            c[1] = (uint16_t)(rgb[1] * 257.f);
+            c[2] = (uint16_t)(rgb[2] * 257.f);
             c[3] = 65535u;
         }
     }
@@ -1003,44 +1117,115 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
     const md_rgb desc = md_theme_col(th, MD_DESC);
     const float body_a = (float)th.body_alpha / 255.f, desc_a = (float)th.desc_alpha / 255.f;
 
-    /* the example's proportions at 4K: a wide right-side panel, a banner, compact rows */
-    const float panel_w = 820.f, pad = 26.f;
-    const float header_h = (float)AC_HDR_H, nav_h = 56.f, row_h = 60.f, footer_h = 56.f;
+    /* the panel's geometry comes from the theme's layout: by default the old wide right-side panel */
+    md_layout lay = th.layout;
+    if (lay.anchor < MD_ANCHOR_LEFT || lay.anchor > MD_ANCHOR_RIGHT)
+        lay.anchor = MD_LAY_DEF_ANCHOR;
+    lay.x = md_clip01(lay.x);
+    lay.y = md_clip01(lay.y);
+    lay.width = md_clip01(lay.width);
+    if (lay.width < 0.20f)
+        lay.width = 0.20f;
+    if (lay.rows < MD_LAY_ROWS_MIN)
+        lay.rows = MD_LAY_ROWS_MIN;
+    if (lay.rows > MD_LAY_ROWS_MAX)
+        lay.rows = MD_LAY_ROWS_MAX;
+    lay.row_h = md_clip01(lay.row_h);
+    lay.header_h = md_clip01(lay.header_h);
+    lay.strip_h = md_clip01(lay.strip_h);
+    lay.pad = md_clip01(lay.pad);
+    lay.value_w = md_clip01(lay.value_w);
+
+    const float panel_w = lay.width * MD_W;
+    float pad = lay.pad * MD_W;
+    if (pad > panel_w * 0.25f)
+        pad = panel_w * 0.25f;
+    if (pad < 4.f)
+        pad = 4.f;
+    float header_h = lay.header_h * MD_H;
+    float nav_h = lay.strip_h * MD_H;
+    float row_h = lay.row_h * MD_H;
+    if (header_h < 24.f)
+        header_h = 24.f;
+    if (nav_h < 12.f)
+        nav_h = 12.f;
+    if (row_h < 16.f)
+        row_h = 16.f;
+    const float footer_h = 56.f;
     const float desc_line = 2.f, desc_gap = 8.f;
+    float content_w = panel_w - 2.f * pad;
+    if (content_w < 32.f)
+        content_w = 32.f;
+    const float value_col = content_w * lay.value_w;
+
     const bool has_help = count > 0 && items[sel].help && *items[sel].help;
     char help_buf[1024];
     const char *help_lines[8];
     g_md_scale = th.desc_scale;
-    const int nhelp = has_help ? md_wrap_help(items[sel].help, MF_HELP, panel_w - 2.f * pad, help_buf, sizeof(help_buf),
+    const int nhelp = has_help ? md_wrap_help(items[sel].help, MF_HELP, content_w, help_buf, sizeof(help_buf),
                                                help_lines, 4)
                                : 0;
-    /* the panel top is anchored to a full page: choosing a row must not move the menu */
+    /* the panel's height is anchored to the visible row count: choosing a row must not move the menu */
     const float desc_line_h = 34.f * th.desc_scale;
     const float desc_max = desc_gap + desc_line + desc_gap + (14.f + 4.f * 34.f * MD_DESC_SCALES[3] + 14.f);
     const float desc_h = nhelp ? 14.f + (float)nhelp * desc_line_h + 14.f : 0.f;
     g_md_scale = 1.f;
-    const float list_h = (float)count * row_h;
-    const float total = header_h + nav_h + (float)MD_MAX_ITEMS * row_h + footer_h + desc_max;
-    const float x0 = MD_W - MD_INSET - panel_w;
+
+    int scroll = v.scroll;
+    if (scroll < 0)
+        scroll = 0;
+    int max_scroll = count > lay.rows ? count - lay.rows : 0;
+    if (scroll > max_scroll)
+        scroll = max_scroll;
+    if (sel < scroll)
+        scroll = sel;
+    if (sel >= scroll + lay.rows)
+        scroll = sel - lay.rows + 1;
+    if (scroll > max_scroll)
+        scroll = max_scroll;
+    const int shown = count - scroll < lay.rows ? count - scroll : lay.rows;
+    const float list_h = (float)(shown > 0 ? shown : 0) * row_h;
+    const float total = header_h + nav_h + (float)lay.rows * row_h + footer_h + desc_max;
+
+    float x0;
+    if (lay.anchor == MD_ANCHOR_LEFT)
+        x0 = lay.x * MD_W;
+    else if (lay.anchor == MD_ANCHOR_CENTER)
+        x0 = lay.x * MD_W - panel_w * 0.5f;
+    else
+        x0 = lay.x * MD_W - panel_w;
+    if (x0 < 0.f)
+        x0 = 0.f;
+    if (x0 > MD_W - panel_w)
+        x0 = MD_W - panel_w;
     const float right = x0 + panel_w - pad;
-    float top = (MD_H - total) * 0.5f;
-    if (top < 24.f)
-        top = 24.f;
+    float top = lay.y * MD_H;
+    if (total < MD_H)
+    {
+        if (top > MD_H - total)
+            top = MD_H - total;
+    }
+    else
+        top = 0.f;
+    if (top < 0.f)
+        top = 0.f;
 
     /* the banner, with the title and subtitle drawn over it */
     g_md_scale = 1.f;
     if (th.header)
-        md_banner(cv, x0, top);
+        md_banner(cv, x0, top, panel_w, header_h);
     else
         md_fill_hgrad(cv, x0, top, panel_w, header_h, accent, nav);
     md_fill_rect(cv, x0, top + header_h - 2.f, panel_w, 2.f, accent, 1.f);
     {
         const char *title = "FRAME GEN";
         const float tw = md_text_w(MF_TITLE, title, 0.f);
-        md_text_shadow(cv, MF_TITLE, x0 + (panel_w - tw) * 0.5f, md_vcenter(MF_TITLE, top + 72.f), title, text, 0.f);
+        const float ty = top + header_h * (72.f / (float)AC_HDR_H);
+        md_text_shadow(cv, MF_TITLE, x0 + (panel_w - tw) * 0.5f, md_vcenter(MF_TITLE, ty), title, text, 0.f);
         const char *sub = "PS5-MVFG";
         const float sw = md_text_w(MF_SUB, sub, 4.f);
-        md_text_shadow(cv, MF_SUB, x0 + (panel_w - sw) * 0.5f, md_vcenter(MF_SUB, top + 150.f), sub, text, 4.f);
+        const float sy = top + header_h * (150.f / (float)AC_HDR_H);
+        md_text_shadow(cv, MF_SUB, x0 + (panel_w - sw) * 0.5f, md_vcenter(MF_SUB, sy), sub, text, 4.f);
     }
 
     /* navbar: version left, page centred, row counter right */
@@ -1048,8 +1233,9 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
     md_fill_rect(cv, x0, ny, panel_w, nav_h, nav, 235.f / 255.f);
     g_md_scale = th.head_scale;
     {
-        const char *name = v.page == 6   ? "FONT SIZE"
-                           : v.page == 5   ? "COLOURS"
+        const char *name = v.page == 7   ? "LAYOUT AND SIZE"
+                           : v.page == 6 ? "FONT SIZE"
+                           : v.page == 5 ? "COLOURS"
                            : v.page == 4 ? "MENU SETTINGS"
                            : v.page == 3 ? "XML PATCHES"
                            : v.page == 2 ? "GAME PATCHES"
@@ -1062,8 +1248,8 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
         md_text(cv, MF_ROW, x0 + pad, md_vcenter(MF_ROW, ny + nav_h * 0.5f), MD_VERSION, text, 0.f);
         md_text(cv, MF_ROW, right - nw, md_vcenter(MF_ROW, ny + nav_h * 0.5f), num, text, 0.f);
         char namecut[64];
-        const float nmax = panel_w - 2.f * pad - vw - nw - 48.f;
-        const char *nm = md_fit(MF_ROW, name, nmax, namecut, sizeof(namecut));
+        const float nmax = content_w - vw - nw - 24.f;
+        const char *nm = md_fit(MF_ROW, name, nmax > 8.f ? nmax : 8.f, namecut, sizeof(namecut));
         const float nmw = md_text_w(MF_ROW, nm, 0.f);
         md_text(cv, MF_ROW, x0 + (panel_w - nmw) * 0.5f, md_vcenter(MF_ROW, ny + nav_h * 0.5f), nm, text, 0.f);
     }
@@ -1073,10 +1259,10 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
     const float ry = ny + nav_h;
     md_fill_rect(cv, x0, ry, panel_w, list_h, body, body_a);
     g_md_scale = th.opt_scale;
-    for (int i = 0; i < count; i++)
+    for (int i = scroll; i < scroll + shown; i++)
     {
         const md_item &it = items[i];
-        const float y = ry + (float)i * row_h, rc = y + row_h * 0.5f;
+        const float y = ry + (float)(i - scroll) * row_h, rc = y + row_h * 0.5f;
         const bool selected = i == sel;
         if (selected)
         {
@@ -1095,37 +1281,64 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
         }
 
         int vi = v.vals[i];
-        const bool shown_only = vi == it.nvals && vi < MD_MAX_VALS && it.vals[vi] && it.vals[vi][0];
-        if (vi < 0 || (vi >= it.nvals && !shown_only))
-            vi = 0;
-        const char *val = it.nvals && it.vals[vi] ? it.vals[vi] : "";
-        char valbuf[64];
+        bool shown_only = false;
+        const char *val = "";
+        char valbuf[64], numbuf[40];
+        if (it.number)
+        {
+            if (vi < it.nmin)
+                vi = it.nmin;
+            if (vi > it.nmax)
+                vi = it.nmax;
+            if (it.ndiv > 1)
+            {
+                const int whole = vi / it.ndiv, frac = vi % it.ndiv;
+                snprintf(numbuf, sizeof(numbuf), "%d.%03d", whole, frac < 0 ? -frac : frac);
+            }
+            else
+                snprintf(numbuf, sizeof(numbuf), "%d", vi);
+            val = numbuf;
+        }
+        else
+        {
+            shown_only = vi == it.nvals && vi < MD_MAX_VALS && it.vals[vi] && it.vals[vi][0];
+            if (vi < 0 || (vi >= it.nvals && !shown_only))
+                vi = 0;
+            val = it.nvals && it.vals[vi] ? it.vals[vi] : "";
+        }
         const char *vtxt = md_value_text(val, valbuf, sizeof(valbuf));
-        const bool toggle = it.nvals == 2 && !shown_only &&
+        const bool toggle = it.nvals == 2 && !shown_only && !it.number &&
                             ((strcmp(it.vals[0], "ON") == 0 && strcmp(it.vals[1], "OFF") == 0) ||
                              (strcmp(it.vals[0], "OFF") == 0 && strcmp(it.vals[1], "ON") == 0));
         const int rid = v.page >= 0 && v.page < MD_PAGES && v.page != 3 ? g_md_rowid[v.page][i] : -1;
-        const bool chevron = !it.nvals && !it.info && rid != IT_SAVE && rid != IT_SAVE_THEME && rid != IT_DELETE_THEME && rid != IT_RESET_THEME;
+        const bool chevron = !it.nvals && !it.number && !it.info && rid != IT_SAVE && rid != IT_SAVE_THEME &&
+                             rid != IT_DELETE_THEME && rid != IT_RESET_THEME;
+        const bool has_value = it.nvals || it.number;
 
         float widget_w = 0.f;
         if (toggle)
             widget_w = 30.f;
-        else if (it.nvals)
+        else if (has_value)
             widget_w = md_text_w(MF_ROW, vtxt, 0.f) + (selected ? 72.f : 0.f);
         else if (chevron)
             widget_w = 22.f;
 
         char cut[160];
         const float lx = x0 + pad + (th.icons ? 52.f : 0.f);
-        const float lm = right - widget_w - (widget_w > 0.f ? 18.f : 0.f);
-        md_text(cv, MF_ROW, lx, md_vcenter(MF_ROW, rc), md_fit(MF_ROW, it.label, lm - lx, cut, sizeof(cut)), fg, 0.f);
+        float lm = right - widget_w - (widget_w > 0.f ? 18.f : 0.f);
+        if (has_value && right - value_col - 12.f < lm)
+            lm = right - value_col - 12.f;
+        float lw = lm - lx;
+        if (lw < 8.f)
+            lw = 8.f;
+        md_text(cv, MF_ROW, lx, md_vcenter(MF_ROW, rc), md_fit(MF_ROW, it.label, lw, cut, sizeof(cut)), fg, 0.f);
 
         if (toggle)
         {
             const bool on = strcmp(val, "ON") == 0;
             md_checkbox(cv, right - 30.f, rc - 15.f, on, fg);
         }
-        else if (it.nvals)
+        else if (has_value)
         {
             const float vw = md_text_w(MF_ROW, vtxt, 0.f);
             const float vx = right - vw - (selected ? 44.f : 0.f);
@@ -1170,6 +1383,7 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
         g_md_scale = 1.f;
     }
 }
+
 
 #include "menu_retro.h"
 
