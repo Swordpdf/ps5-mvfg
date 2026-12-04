@@ -4,6 +4,7 @@
 
 /* ---- menu themes (Menu settings page) ---- */
 #define MT_USER_MAX 10
+#define MT_LAY_VERSION 2 /* 1: canvas-relative positions; 2: screen-relative positions */
 #define MT_DIR "/data/ps5-fg-menu-themes"
 #define MT_ACTIVE "/data/ps5-fg-menu-theme.txt"
 #define MT_LIST "/data/ps5-fg-menu-themes/list.txt"
@@ -43,7 +44,7 @@ static const mt_key MT_KEYS[] = {
     {"opt_size", IT_OPT_SIZE}, {"foot_size", IT_FOOT_SIZE}, {"head_size", IT_HEAD_SIZE}, {"desc_size", IT_DESC_SIZE},
     {"lay_anchor", IT_LAY_ANCHOR}, {"lay_x", IT_LAY_X}, {"lay_y", IT_LAY_Y}, {"lay_w", IT_LAY_W},
     {"lay_rows", IT_LAY_ROWS}, {"lay_row_h", IT_LAY_ROW_H}, {"lay_head_h", IT_LAY_HEAD_H},
-    {"lay_strip_h", IT_LAY_STRIP_H}, {"lay_pad", IT_LAY_PAD}, {"lay_value_w", IT_LAY_VALUE_W},
+    {"lay_strip_h", IT_LAY_STRIP_H}, {"lay_pad", IT_LAY_PAD},
 };
 #define MT_NIDS ((int)(sizeof(MT_KEYS) / sizeof(MT_KEYS[0])))
 static bool mt_color_id(int id)
@@ -85,7 +86,6 @@ static void mt_defaults(int16_t *v)
     v[IT_LAY_HEAD_H] = MD_LAY_DEF_HEAD_H;
     v[IT_LAY_STRIP_H] = MD_LAY_DEF_STRIP_H;
     v[IT_LAY_PAD] = MD_LAY_DEF_PAD;
-    v[IT_LAY_VALUE_W] = MD_LAY_DEF_VALUE_W;
 }
 static void mt_set_name(char *dst, size_t cap, const char *src, size_t len)
 {
@@ -128,7 +128,8 @@ static int mt_key_id(const char *k)
     return -1;
 }
 /* parse a key=value file: theme settings, a name, and the active file's theme/custom/style keys */
-static void mt_parse(const char *buf, int16_t *v, char *name, size_t ncap, int *custom, int *theme, int *style)
+static void mt_parse(const char *buf, int16_t *v, char *name, size_t ncap, int *custom, int *theme, int *style,
+                     int *lay_version, bool *has_layout)
 {
     char line[256];
     const char *p = buf;
@@ -185,9 +186,17 @@ static void mt_parse(const char *buf, int16_t *v, char *name, size_t ncap, int *
                 *style = atoi(val) != 0;
             continue;
         }
+        if (strcmp(key, "lay_version") == 0)
+        {
+            if (lay_version)
+                *lay_version = atoi(val);
+            continue;
+        }
         const int id = mt_key_id(key);
         if (id < 0)
             continue;
+        if (id >= IT_LAY_ANCHOR && id <= IT_LAY_PAD && has_layout)
+            *has_layout = true;
         int x = atoi(val);
         if (mt_color_id(id))
         {
@@ -206,11 +215,13 @@ static void mt_parse(const char *buf, int16_t *v, char *name, size_t ncap, int *
             if (x < MD_LAY_ROWS_MIN || x > MD_LAY_ROWS_MAX)
                 continue;
         }
-        else if (id >= IT_LAY_X && id <= IT_LAY_VALUE_W)
+        else if (id >= IT_LAY_X && id <= IT_LAY_PAD)
         {
             int lo = 0, hi = MD_LAY_DIV;
-            if (id == IT_LAY_W)
-                lo = 200;
+            if (id == IT_LAY_X || id == IT_LAY_Y)
+                lo = MD_LAY_POS_MIN, hi = MD_LAY_POS_MAX;
+            else if (id == IT_LAY_W)
+                lo = 200, hi = MD_LAY_W_MAX;
             else if (id == IT_LAY_ROW_H)
                 lo = 20, hi = 100;
             else if (id == IT_LAY_HEAD_H)
@@ -219,8 +230,6 @@ static void mt_parse(const char *buf, int16_t *v, char *name, size_t ncap, int *
                 lo = 15, hi = 120;
             else if (id == IT_LAY_PAD)
                 lo = 5, hi = 100;
-            else if (id == IT_LAY_VALUE_W)
-                lo = 150, hi = 700;
             if (x < lo || x > hi)
                 continue;
         }
@@ -230,6 +239,42 @@ static void mt_parse(const char *buf, int16_t *v, char *name, size_t ncap, int *
     }
 }
 static void mt_build_pages(void);
+
+/* theme files from before screen-relative positions: convert the old canvas position once */
+static void mt_migrate_layout(int16_t *v)
+{
+    const int a = v[IT_LAY_ANCHOR];
+    const float w = (float)v[IT_LAY_W] / MD_LAY_DIV * MD_W;
+    float x0 = (float)v[IT_LAY_X] / MD_LAY_DIV * MD_W;
+    if (a == MD_ANCHOR_CENTER)
+        x0 -= w * 0.5f;
+    else if (a == MD_ANCHOR_RIGHT)
+        x0 -= w;
+    if (x0 < 0.f)
+        x0 = 0.f;
+    if (x0 > MD_W - w)
+        x0 = MD_W - w;
+    const float left = (float)MD_TX0 * MD_TILE + x0;
+    const float top = (float)MD_TY0 * MD_TILE + (float)v[IT_LAY_Y] / MD_LAY_DIV * MD_H;
+    int nx;
+    if (a == MD_ANCHOR_LEFT)
+        nx = (int)(left / MD_SCREEN_W * MD_LAY_DIV + 0.5f);
+    else if (a == MD_ANCHOR_CENTER)
+        nx = (int)((left + w * 0.5f) / MD_SCREEN_W * MD_LAY_DIV + 0.5f);
+    else
+        nx = (int)((left + w) / MD_SCREEN_W * MD_LAY_DIV + 0.5f);
+    int ny = (int)(top / MD_SCREEN_H * MD_LAY_DIV + 0.5f);
+    if (nx < MD_LAY_POS_MIN)
+        nx = MD_LAY_POS_MIN;
+    if (nx > MD_LAY_POS_MAX)
+        nx = MD_LAY_POS_MAX;
+    if (ny < MD_LAY_POS_MIN)
+        ny = MD_LAY_POS_MIN;
+    if (ny > MD_LAY_POS_MAX)
+        ny = MD_LAY_POS_MAX;
+    v[IT_LAY_X] = (int16_t)nx;
+    v[IT_LAY_Y] = (int16_t)ny;
+}
 
 static void mt_load(void)
 {
@@ -269,8 +314,11 @@ static void mt_load(void)
         snprintf(p.file, sizeof(p.file), "%s", f);
         mt_defaults(p.v);
         int custom = 0, theme = -1;
-        int style = 0;
-        mt_parse(buf, p.v, p.name, sizeof(p.name), &custom, &theme, &style);
+        int style = 0, lay_version = 0;
+        bool has_layout = false;
+        mt_parse(buf, p.v, p.name, sizeof(p.name), &custom, &theme, &style, &lay_version, &has_layout);
+        if (has_layout && lay_version < MT_LAY_VERSION)
+            mt_migrate_layout(p.v);
         p.style = style;
         if (!p.name[0])
             mt_set_name(p.name, sizeof(p.name), f, strlen(f));
@@ -282,10 +330,13 @@ static void mt_load(void)
     int16_t av[IT_COUNT];
     mt_defaults(av);
     char an[20] = "";
-    int custom = 0, theme = -1, style = 0;
+    int custom = 0, theme = -1, style = 0, lay_version = 0;
+    bool has_layout = false;
     const ssize_t agot = menu_read_file(MT_ACTIVE, abuf, sizeof(abuf));
     if (agot >= 0)
-        mt_parse(abuf, av, an, sizeof(an), &custom, &theme, &style);
+        mt_parse(abuf, av, an, sizeof(an), &custom, &theme, &style, &lay_version, &has_layout);
+    if (has_layout && lay_version < MT_LAY_VERSION)
+        mt_migrate_layout(av);
     if (agot >= 0 && custom)
     {
         mt_apply_values(av);
@@ -323,9 +374,9 @@ static void mt_write_active(void)
 {
     char text[1024];
     int o = snprintf(text, sizeof(text),
-                     "# ps5-mvfg menu theme - written by the menu\nname=%s\ntheme=%d\ncustom=%d\nstyle=%d\n",
+                     "# ps5-mvfg menu theme - written by the menu\nname=%s\ntheme=%d\ncustom=%d\nstyle=%d\nlay_version=%d\n",
                      g_mt_custom ? "CUSTOM" : "PRESET", g_mt_custom ? -1 : g_mt_pick, g_mt_custom ? 1 : 0,
-                     g_mt_style);
+                     g_mt_style, MT_LAY_VERSION);
     for (int i = 0; i < MT_NIDS && o < (int)sizeof(text); i++)
         o += snprintf(text + o, sizeof(text) - (size_t)o, "%s=%d\n", MT_KEYS[i].key, g_ival[MT_KEYS[i].id]);
     const int fd = open(MT_ACTIVE, O_WRONLY | O_CREAT | O_TRUNC, 0777);
@@ -356,7 +407,7 @@ static void mt_save(void)
     snprintf(file, sizeof(file), "my-theme-%d.txt", num);
     snprintf(path, sizeof(path), MT_DIR "/%s", file);
     char text[1024];
-    int o = snprintf(text, sizeof(text), "name=MY THEME %d\nstyle=%d\n", num, g_mt_style);
+    int o = snprintf(text, sizeof(text), "name=MY THEME %d\nstyle=%d\nlay_version=%d\n", num, g_mt_style, MT_LAY_VERSION);
     for (int i = 0; i < MT_NIDS && o < (int)sizeof(text); i++)
         o += snprintf(text + o, sizeof(text) - (size_t)o, "%s=%d\n", MT_KEYS[i].key, g_ival[MT_KEYS[i].id]);
     const int fd = num ? open(path, O_WRONLY | O_CREAT | O_TRUNC, 0777) : -1;
@@ -460,7 +511,6 @@ static md_theme mt_theme(void)
     t.layout.header_h = (float)g_ival[IT_LAY_HEAD_H] / MD_LAY_DIV;
     t.layout.strip_h = (float)g_ival[IT_LAY_STRIP_H] / MD_LAY_DIV;
     t.layout.pad = (float)g_ival[IT_LAY_PAD] / MD_LAY_DIV;
-    t.layout.value_w = (float)g_ival[IT_LAY_VALUE_W] / MD_LAY_DIV;
     return t;
 }
 static void mt_apply(int idx)
@@ -493,49 +543,6 @@ static int mt_visible_rows(void)
         rows = MD_LAY_ROWS_MAX;
     return rows;
 }
-static void mt_layout_preset(int which)
-{
-    if (which == 0) /* Compact */
-    {
-        g_ival[IT_LAY_ANCHOR] = MD_ANCHOR_RIGHT;
-        g_ival[IT_LAY_X] = 967;
-        g_ival[IT_LAY_Y] = 110;
-        g_ival[IT_LAY_W] = 620;
-        g_ival[IT_LAY_ROWS] = 10;
-        g_ival[IT_LAY_ROW_H] = 34;
-        g_ival[IT_LAY_HEAD_H] = 120;
-        g_ival[IT_LAY_STRIP_H] = 36;
-        g_ival[IT_LAY_PAD] = 18;
-        g_ival[IT_LAY_VALUE_W] = 390;
-    }
-    else if (which == 1) /* Comfortable */
-    {
-        g_ival[IT_LAY_ANCHOR] = MD_ANCHOR_RIGHT;
-        g_ival[IT_LAY_X] = 967;
-        g_ival[IT_LAY_Y] = 24;
-        g_ival[IT_LAY_W] = 840;
-        g_ival[IT_LAY_ROWS] = 7;
-        g_ival[IT_LAY_ROW_H] = 70;
-        g_ival[IT_LAY_HEAD_H] = 220;
-        g_ival[IT_LAY_STRIP_H] = 60;
-        g_ival[IT_LAY_PAD] = 30;
-        g_ival[IT_LAY_VALUE_W] = 430;
-    }
-    else /* Centered */
-    {
-        g_ival[IT_LAY_ANCHOR] = MD_ANCHOR_CENTER;
-        g_ival[IT_LAY_X] = 500;
-        g_ival[IT_LAY_Y] = 120;
-        g_ival[IT_LAY_W] = 720;
-        g_ival[IT_LAY_ROWS] = 9;
-        g_ival[IT_LAY_ROW_H] = 58;
-        g_ival[IT_LAY_HEAD_H] = 180;
-        g_ival[IT_LAY_STRIP_H] = 50;
-        g_ival[IT_LAY_PAD] = 28;
-        g_ival[IT_LAY_VALUE_W] = 430;
-    }
-    mt_mark_custom();
-}
 static void mt_layout_reset_positions(void)
 {
     g_ival[IT_LAY_ANCHOR] = MD_LAY_DEF_ANCHOR;
@@ -551,7 +558,6 @@ static void mt_layout_reset_sizes(void)
     g_ival[IT_LAY_HEAD_H] = MD_LAY_DEF_HEAD_H;
     g_ival[IT_LAY_STRIP_H] = MD_LAY_DEF_STRIP_H;
     g_ival[IT_LAY_PAD] = MD_LAY_DEF_PAD;
-    g_ival[IT_LAY_VALUE_W] = MD_LAY_DEF_VALUE_W;
     mt_mark_custom();
 }
 static const char *mt_help(void)
@@ -662,12 +668,8 @@ static void mt_build_pages(void)
     row(7, 6, IT_LAY_HEAD_H, 0, nullptr, MD_IT[IT_LAY_HEAD_H].help);
     row(7, 7, IT_LAY_STRIP_H, 0, nullptr, MD_IT[IT_LAY_STRIP_H].help);
     row(7, 8, IT_LAY_PAD, 0, nullptr, MD_IT[IT_LAY_PAD].help);
-    row(7, 9, IT_LAY_VALUE_W, 0, nullptr, MD_IT[IT_LAY_VALUE_W].help);
-    row(7, 10, IT_LAY_COMPACT, 0, nullptr, MD_IT[IT_LAY_COMPACT].help);
-    row(7, 11, IT_LAY_COMFORT, 0, nullptr, MD_IT[IT_LAY_COMFORT].help);
-    row(7, 12, IT_LAY_CENTERED, 0, nullptr, MD_IT[IT_LAY_CENTERED].help);
-    row(7, 13, IT_LAY_RESET_POS, 0, nullptr, MD_IT[IT_LAY_RESET_POS].help);
-    row(7, 14, IT_LAY_RESET_SIZE, 0, nullptr, MD_IT[IT_LAY_RESET_SIZE].help);
-    g_md_rcount[7] = 15;
+    row(7, 9, IT_LAY_RESET_POS, 0, nullptr, MD_IT[IT_LAY_RESET_POS].help);
+    row(7, 10, IT_LAY_RESET_SIZE, 0, nullptr, MD_IT[IT_LAY_RESET_SIZE].help);
+    g_md_rcount[7] = 11;
 }
 

@@ -39,13 +39,17 @@ static const mf_atlas *g_mf_atlas = &g_atlas_aera;
 #define MD_L (MD_INSET + 54)
 #define MD_ROW_H 98
 #define MD_Y0 (MD_INSET + 272)
-#define MD_TX0 20u /* the region's first tile column (x 2560) */
+#define MD_TX0 20u /* the legacy right-side region: first tile column (x 2560) */
 #define MD_TY0 4u  /* its first tile row (y 512: the panel centred on the 2160 lines) */
 #define MD_TW 8u
 #define MD_TH 9u
 #define MD_TILES (MD_TW * MD_TH)
 #define MD_TILE_TEXELS 16384u
 #define MD_BUF_TPR 30u /* tiles in a display-buffer row (3840 / 128) */
+#define MD_TILE 128u
+#define MD_SCREEN_W 3840
+#define MD_SCREEN_H 2160
+#define MD_BUF_H 2176 /* the display buffer, including its hidden bottom 16 lines */
 #ifndef MD_VERSION
 #define MD_VERSION "V8.0B"
 #endif
@@ -114,10 +118,6 @@ enum
     IT_LAY_HEAD_H,
     IT_LAY_STRIP_H,
     IT_LAY_PAD,
-    IT_LAY_VALUE_W,
-    IT_LAY_COMPACT,
-    IT_LAY_COMFORT,
-    IT_LAY_CENTERED,
     IT_LAY_RESET_POS,
     IT_LAY_RESET_SIZE,
     IT_COUNT
@@ -177,20 +177,22 @@ enum
 /* the layout values are stored as thousandths so a theme file stays plain integers */
 #define MD_LAY_DIV 1000
 #define MD_LAY_ROWS_MIN 3
-#define MD_LAY_ROWS_MAX 15
+#define MD_LAY_ROWS_MAX 12
+#define MD_LAY_POS_MIN (-MD_LAY_DIV)
+#define MD_LAY_POS_MAX (2 * MD_LAY_DIV)
+#define MD_LAY_W_MAX 875 /* 896 px: the tile window keeps 128 px of slack for smooth placement */
 #define MD_ANCHOR_LEFT 0
 #define MD_ANCHOR_CENTER 1
 #define MD_ANCHOR_RIGHT 2
 #define MD_LAY_DEF_ANCHOR MD_ANCHOR_RIGHT
-#define MD_LAY_DEF_X 967 /* the old panel's right edge: MD_W - MD_INSET */
-#define MD_LAY_DEF_Y 24  /* the old panel's top, in the middle of the canvas */
-#define MD_LAY_DEF_W 801 /* 820 px of 1024 */
+#define MD_LAY_DEF_X 924 /* the old panel's right edge, as a fraction of the screen: 3550 / 3840 */
+#define MD_LAY_DEF_Y 250 /* the old panel's top, as a fraction of the screen: 540 / 2160 */
+#define MD_LAY_DEF_W 801 /* 820 px of the 1024-pixel menu canvas */
 #define MD_LAY_DEF_ROWS 9
 #define MD_LAY_DEF_ROW_H 52   /* 60 px of 1152 */
 #define MD_LAY_DEF_HEAD_H 178 /* 205 px of 1152 */
 #define MD_LAY_DEF_STRIP_H 49 /* 56 px of 1152 */
 #define MD_LAY_DEF_PAD 25      /* 26 px of 1024 */
-#define MD_LAY_DEF_VALUE_W 430
 
 struct md_item
 {
@@ -261,26 +263,14 @@ static const md_item MD_IT[IT_COUNT] = {
     {"▦", "Layout and Size", 0, {}, "The panel's anchor, position, width, rows and heights.\nAera theme only."},
     {"◈", "Anchor", 3, {"LEFT", "CENTER", "RIGHT"},
      "Which edge of the panel sits at the horizontal position.\nVertical position is the panel's top edge."},
-    {"◈", "Horizontal position", 0, {}, "Where the panel's anchor edge sits across the screen.", false, true, 0, MD_LAY_DIV,
-     5, MD_LAY_DIV},
-    {"◈", "Vertical position", 0, {}, "Where the panel's top edge sits down the screen.", false, true, 0, MD_LAY_DIV, 5,
-     MD_LAY_DIV},
-    {"▤", "Menu width", 0, {}, "The panel's width, as a fraction of the screen.", false, true, 200, MD_LAY_DIV, 5,
-     MD_LAY_DIV},
-    {"▤", "Visible rows", 0, {}, "How many rows fit on screen at once; the rest scroll.", false, true, MD_LAY_ROWS_MIN,
-     MD_LAY_ROWS_MAX, 1, 1},
-    {"▤", "Row height", 0, {}, "The height of one row, as a fraction of the screen.", false, true, 20, 100, 1,
-     MD_LAY_DIV},
-    {"▤", "Header height", 0, {}, "The banner's height, as a fraction of the screen.", false, true, 50, 300, 2,
-     MD_LAY_DIV},
-    {"▤", "Page strip height", 0, {}, "The page bar between the banner and the rows.", false, true, 15, 120, 1,
-     MD_LAY_DIV},
+    {"◈", "Horizontal position", 0, {}, "The anchor edge across the screen: 0.000 left, 0.500 centre, 1.000 right.\nNegative values move it further left.", false, true, MD_LAY_POS_MIN, MD_LAY_POS_MAX, 5, MD_LAY_DIV},
+    {"◈", "Vertical position", 0, {}, "The panel's top edge down the screen: 0.000 top, 1.000 bottom.", false, true, MD_LAY_POS_MIN, MD_LAY_POS_MAX, 5, MD_LAY_DIV},
+    {"▤", "Menu width", 0, {}, "The panel's width, as a fraction of its 1024-pixel canvas.", false, true, 200, MD_LAY_W_MAX, 5, MD_LAY_DIV},
+    {"▤", "Visible rows", 0, {}, "How many rows fit on screen at once; the rest scroll.", false, true, MD_LAY_ROWS_MIN, MD_LAY_ROWS_MAX, 1, 1},
+    {"▤", "Row height", 0, {}, "The height of one row, as a fraction of the 1152-pixel canvas.", false, true, 20, 100, 1, MD_LAY_DIV},
+    {"▤", "Header height", 0, {}, "The banner's height, as a fraction of the 1152-pixel canvas.", false, true, 50, 300, 2, MD_LAY_DIV},
+    {"▤", "Page strip height", 0, {}, "The page bar between the banner and the rows.", false, true, 15, 120, 1, MD_LAY_DIV},
     {"▤", "Horizontal padding", 0, {}, "The panel's inner left and right margin.", false, true, 5, 100, 1, MD_LAY_DIV},
-    {"▤", "Value column width", 0, {}, "How much of the row the values take; labels use the rest.", false, true, 150,
-     700, 5, MD_LAY_DIV},
-    {"▤", "Compact Layout", 0, {}, "A narrower panel with tighter rows."},
-    {"▤", "Comfortable Layout", 0, {}, "A wider panel with roomier rows."},
-    {"▤", "Centered Layout", 0, {}, "The comfortable sizes, centred on screen."},
     {"↻", "Reset all positions", 0, {}, "Puts the panel back on the right, where it starts."},
     {"↻", "Reset all sizes", 0, {}, "Restores the panel's width, rows and heights."},
 };
@@ -405,9 +395,9 @@ enum
 struct md_layout
 {
     int anchor;
-    float x, y, width; /* normalised: x/y are the anchor edge/top, width of the screen */
+    float x, y, width; /* x/y are the screen fraction of the anchor edge/top; width is of the 1024px canvas */
     int rows;          /* visible rows */
-    float row_h, header_h, strip_h, pad, value_w; /* fractions of MD_H, MD_H, MD_H, MD_W, content width */
+    float row_h, header_h, strip_h, pad; /* fractions of MD_H, MD_H, MD_H, MD_W */
 };
 static inline md_layout md_layout_default()
 {
@@ -421,7 +411,6 @@ static inline md_layout md_layout_default()
     l.header_h = (float)MD_LAY_DEF_HEAD_H / MD_LAY_DIV;
     l.strip_h = (float)MD_LAY_DEF_STRIP_H / MD_LAY_DIV;
     l.pad = (float)MD_LAY_DEF_PAD / MD_LAY_DIV;
-    l.value_w = (float)MD_LAY_DEF_VALUE_W / MD_LAY_DIV;
     return l;
 }
 struct md_theme
@@ -469,6 +458,8 @@ struct md_view
     bool hdr;
     md_theme theme;
 };
+/* the tile window the last render used: the compositor blends the picture there (menu.inc) */
+static uint32_t g_md_region_tx = MD_TX0, g_md_region_ty = MD_TY0;
 static inline const md_item *md_page_items(int page, int *count)
 {
     if (page == 3)
@@ -1092,6 +1083,21 @@ static int md_wrap_help(const char *help, int font, float maxw, char *buf, size_
     return n;
 }
 
+/* the tile-aligned window (MD_TW x MD_TH) that contains a panel at (pos, size) on the screen */
+static uint32_t md_region_origin(float pos, float size, uint32_t window_tiles, uint32_t max_origin)
+{
+    int o = (int)(pos / (float)MD_TILE);
+    if (o < 0)
+        o = 0;
+    if (o > (int)max_origin)
+        o = (int)max_origin;
+    while (o > 0 && pos < (float)(o * MD_TILE))
+        o--;
+    while (o < (int)max_origin && pos + size > (float)((o + (int)window_tiles) * MD_TILE))
+        o++;
+    return (uint32_t)o;
+}
+
 static void md_render_aera(uint16_t *cv, const md_view &v)
 {
     g_mf_atlas = &g_atlas_aera;
@@ -1121,11 +1127,14 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
     md_layout lay = th.layout;
     if (lay.anchor < MD_ANCHOR_LEFT || lay.anchor > MD_ANCHOR_RIGHT)
         lay.anchor = MD_LAY_DEF_ANCHOR;
-    lay.x = md_clip01(lay.x);
-    lay.y = md_clip01(lay.y);
+    const float pos_min = (float)MD_LAY_POS_MIN / MD_LAY_DIV, pos_max = (float)MD_LAY_POS_MAX / MD_LAY_DIV;
+    lay.x = lay.x < pos_min ? pos_min : lay.x > pos_max ? pos_max : lay.x;
+    lay.y = lay.y < pos_min ? pos_min : lay.y > pos_max ? pos_max : lay.y;
     lay.width = md_clip01(lay.width);
     if (lay.width < 0.20f)
         lay.width = 0.20f;
+    if (lay.width > (float)MD_LAY_W_MAX / MD_LAY_DIV)
+        lay.width = (float)MD_LAY_W_MAX / MD_LAY_DIV;
     if (lay.rows < MD_LAY_ROWS_MIN)
         lay.rows = MD_LAY_ROWS_MIN;
     if (lay.rows > MD_LAY_ROWS_MAX)
@@ -1134,7 +1143,6 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
     lay.header_h = md_clip01(lay.header_h);
     lay.strip_h = md_clip01(lay.strip_h);
     lay.pad = md_clip01(lay.pad);
-    lay.value_w = md_clip01(lay.value_w);
 
     const float panel_w = lay.width * MD_W;
     float pad = lay.pad * MD_W;
@@ -1156,7 +1164,6 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
     float content_w = panel_w - 2.f * pad;
     if (content_w < 32.f)
         content_w = 32.f;
-    const float value_col = content_w * lay.value_w;
 
     const bool has_help = count > 0 && items[sel].help && *items[sel].help;
     char help_buf[1024];
@@ -1165,9 +1172,8 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
     const int nhelp = has_help ? md_wrap_help(items[sel].help, MF_HELP, content_w, help_buf, sizeof(help_buf),
                                                help_lines, 4)
                                : 0;
-    /* the panel's height is anchored to the visible row count: choosing a row must not move the menu */
+    /* the panel top is fixed by the vertical position; only the description grows or shrinks */
     const float desc_line_h = 34.f * th.desc_scale;
-    const float desc_max = desc_gap + desc_line + desc_gap + (14.f + 4.f * 34.f * MD_DESC_SCALES[3] + 14.f);
     const float desc_h = nhelp ? 14.f + (float)nhelp * desc_line_h + 14.f : 0.f;
     g_md_scale = 1.f;
 
@@ -1185,30 +1191,43 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
         scroll = max_scroll;
     const int shown = count - scroll < lay.rows ? count - scroll : lay.rows;
     const float list_h = (float)(shown > 0 ? shown : 0) * row_h;
-    const float total = header_h + nav_h + (float)lay.rows * row_h + footer_h + desc_max;
+    const float total = header_h + nav_h + (float)lay.rows * row_h + footer_h + desc_h;
 
-    float x0;
+    /* anchor + horizontal position are screen coordinates; vertical position is the panel's top */
+    float panel_left;
     if (lay.anchor == MD_ANCHOR_LEFT)
-        x0 = lay.x * MD_W;
+        panel_left = lay.x * MD_SCREEN_W;
     else if (lay.anchor == MD_ANCHOR_CENTER)
-        x0 = lay.x * MD_W - panel_w * 0.5f;
+        panel_left = lay.x * MD_SCREEN_W - panel_w * 0.5f;
     else
-        x0 = lay.x * MD_W - panel_w;
+        panel_left = lay.x * MD_SCREEN_W - panel_w;
+    const float max_left = MD_SCREEN_W - panel_w;
+    if (panel_left < 0.f)
+        panel_left = 0.f;
+    if (panel_left > max_left)
+        panel_left = max_left;
+    float panel_top = lay.y * MD_SCREEN_H;
+    const float max_top = total < MD_SCREEN_H ? MD_SCREEN_H - total : 0.f;
+    if (panel_top < 0.f)
+        panel_top = 0.f;
+    if (panel_top > max_top)
+        panel_top = max_top;
+
+    /* move the 8 x 9 tile window under the panel, then draw at the offset inside it */
+    const uint32_t tx = md_region_origin(panel_left, panel_w, MD_TW, MD_BUF_TPR - MD_TW);
+    const uint32_t ty = md_region_origin(panel_top, total, MD_TH, MD_BUF_H / MD_TILE - MD_TH);
+    g_md_region_tx = tx, g_md_region_ty = ty;
+    float x0 = panel_left - (float)tx * MD_TILE;
+    float top = panel_top - (float)ty * MD_TILE;
     if (x0 < 0.f)
         x0 = 0.f;
     if (x0 > MD_W - panel_w)
         x0 = MD_W - panel_w;
-    const float right = x0 + panel_w - pad;
-    float top = lay.y * MD_H;
-    if (total < MD_H)
-    {
-        if (top > MD_H - total)
-            top = MD_H - total;
-    }
-    else
-        top = 0.f;
     if (top < 0.f)
         top = 0.f;
+    if (total < MD_H && top > MD_H - total)
+        top = MD_H - total;
+    const float right = x0 + panel_w - pad;
 
     /* the banner, with the title and subtitle drawn over it */
     g_md_scale = 1.f;
@@ -1292,8 +1311,8 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
                 vi = it.nmax;
             if (it.ndiv > 1)
             {
-                const int whole = vi / it.ndiv, frac = vi % it.ndiv;
-                snprintf(numbuf, sizeof(numbuf), "%d.%03d", whole, frac < 0 ? -frac : frac);
+                const int mag = vi < 0 ? -vi : vi;
+                snprintf(numbuf, sizeof(numbuf), "%s%d.%03d", vi < 0 ? "-" : "", mag / it.ndiv, mag % it.ndiv);
             }
             else
                 snprintf(numbuf, sizeof(numbuf), "%d", vi);
@@ -1325,9 +1344,7 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
 
         char cut[160];
         const float lx = x0 + pad + (th.icons ? 52.f : 0.f);
-        float lm = right - widget_w - (widget_w > 0.f ? 18.f : 0.f);
-        if (has_value && right - value_col - 12.f < lm)
-            lm = right - value_col - 12.f;
+        const float lm = right - widget_w - (widget_w > 0.f ? 18.f : 0.f);
         float lw = lm - lx;
         if (lw < 8.f)
             lw = 8.f;
@@ -1389,6 +1406,7 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
 
 static void md_render(uint16_t *cv, const md_view &v)
 {
+    g_md_region_tx = MD_TX0, g_md_region_ty = MD_TY0; /* the Retro renderer and the fallback keep the old window */
     if (v.theme.style == 1)
         md_render_retro(cv, v);
     else

@@ -147,15 +147,11 @@ static void layout_samples()
     };
     static const char *const ANCHORS[3] = {"LEFT", "CENTER", "RIGHT"};
     row(0, IT_LAY_ANCHOR, 3, ANCHORS);
-    for (int i = 1; i < 15; i++)
-    {
-        static const int IDS[14] = {IT_LAY_X,       IT_LAY_Y,        IT_LAY_W,         IT_LAY_ROWS,
-                                    IT_LAY_ROW_H,   IT_LAY_HEAD_H,   IT_LAY_STRIP_H,   IT_LAY_PAD,
-                                    IT_LAY_VALUE_W, IT_LAY_COMPACT,  IT_LAY_COMFORT,   IT_LAY_CENTERED,
-                                    IT_LAY_RESET_POS, IT_LAY_RESET_SIZE};
+    static const int IDS[10] = {IT_LAY_X,     IT_LAY_Y,      IT_LAY_W,       IT_LAY_ROWS,      IT_LAY_ROW_H,
+                                IT_LAY_HEAD_H, IT_LAY_STRIP_H, IT_LAY_PAD,     IT_LAY_RESET_POS, IT_LAY_RESET_SIZE};
+    for (int i = 1; i < 11; i++)
         row(i, IDS[i - 1], 0, nullptr);
-    }
-    g_md_rcount[7] = 15;
+    g_md_rcount[7] = 11;
 }
 
 static double ms_since(std::chrono::steady_clock::time_point t0)
@@ -191,7 +187,7 @@ int main(int argc, char **argv)
     ival[IT_LAY_X] = MD_LAY_DEF_X, ival[IT_LAY_Y] = MD_LAY_DEF_Y, ival[IT_LAY_W] = MD_LAY_DEF_W;
     ival[IT_LAY_ROWS] = MD_LAY_DEF_ROWS, ival[IT_LAY_ROW_H] = MD_LAY_DEF_ROW_H;
     ival[IT_LAY_HEAD_H] = MD_LAY_DEF_HEAD_H, ival[IT_LAY_STRIP_H] = MD_LAY_DEF_STRIP_H;
-    ival[IT_LAY_PAD] = MD_LAY_DEF_PAD, ival[IT_LAY_VALUE_W] = MD_LAY_DEF_VALUE_W;
+    ival[IT_LAY_PAD] = MD_LAY_DEF_PAD;
     for (int i = 0; i < IT_COUNT && argv[3][i]; i++)
         ival[i] = argv[3][i] - '0';
     md_theme th = md_theme_default();
@@ -212,7 +208,6 @@ int main(int argc, char **argv)
     th.layout.header_h = (float)ival[IT_LAY_HEAD_H] / MD_LAY_DIV;
     th.layout.strip_h = (float)ival[IT_LAY_STRIP_H] / MD_LAY_DIV;
     th.layout.pad = (float)ival[IT_LAY_PAD] / MD_LAY_DIV;
-    th.layout.value_w = (float)ival[IT_LAY_VALUE_W] / MD_LAY_DIV;
     if (argc > 7)
         th.style = atoi(argv[7]);
     v.theme = th;
@@ -290,7 +285,7 @@ int main(int argc, char **argv)
     md_render_stats(scv, sv);
     md_convert(scv, scol, salpha, v.hdr, MS_W, MS_H);
     printf("stats overlay: render + convert %.1f ms\n", ms_since(t0));
-    const md_layer ly[2] = {{MD_TX0, MD_TY0, MD_TW, MD_TH, col, alpha, v.hdr},
+    const md_layer ly[2] = {{g_md_region_tx, g_md_region_ty, MD_TW, MD_TH, col, alpha, v.hdr},
                             {MS_TX0, MS_TY0, MS_TW, MS_TH, scol, salpha, v.hdr}};
     md_copy_frame(dst, src, bytes, nullptr, 0); /* warm-up: the buffers' first touch */
     double t_copy = 1e9, t_plain = 1e9;

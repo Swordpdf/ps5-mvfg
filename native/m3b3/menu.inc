@@ -985,9 +985,9 @@ static void menu_input(uint32_t b, uint64_t now)
             cur = lo;
         int next = cur + d * step;
         if (next > hi)
-            next = lo;
-        else if (next < lo)
             next = hi;
+        else if (next < lo)
+            next = lo;
         g_ival[id] = next;
         mt_mark_custom();
         menu_scroll_keep(count);
@@ -1026,12 +1026,6 @@ static void menu_input(uint32_t b, uint64_t now)
             mt_apply(g_mt_style == 1 ? 1 : 0);
             menu_refresh();
         }
-        else if (id == IT_LAY_COMPACT && go)
-            mt_layout_preset(0), menu_refresh();
-        else if (id == IT_LAY_COMFORT && go)
-            mt_layout_preset(1), menu_refresh();
-        else if (id == IT_LAY_CENTERED && go)
-            mt_layout_preset(2), menu_refresh();
         else if (id == IT_LAY_RESET_POS && go)
             mt_layout_reset_positions(), menu_refresh();
         else if (id == IT_LAY_RESET_SIZE && go)
@@ -1057,7 +1051,7 @@ static void menu_input(uint32_t b, uint64_t now)
     }
     else if ((id >= IT_ICONS && id <= IT_GRADIENT) || (id >= IT_ACCENT && id <= IT_DESCCOL) ||
              (id >= IT_R_BORDER1 && id <= IT_R_TEXT) || (id >= IT_OPT_SIZE && id <= IT_DESC_SIZE) ||
-             (id >= IT_LAY_ANCHOR && id <= IT_LAY_VALUE_W))
+             (id >= IT_LAY_ANCHOR && id <= IT_LAY_PAD))
     {
         g_ival[id] = next;
         mt_mark_custom();
@@ -1124,12 +1118,13 @@ struct menu_pic
     uint16_t *cv;          /* the canvas (md_render / md_render_stats) */
     uint32_t *col[2];      /* two finished pictures in the display format (md_convert) */
     uint8_t *alpha[2];
-    volatile bool hdr[2];  /* the format each was converted to */
-    volatile int front;    /* the picture to show (-1: none yet) */
-    volatile int reading;  /* the picture the present thread is blending from */
+    volatile bool hdr[2];    /* the format each was converted to */
+    volatile uint32_t tx0[2], ty0[2]; /* the tile window the picture was rendered for */
+    volatile int front;      /* the picture to show (-1: none yet) */
+    volatile int reading;    /* the picture the present thread is blending from */
 };
-static menu_pic g_mpic = {nullptr, {}, {}, {}, -1, -1}; /* the menu */
-static menu_pic g_spic = {nullptr, {}, {}, {}, -1, -1}; /* the stats overlay */
+static menu_pic g_mpic = {nullptr, {}, {}, {}, {}, {}, -1, -1}; /* the menu */
+static menu_pic g_spic = {nullptr, {}, {}, {}, {}, {}, -1, -1}; /* the stats overlay */
 static volatile int g_mstat_real = -1, g_mstat_gen = -1; /* fps for the status chips and the overlay; -1 measuring */
 static volatile uint32_t g_mstat_seq = 0;
 static uint64_t g_mstat_t = 0, g_mstat_real0 = 0, g_mstat_gen0 = 0;
@@ -1485,6 +1480,7 @@ static void *menu_thread(void *arg)
             const uint64_t t1 = tsc();
             const int back = pic_back(g_mpic);
             md_convert(g_mpic.cv, g_mpic.col[back], g_mpic.alpha[back], hdr);
+            g_mpic.tx0[back] = g_md_region_tx, g_mpic.ty0[back] = g_md_region_ty;
             pic_publish(g_mpic, back, hdr);
             const uint64_t t2 = tsc();
             drawn_change = ch, drawn_stat = st, drawn_hdr = hdr;
@@ -1517,7 +1513,7 @@ static void menu_frame_copy(void *dst, const void *src, size_t bytes, bool gpu_s
         const int f = pic_claim(g_mpic);
         menu_claimed = true;
         if (f >= 0 && g_mpic.hdr[f] == hdr)
-            ly[n++] = md_layer{MD_TX0, MD_TY0, MD_TW, MD_TH, g_mpic.col[f], g_mpic.alpha[f], hdr};
+            ly[n++] = md_layer{g_mpic.tx0[f], g_mpic.ty0[f], MD_TW, MD_TH, g_mpic.col[f], g_mpic.alpha[f], hdr};
     }
     if (menu_stats_on())
     {
