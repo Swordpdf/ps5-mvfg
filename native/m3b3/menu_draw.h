@@ -1,8 +1,9 @@
 /* menu_draw.h - the in-game menu's look and its compositing, with no console dependencies: menu.inc runs it on the
  * console, menu_preview.cpp on a PC (the same code, so a preview shows what the TV will).
  *
- * The menu owns a 1024 x 1152 region at the right of the screen, 8 x 9 of the display buffers' 64KB_R_X tiles
- * (128 x 128 texels each, 64 KiB contiguous; a texel's byte offset in its tile is dx(x) ^ dy(y)).
+ * The menu owns an 8 x 12 tile canvas (1024 x 1536) that follows the panel; the compositor blends its window wherever
+ * the panel is. Retro keeps the original 8 x 9 (1024 x 1152) window. Each tile is a 64KB_R_X tile
+ * (128 x 128 texels, 64 KiB contiguous; a texel's byte offset in its tile is dx(x) ^ dy(y)).
  *   md_render:     draws the menu into a canvas (premultiplied RGBA, 16 bits a channel).
  *   md_convert:    the canvas -> the region in tile order, premultiplied, in the display format: RGBA8 (alpha in the
  *                  top byte) for SDR; packed 2:10:10:10 PQ BT.2020 (1.0 = 203 cd/m2) plus an alpha byte a texel for HDR.
@@ -33,7 +34,8 @@ static const mf_atlas g_atlas_retro = {g_mf_r_fonts, g_mf_r_glyphs, g_mf_r_bits,
 static const mf_atlas *g_mf_atlas = &g_atlas_aera;
 
 #define MD_W 1024
-#define MD_H 1152
+#define MD_H 1536 /* the Aera canvas: 12 tiles, enough for 12 larger rows */
+#define MD_LAY_H 1152 /* the height the layout values are normalised to */
 #define MD_INSET 34
 #define MD_RAD 46
 #define MD_L (MD_INSET + 54)
@@ -42,7 +44,8 @@ static const mf_atlas *g_mf_atlas = &g_atlas_aera;
 #define MD_TX0 20u /* the legacy right-side region: first tile column (x 2560) */
 #define MD_TY0 4u  /* its first tile row (y 512: the panel centred on the 2160 lines) */
 #define MD_TW 8u
-#define MD_TH 9u
+#define MD_TH 12u       /* the Aera canvas and layer: 12 tiles high */
+#define MD_RETRO_TH 9u  /* the Retro window keeps its original 9 tiles */
 #define MD_TILES (MD_TW * MD_TH)
 #define MD_TILE_TEXELS 16384u
 #define MD_BUF_TPR 30u /* tiles in a display-buffer row (3840 / 128) */
@@ -262,7 +265,7 @@ static const md_item MD_IT[IT_COUNT] = {
     {"▤", "Description text", 4, {"DEFAULT", "SMALL", "MEDIUM", "LARGE"}, "The help box below the list."},
     {"▦", "Layout and Size", 0, {}, "The panel's anchor, position, width, rows and heights.\nAera theme only."},
     {"◈", "Anchor", 3, {"LEFT", "CENTER", "RIGHT"},
-     "Which edge of the panel sits at the horizontal position.\nVertical position is the panel's top edge."},
+     "Snaps the panel to that side; Horizontal position fine-tunes it.\nVertical position is the panel's top edge."},
     {"◈", "Horizontal position", 0, {}, "The anchor edge across the screen: 0.000 left, 0.500 centre, 1.000 right.\nNegative values move it further left.", false, true, MD_LAY_POS_MIN, MD_LAY_POS_MAX, 5, MD_LAY_DIV},
     {"◈", "Vertical position", 0, {}, "The panel's top edge down the screen: 0.000 top, 1.000 bottom.", false, true, MD_LAY_POS_MIN, MD_LAY_POS_MAX, 5, MD_LAY_DIV},
     {"▤", "Menu width", 0, {}, "The panel's width, as a fraction of its 1024-pixel canvas.", false, true, 200, MD_LAY_W_MAX, 5, MD_LAY_DIV},
@@ -397,7 +400,7 @@ struct md_layout
     int anchor;
     float x, y, width; /* x/y are the screen fraction of the anchor edge/top; width is of the 1024px canvas */
     int rows;          /* visible rows */
-    float row_h, header_h, strip_h, pad; /* fractions of MD_H, MD_H, MD_H, MD_W */
+    float row_h, header_h, strip_h, pad; /* fractions of MD_LAY_H, MD_LAY_H, MD_LAY_H, MD_W */
 };
 static inline md_layout md_layout_default()
 {
@@ -459,7 +462,7 @@ struct md_view
     md_theme theme;
 };
 /* the tile window the last render used: the compositor blends the picture there (menu.inc) */
-static uint32_t g_md_region_tx = MD_TX0, g_md_region_ty = MD_TY0;
+static uint32_t g_md_region_tx = MD_TX0, g_md_region_ty = MD_TY0, g_md_region_th = MD_TH;
 static inline const md_item *md_page_items(int page, int *count)
 {
     if (page == 3)
@@ -1150,9 +1153,9 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
         pad = panel_w * 0.25f;
     if (pad < 4.f)
         pad = 4.f;
-    float header_h = lay.header_h * MD_H;
-    float nav_h = lay.strip_h * MD_H;
-    float row_h = lay.row_h * MD_H;
+    float header_h = lay.header_h * MD_LAY_H;
+    float nav_h = lay.strip_h * MD_LAY_H;
+    float row_h = lay.row_h * MD_LAY_H;
     if (header_h < 24.f)
         header_h = 24.f;
     if (nav_h < 12.f)
@@ -1207,16 +1210,15 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
     if (panel_left > max_left)
         panel_left = max_left;
     float panel_top = lay.y * MD_SCREEN_H;
-    const float max_top = total < MD_SCREEN_H ? MD_SCREEN_H - total : 0.f;
     if (panel_top < 0.f)
         panel_top = 0.f;
-    if (panel_top > max_top)
-        panel_top = max_top;
+    if (panel_top > MD_SCREEN_H - 1.f)
+        panel_top = MD_SCREEN_H - 1.f;
 
-    /* move the 8 x 9 tile window under the panel, then draw at the offset inside it */
+    /* move the 8 x 12 tile window under the panel, then draw at the offset inside it */
     const uint32_t tx = md_region_origin(panel_left, panel_w, MD_TW, MD_BUF_TPR - MD_TW);
     const uint32_t ty = md_region_origin(panel_top, total, MD_TH, MD_BUF_H / MD_TILE - MD_TH);
-    g_md_region_tx = tx, g_md_region_ty = ty;
+    g_md_region_tx = tx, g_md_region_ty = ty, g_md_region_th = MD_TH;
     float x0 = panel_left - (float)tx * MD_TILE;
     float top = panel_top - (float)ty * MD_TILE;
     if (x0 < 0.f)
@@ -1225,8 +1227,6 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
         x0 = MD_W - panel_w;
     if (top < 0.f)
         top = 0.f;
-    if (total < MD_H && top > MD_H - total)
-        top = MD_H - total;
     const float right = x0 + panel_w - pad;
 
     /* the banner, with the title and subtitle drawn over it */
@@ -1406,7 +1406,7 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
 
 static void md_render(uint16_t *cv, const md_view &v)
 {
-    g_md_region_tx = MD_TX0, g_md_region_ty = MD_TY0; /* the Retro renderer and the fallback keep the old window */
+    g_md_region_tx = MD_TX0, g_md_region_ty = MD_TY0, g_md_region_th = MD_RETRO_TH;
     if (v.theme.style == 1)
         md_render_retro(cv, v);
     else

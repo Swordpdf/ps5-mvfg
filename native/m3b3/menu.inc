@@ -19,10 +19,10 @@
  * when they match none, STOCK at the shipped defaults.
  * Drawing: a low-priority thread renders the menu when something on it changes (md_render, ~20-40 ms) and converts it
  * into the display format (md_convert) in one of two buffers; the present thread blends the finished one into every
- * frame it shows, during the copy show() makes anyway (md_copy_frame: the region's 72 tiles blended, the rest copied).
+ * frame it shows, during the copy show() makes anyway (md_copy_frame: up to 96 tiles blended, the rest copied).
  * The stats overlay (top left, small text: real / total fps, CPU and GPU temperature, CPU use, GPU clock, fan) is a
  * second picture the same way, drawn into every shown frame while /data/ps5-fg-stats is on (Game patches: Overlay).
- * Memory: ~22 MiB of CPU-mapped memory from the driver's pool, taken at bring-up (menu_alloc_vma, lsfg_test.cpp) - the
+ * Memory: ~29 MiB of CPU-mapped memory from the driver's pool, taken at bring-up (menu_alloc_vma, lsfg_test.cpp) - the
  * module's own direct-memory heap gets no chunks late in the game (2026-11-30: 79 tries, 0 chunks); direct memory at the
  * first opening is only the fallback. */
 #include "menu_draw.h"
@@ -1049,6 +1049,12 @@ static void menu_input(uint32_t b, uint64_t now)
         g_ival[IT_DESC_SIZE] = next;
         mt_mark_custom();
     }
+    else if (id == IT_LAY_ANCHOR)
+    {
+        g_ival[IT_LAY_ANCHOR] = next;
+        g_ival[IT_LAY_X] = next == MD_ANCHOR_LEFT ? 0 : next == MD_ANCHOR_CENTER ? MD_LAY_DIV / 2 : MD_LAY_DEF_X;
+        mt_mark_custom();
+    }
     else if ((id >= IT_ICONS && id <= IT_GRADIENT) || (id >= IT_ACCENT && id <= IT_DESCCOL) ||
              (id >= IT_R_BORDER1 && id <= IT_R_TEXT) || (id >= IT_OPT_SIZE && id <= IT_DESC_SIZE) ||
              (id >= IT_LAY_ANCHOR && id <= IT_LAY_PAD))
@@ -1119,12 +1125,12 @@ struct menu_pic
     uint32_t *col[2];      /* two finished pictures in the display format (md_convert) */
     uint8_t *alpha[2];
     volatile bool hdr[2];    /* the format each was converted to */
-    volatile uint32_t tx0[2], ty0[2]; /* the tile window the picture was rendered for */
+    volatile uint32_t tx0[2], ty0[2], th[2]; /* the tile window the picture was rendered for */
     volatile int front;      /* the picture to show (-1: none yet) */
     volatile int reading;    /* the picture the present thread is blending from */
 };
-static menu_pic g_mpic = {nullptr, {}, {}, {}, {}, {}, -1, -1}; /* the menu */
-static menu_pic g_spic = {nullptr, {}, {}, {}, {}, {}, -1, -1}; /* the stats overlay */
+static menu_pic g_mpic = {nullptr, {}, {}, {}, {}, {}, {}, -1, -1}; /* the menu */
+static menu_pic g_spic = {nullptr, {}, {}, {}, {}, {}, {}, -1, -1}; /* the stats overlay */
 static volatile int g_mstat_real = -1, g_mstat_gen = -1; /* fps for the status chips and the overlay; -1 measuring */
 static volatile uint32_t g_mstat_seq = 0;
 static uint64_t g_mstat_t = 0, g_mstat_real0 = 0, g_mstat_gen0 = 0;
@@ -1481,6 +1487,7 @@ static void *menu_thread(void *arg)
             const int back = pic_back(g_mpic);
             md_convert(g_mpic.cv, g_mpic.col[back], g_mpic.alpha[back], hdr);
             g_mpic.tx0[back] = g_md_region_tx, g_mpic.ty0[back] = g_md_region_ty;
+            g_mpic.th[back] = g_md_region_th;
             pic_publish(g_mpic, back, hdr);
             const uint64_t t2 = tsc();
             drawn_change = ch, drawn_stat = st, drawn_hdr = hdr;
@@ -1513,7 +1520,7 @@ static void menu_frame_copy(void *dst, const void *src, size_t bytes, bool gpu_s
         const int f = pic_claim(g_mpic);
         menu_claimed = true;
         if (f >= 0 && g_mpic.hdr[f] == hdr)
-            ly[n++] = md_layer{g_mpic.tx0[f], g_mpic.ty0[f], MD_TW, MD_TH, g_mpic.col[f], g_mpic.alpha[f], hdr};
+            ly[n++] = md_layer{g_mpic.tx0[f], g_mpic.ty0[f], MD_TW, g_mpic.th[f], g_mpic.col[f], g_mpic.alpha[f], hdr};
     }
     if (menu_stats_on())
     {

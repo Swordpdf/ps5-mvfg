@@ -17,12 +17,12 @@ static void md_render_retro(uint16_t *cv, const md_view &v)
 
     /* the panel, in one pass from transparent: outer glow, translucent body, top sheen, gradient border */
     g_md_cw = MD_W, g_md_ch = MD_H;
-    const float cx = MD_W / 2.f, cy = MD_H / 2.f, hw = MD_W / 2.f - MD_INSET, hh = MD_H / 2.f - MD_INSET;
+    const float cx = MD_W / 2.f, cy = MD_LAY_H / 2.f, hw = MD_W / 2.f - MD_INSET, hh = MD_LAY_H / 2.f - MD_INSET;
     const md_rgb BODY0 = rbody0, BODY1 = rbody1;
-    for (int y = 0; y < MD_H; y++)
+    for (int y = 0; y < MD_LAY_H; y++)
     {
         const float py = (float)y + 0.5f;
-        const md_rgb body = md_mix(BODY0, BODY1, py / MD_H);
+        const md_rgb body = md_mix(BODY0, BODY1, py / MD_LAY_H);
         const float sheen = md_clip01(1.f - (py - MD_INSET) / 220.f) * 0.05f;
         /* well inside the border (d < -3.5: no glow, no stroke) a row is one colour: worked out once */
         uint16_t in[4] = {0, 0, 0, 0};
@@ -170,7 +170,7 @@ static void md_render_retro(uint16_t *cv, const md_view &v)
             md_text(cv, MF_HELP, L, y, hl[line], md_rgb{154, 163, 192}, 0.f);
     }
     g_md_scale = 1.f;
-    const float yf = MD_H - MD_INSET - 62;
+    const float yf = MD_LAY_H - MD_INSET - 62;
     const md_rgb FOOT = {125, 132, 163};
     g_md_scale = v.theme.foot_scale;
     const float xl = L + md_text_w(MF_FOOT, "MENU BY", 4.f) + 18.f;

@@ -285,7 +285,7 @@ int main(int argc, char **argv)
     md_render_stats(scv, sv);
     md_convert(scv, scol, salpha, v.hdr, MS_W, MS_H);
     printf("stats overlay: render + convert %.1f ms\n", ms_since(t0));
-    const md_layer ly[2] = {{g_md_region_tx, g_md_region_ty, MD_TW, MD_TH, col, alpha, v.hdr},
+    const md_layer ly[2] = {{g_md_region_tx, g_md_region_ty, MD_TW, g_md_region_th, col, alpha, v.hdr},
                             {MS_TX0, MS_TY0, MS_TW, MS_TH, scol, salpha, v.hdr}};
     md_copy_frame(dst, src, bytes, nullptr, 0); /* warm-up: the buffers' first touch */
     double t_copy = 1e9, t_plain = 1e9;
