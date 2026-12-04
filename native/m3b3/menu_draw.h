@@ -75,6 +75,7 @@ enum
     IT_ULKEEP,   /* upscaling: the Upscaling picks kept across launches (/data/ps5-fg-upscale-keep, upscale_live.inc) */
     IT_LODBIAS,  /* upscaling: the game's texture LOD bias (lod_bias.inc, /data/ps5-fg-lodbias-auto) */
     IT_FOV,      /* game patches: Field of view (/data/ps5-fg-patch-fov-110 .. -140, next launch) */
+    IT_VRR,      /* tuning: VRR pacing (/data/ps5-fg-vrr-pacing, live: vrr_pacing.h) */
     IT_COUNT
 };
 /* the rows' values (a row's last name, past the ones a press steps through, is shown only: switches set by hand that
@@ -164,7 +165,7 @@ static const char *const MD_UPS_STUCK_HELP =
 static const char *const MD_RENDER_OFF_HELP =
     "Upscaler OFF: the game renders as it launched. Pick\nGAME TAA above to change the render resolution.";
 #define MD_PAGES 5     /* 0 main, 1 tuning, 2 game patches, 3 your XML patches, 4 upscaling */
-#define MD_MAX_ITEMS 8 /* rows on a page, at most */
+#define MD_MAX_ITEMS 9 /* rows on a page, at most (tuning: LSFG in HDR) */
 #define MD_MAX_VALS 16
 struct md_item
 {
@@ -225,6 +226,8 @@ static const md_item MD_IT[IT_COUNT] = {
      "The game’s own texture LOD bias. AUTO: textures as\nsharp as the render size allows. Applies at once."},
     {"◉", "Field of view", 5, {"OFF", "110 %", "120 %", "130 %", "140 %"},
      "Wider third-person view (ZiZc3’s VI-Patch FOV);\nfirst person as shipped. Applies at the next launch."},
+    {"≈", "VRR pacing", 2, {"OFF", "ON"},
+     "ON for a VRR / FreeSync screen: generated frames\nspread evenly. OFF on a fixed TV. Applies at once."},
 };
 /* the Render resolution row's values, the highest first: the row starts at the one the game launched with */
 static const char *const MD_RENDER_VALS[3] = {"1440P", "1080P", "720P"};
@@ -379,6 +382,7 @@ static void md_build_pages(const md_state &s)
     if (gen == GEN_LSFG && s.hdr)
         tuning[n++] = IT_LSFGHDR;
     tuning[n++] = IT_ANTILAG;
+    tuning[n++] = IT_VRR;
     tuning[n++] = IT_SAVE;
     md_page_set(0, MAIN, (int)(sizeof(MAIN) / sizeof(MAIN[0])), s);
     md_page_set(1, tuning, n, s);
@@ -792,7 +796,7 @@ static void md_render(uint16_t *cv, const md_view &v)
     const md_item *items = md_page_items(v.page, &count);
     if (count > MD_MAX_ITEMS)
         count = MD_MAX_ITEMS;
-    const float row_h = count > 7 ? 80.f : count > 6 ? 90.f : (float)MD_ROW_H;
+    const float row_h = count > 8 ? 72.f : count > 7 ? 80.f : count > 6 ? 90.f : (float)MD_ROW_H;
     for (int i = 0; i < count; i++)
     {
         const md_item &it = items[i];
