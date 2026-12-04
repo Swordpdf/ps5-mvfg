@@ -38,6 +38,7 @@
 #define MB_R1 0x800u
 #define MB_CIRCLE 0x2000u
 #define MB_CROSS 0x4000u
+#define MB_SQUARE 0x8000u
 #define MB_TOUCHPAD 0x100000u
 #define MENU_COMBO (MB_L1 | MB_R1 | MB_TOUCHPAD)
 #define MENU_FRAME_BYTES (3840ull * 2176ull * 4ull) /* the layout menu_draw.h places its region in */
@@ -521,6 +522,93 @@ static void menu_scroll_keep(int count)
         g_menu_scroll = 0;
 }
 
+/* the horizontal position that goes with an Anchor value */
+static int menu_anchor_x(int anchor)
+{
+    return anchor == MD_ANCHOR_LEFT     ? MD_LAY_ANCHOR_LEFT_X
+           : anchor == MD_ANCHOR_CENTER ? MD_LAY_ANCHOR_CENTER_X
+                                        : MD_LAY_ANCHOR_RIGHT_X;
+}
+/* Square: put the selected value back to its default */
+static bool menu_reset_value(int id)
+{
+    const md_theme def = md_theme_default();
+    auto reg = [&](int v) {
+        g_ival[id] = v;
+        g_menu_values++;
+        return true;
+    };
+    auto set = [&](int v) {
+        g_ival[id] = v;
+        mt_mark_custom();
+        return true;
+    };
+    switch (id)
+    {
+    case IT_PRESET:
+        mp_apply(0);
+        g_menu_values++;
+        return true;
+    case IT_MODE: return reg(MODE_30_60);
+    case IT_GEN: return reg(GEN_MOTION);
+    case IT_RCAS: return reg(0);
+    case IT_COLOR: return reg(0);
+    case IT_HUD: return reg(HUD_DETECT);
+    case IT_SCENE: return reg(SCENE_REAL);
+    case IT_GUARD: return reg(GUARD_ON);
+    case IT_FLOW: return reg(0);
+    case IT_LSFGHDR: return reg(0);
+    case IT_OVERLAY: return reg(OVL_OFF);
+    case IT_BLUR: return reg(BLUR_ON);
+    case IT_SKIPINTRO: return reg(0);
+    case IT_THEME:
+        mt_apply(0);
+        return true;
+    case IT_ICONS: return set(0);
+    case IT_HEADER: return set(0);
+    case IT_GRADIENT: return set(0);
+    case IT_ACCENT: return set(def.col[MD_ACCENT]);
+    case IT_NAV: return set(def.col[MD_NAV]);
+    case IT_SEL_L: return set(def.col[MD_SEL_L]);
+    case IT_SEL_R: return set(def.col[MD_SEL_R]);
+    case IT_BODYCOL: return set(def.col[MD_BODY]);
+    case IT_TEXTCOL: return set(def.col[MD_TEXT]);
+    case IT_DESCCOL: return set(def.col[MD_DESC]);
+    case IT_R_BORDER1: return set(def.retro[MD_R_BORDER1]);
+    case IT_R_BORDER2: return set(def.retro[MD_R_BORDER2]);
+    case IT_R_BORDER3: return set(def.retro[MD_R_BORDER3]);
+    case IT_R_BODY0: return set(def.retro[MD_R_BODY0]);
+    case IT_R_BODY1: return set(def.retro[MD_R_BODY1]);
+    case IT_R_GLOW: return set(def.retro[MD_R_GLOW]);
+    case IT_R_TEXT: return set(def.retro[MD_R_TEXT]);
+    case IT_SIZE_PRESET:
+        g_ival[IT_OPT_SIZE] = g_ival[IT_FOOT_SIZE] = g_ival[IT_HEAD_SIZE] = g_ival[IT_DESC_SIZE] = 0;
+        mt_mark_custom();
+        return true;
+    case IT_OPT_SIZE:
+    case IT_FOOT_SIZE:
+    case IT_HEAD_SIZE:
+    case IT_DESC_SIZE: return set(0);
+    case IT_LAY_ANCHOR:
+        g_ival[IT_LAY_ANCHOR] = MD_LAY_DEF_ANCHOR;
+        g_ival[IT_LAY_X] = MD_LAY_DEF_X;
+        mt_mark_custom();
+        return true;
+    case IT_LAY_X:
+        g_ival[IT_LAY_X] = menu_anchor_x(g_ival[IT_LAY_ANCHOR]);
+        mt_mark_custom();
+        return true;
+    case IT_LAY_Y: return set(MD_LAY_DEF_Y);
+    case IT_LAY_W: return set(MD_LAY_DEF_W);
+    case IT_LAY_ROWS: return set(MD_LAY_DEF_ROWS);
+    case IT_LAY_ROW_H: return set(MD_LAY_DEF_ROW_H);
+    case IT_LAY_HEAD_H: return set(MD_LAY_DEF_HEAD_H);
+    case IT_LAY_STRIP_H: return set(MD_LAY_DEF_STRIP_H);
+    case IT_LAY_PAD: return set(MD_LAY_DEF_PAD);
+    default: return false;
+    }
+}
+
 /* a preset's name as the row can show it: capitals, digits, spaces, - . % (the pill's letters) */
 static void mp_set_name(mp_preset &p, const char *src, size_t len)
 {
@@ -974,6 +1062,15 @@ static void menu_input(uint32_t b, uint64_t now)
         return;
     }
     const int id = g_md_rowid[page][s];
+    if (pressed & MB_SQUARE) /* reset the selected value */
+    {
+        if (id >= 0 && id < IT_COUNT && menu_reset_value(id))
+        {
+            menu_scroll_keep(count);
+            menu_refresh();
+        }
+        return;
+    }
     if (items[s].number) /* a numeric layout row */
     {
         const int d = (pressed & (MB_RIGHT | MB_CROSS)) ? 1 : (pressed & MB_LEFT) ? -1 : 0;
@@ -1052,7 +1149,9 @@ static void menu_input(uint32_t b, uint64_t now)
     else if (id == IT_LAY_ANCHOR)
     {
         g_ival[IT_LAY_ANCHOR] = next;
-        g_ival[IT_LAY_X] = next == MD_ANCHOR_LEFT ? 0 : next == MD_ANCHOR_CENTER ? MD_LAY_DIV / 2 : MD_LAY_DEF_X;
+        g_ival[IT_LAY_X] = next == MD_ANCHOR_LEFT   ? MD_LAY_ANCHOR_LEFT_X
+                           : next == MD_ANCHOR_CENTER ? MD_LAY_ANCHOR_CENTER_X
+                                                      : MD_LAY_ANCHOR_RIGHT_X;
         mt_mark_custom();
     }
     else if ((id >= IT_ICONS && id <= IT_GRADIENT) || (id >= IT_ACCENT && id <= IT_DESCCOL) ||

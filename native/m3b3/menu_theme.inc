@@ -531,11 +531,11 @@ static void mt_mark_custom(void)
     g_ival[IT_THEME] = g_mt_n;
     g_mt_values++;
 }
-/* the rows the layout page shows at once (Retro keeps its fixed nine-row panel) */
+/* the rows the layout page shows at once (Retro keeps its original fixed panel) */
 static int mt_visible_rows(void)
 {
     if (g_mt_style == 1)
-        return MD_LAY_DEF_ROWS;
+        return 9;
     int rows = g_ival[IT_LAY_ROWS];
     if (rows < MD_LAY_ROWS_MIN)
         rows = MD_LAY_ROWS_MIN;

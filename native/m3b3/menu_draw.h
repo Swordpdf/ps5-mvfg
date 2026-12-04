@@ -189,9 +189,12 @@ enum
 #define MD_ANCHOR_RIGHT 2
 #define MD_LAY_DEF_ANCHOR MD_ANCHOR_RIGHT
 #define MD_LAY_DEF_X 924 /* the old panel's right edge, as a fraction of the screen: 3550 / 3840 */
+#define MD_LAY_ANCHOR_LEFT_X 75
+#define MD_LAY_ANCHOR_CENTER_X (MD_LAY_DIV / 2)
+#define MD_LAY_ANCHOR_RIGHT_X MD_LAY_DEF_X
 #define MD_LAY_DEF_Y 250 /* the old panel's top, as a fraction of the screen: 540 / 2160 */
 #define MD_LAY_DEF_W 801 /* 820 px of the 1024-pixel menu canvas */
-#define MD_LAY_DEF_ROWS 9
+#define MD_LAY_DEF_ROWS 12
 #define MD_LAY_DEF_ROW_H 52   /* 60 px of 1152 */
 #define MD_LAY_DEF_HEAD_H 178 /* 205 px of 1152 */
 #define MD_LAY_DEF_STRIP_H 49 /* 56 px of 1152 */
@@ -1168,12 +1171,20 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
     if (content_w < 32.f)
         content_w = 32.f;
 
-    const bool has_help = count > 0 && items[sel].help && *items[sel].help;
+    const bool reset_hint = v.page != 3 && count > 0 && (items[sel].nvals || items[sel].number);
+    char help_all[1200];
+    const char *help_text = count > 0 && items[sel].help ? items[sel].help : "";
+    if (reset_hint)
+    {
+        snprintf(help_all, sizeof(help_all), "%s%sSquare resets this value to its default.", help_text,
+                 *help_text ? "\n" : "");
+        help_text = help_all;
+    }
+    const bool has_help = *help_text != 0;
     char help_buf[1024];
     const char *help_lines[8];
     g_md_scale = th.desc_scale;
-    const int nhelp = has_help ? md_wrap_help(items[sel].help, MF_HELP, content_w, help_buf, sizeof(help_buf),
-                                               help_lines, 4)
+    const int nhelp = has_help ? md_wrap_help(help_text, MF_HELP, content_w, help_buf, sizeof(help_buf), help_lines, 4)
                                : 0;
     /* the panel top is fixed by the vertical position; only the description grows or shrinks */
     const float desc_line_h = 34.f * th.desc_scale;
