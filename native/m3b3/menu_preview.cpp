@@ -124,6 +124,7 @@ static void theme_samples(bool retro)
     static const char *const SIZES[4] = {"DEFAULT", "SMALL", "MEDIUM", "LARGE"};
     static const char *const SIZES5[5] = {"DEFAULT", "SMALL", "MEDIUM", "LARGE", "CUSTOM"};
     row(6, 0, IT_SIZE_PRESET, 4, SIZES5, MD_IT[IT_SIZE_PRESET].help);
+    g_md_rows[6][0].vals[4] = "CUSTOM";
     row(6, 1, IT_OPT_SIZE, 4, SIZES, MD_IT[IT_OPT_SIZE].help);
     row(6, 2, IT_FOOT_SIZE, 4, SIZES, MD_IT[IT_FOOT_SIZE].help);
     row(6, 3, IT_HEAD_SIZE, 4, SIZES, MD_IT[IT_HEAD_SIZE].help);

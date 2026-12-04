@@ -519,6 +519,7 @@ static void mt_build_pages(void)
         all_size = 4;
     g_ival[IT_SIZE_PRESET] = all_size;
     row(6, 0, IT_SIZE_PRESET, 4, SIZES5, MD_IT[IT_SIZE_PRESET].help);
+    g_md_rows[6][0].vals[4] = "CUSTOM";
     row(6, 1, IT_OPT_SIZE, 4, SIZES, MD_IT[IT_OPT_SIZE].help);
     row(6, 2, IT_FOOT_SIZE, 4, SIZES, MD_IT[IT_FOOT_SIZE].help);
     row(6, 3, IT_HEAD_SIZE, 4, SIZES, MD_IT[IT_HEAD_SIZE].help);
