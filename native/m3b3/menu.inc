@@ -22,7 +22,7 @@
  * frame it shows, during the copy show() makes anyway (md_copy_frame: up to 96 tiles blended, the rest copied).
  * The stats overlay (top left, small text: real / total fps, CPU and GPU temperature, CPU use, GPU clock, fan) is a
  * second picture the same way, drawn into every shown frame while /data/ps5-fg-stats is on (Game patches: Overlay).
- * Memory: ~29 MiB of CPU-mapped memory from the driver's pool, taken at bring-up (menu_alloc_vma, lsfg_test.cpp) - the
+ * Memory: ~32 MiB of CPU-mapped memory from the driver's pool, taken at bring-up (menu_alloc_vma, lsfg_test.cpp) - the
  * module's own direct-memory heap gets no chunks late in the game (2026-11-30: 79 tries, 0 chunks); direct memory at the
  * first opening is only the fallback. */
 #include "menu_draw.h"

@@ -1,7 +1,7 @@
 /* menu_draw.h - the in-game menu's look and its compositing, with no console dependencies: menu.inc runs it on the
  * console, menu_preview.cpp on a PC (the same code, so a preview shows what the TV will).
  *
- * The menu owns an 8 x 12 tile canvas (1024 x 1536) that follows the panel; the compositor blends its window wherever
+ * The menu owns an 8 x 13 tile canvas (1024 x 1664) that follows the panel; the compositor blends its window wherever
  * the panel is. Retro keeps the original 8 x 9 (1024 x 1152) window. Each tile is a 64KB_R_X tile
  * (128 x 128 texels, 64 KiB contiguous; a texel's byte offset in its tile is dx(x) ^ dy(y)).
  *   md_render:     draws the menu into a canvas (premultiplied RGBA, 16 bits a channel).
@@ -34,7 +34,7 @@ static const mf_atlas g_atlas_retro = {g_mf_r_fonts, g_mf_r_glyphs, g_mf_r_bits,
 static const mf_atlas *g_mf_atlas = &g_atlas_aera;
 
 #define MD_W 1024
-#define MD_H 1536 /* the Aera canvas: 12 tiles, enough for 12 larger rows */
+#define MD_H 1664 /* the Aera canvas: 13 tiles, enough for 12 larger rows and a four-line help */
 #define MD_LAY_H 1152 /* the height the layout values are normalised to */
 #define MD_INSET 34
 #define MD_RAD 46
@@ -44,7 +44,7 @@ static const mf_atlas *g_mf_atlas = &g_atlas_aera;
 #define MD_TX0 20u /* the legacy right-side region: first tile column (x 2560) */
 #define MD_TY0 4u  /* its first tile row (y 512: the panel centred on the 2160 lines) */
 #define MD_TW 8u
-#define MD_TH 12u       /* the Aera canvas and layer: 12 tiles high */
+#define MD_TH 13u       /* the Aera canvas and layer: 13 tiles high */
 #define MD_RETRO_TH 9u  /* the Retro window keeps its original 9 tiles */
 #define MD_TILES (MD_TW * MD_TH)
 #define MD_TILE_TEXELS 16384u
@@ -1221,7 +1221,6 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
         scroll = max_scroll;
     const int shown = count - scroll < lay.rows ? count - scroll : lay.rows;
     const float list_h = (float)(shown > 0 ? shown : 0) * row_h;
-    const float total = header_h + nav_h + (float)lay.rows * row_h + footer_h + desc_h;
 
     /* anchor + horizontal position are screen coordinates; vertical position is the panel's top */
     float panel_left;
@@ -1242,9 +1241,10 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
     if (panel_top > MD_SCREEN_H - 1.f)
         panel_top = MD_SCREEN_H - 1.f;
 
-    /* move the 8 x 12 tile window under the panel, then draw at the offset inside it */
+    /* move the 8 x 13 tile window under the panel, then draw at the offset inside it. The vertical window follows the
+     * panel top only: a taller help box must not push the menu up or down. */
     const uint32_t tx = md_region_origin(panel_left, panel_w, MD_TW, MD_BUF_TPR - MD_TW);
-    const uint32_t ty = md_region_origin(panel_top, total, MD_TH, MD_BUF_H / MD_TILE - MD_TH);
+    const uint32_t ty = md_region_origin(panel_top, 0.f, MD_TH, MD_BUF_H / MD_TILE - MD_TH);
     g_md_region_tx = tx, g_md_region_ty = ty, g_md_region_th = MD_TH;
     float x0 = panel_left - (float)tx * MD_TILE;
     float top = panel_top - (float)ty * MD_TILE;

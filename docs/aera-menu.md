@@ -4,7 +4,7 @@ This fork keeps ps5-mvfg v0.8's behaviour and replaces only the in-game menu's l
 
 - **Palette:** Aera-style blue navbar, black translucent rows/footer, white text, and a blue-to-dark-blue gradient on the selected row.
 - **Header:** an original 820 x 205 blue palm banner, with `FRAME GEN` in Priceup and `PS5-MVFG` in Cologne over it.
-- **Position:** right side by default; the Aera layout can place it anywhere on the 3840 x 2160 screen. The 1024 x 1536 Aera tile window follows the panel, so the compositor only blends the tiles it needs. Retro keeps its original 1024 x 1152 window.
+- **Position:** right side by default; the Aera layout can place it anywhere on the 3840 x 2160 screen. The 1024 x 1664 Aera tile window follows the panel, so the compositor only blends the tiles it needs. Retro keeps its original 1024 x 1152 window.
 - **Rows:** CologneSixty text, the original left icons, right chevrons, value arrows and ON/OFF checkboxes.
 - **Footer:** `MADE BY SWORDPDF`.
 - **Description:** blue hairline and black box below the list; the panel top stays fixed when the help changes height.

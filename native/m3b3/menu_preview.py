@@ -13,7 +13,7 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 BIN = '/tmp/menu_preview'
 FW, FH = 3840, 2176
-RX, RY, RW, RH = 2560, 512, 1024, 1536
+RX, RY, RW, RH = 2560, 512, 1024, 1664
 
 src, prefix = sys.argv[1], sys.argv[2]
 sel = sys.argv[3] if len(sys.argv) > 3 else '1'
