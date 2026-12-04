@@ -69,6 +69,7 @@ static const struct {
     {ST_G_MODE, "x2", "forces one generated frame at 120 Hz (for a 60 fps game)"},
     {ST_G_MODE, "off", "frame generation off (the owner's toggle, fg_toggle.py)"},
     {ST_G_MODE, "antilag", "Anti-Lag: the pre-input pacer (live)"},
+    {ST_G_MODE, "vrr-pacing", "VRR pacing: a block's frames spread over the real-frame interval (live; a VRR screen only)"},
     {ST_G_MODE, "flow50", "LSFG's optical-flow scale 0.5 (read once, at start)"},
     {ST_G_MODE, "flow75", "LSFG's optical-flow scale 0.75 (read once, at start)"},
     {ST_G_MODE, "flow100", "LSFG's optical-flow scale 1.0 (read once, at start)"},

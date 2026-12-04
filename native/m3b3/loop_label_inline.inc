@@ -85,6 +85,23 @@ static uint32_t g_driver_flags = 0;
 /* the live A/B /data/ps5-fg-hidegens: the chains keep running inline, only the real frames are shown - artifacts
  * that stay come from the inline chain disturbing the game, artifacts that go are LSFG's interpolation */
 static volatile bool g_hide_gens = false;
+/* VRR pacing (2026-12-04, live: /data/ps5-fg-vrr-pacing, off by default; issues #191, #146). With a variable refresh rate
+ * the display ends a frame as soon as a flip is waiting (no sooner than one vblank of the output mode), so a job's flips
+ * sent back to back (gen 1/3, gen 2/3, real) go out one vblank apart and the real frame then holds the rest of the
+ * real-frame interval T: 8.3 + 8.3 + (T - 16.7) ms whenever the base is under 40 - the screen's refresh jumps. With the
+ * switch, present_now spreads them over T: flip k of a job not before its first flip + k * step (vrr_pacing.h: T from
+ * the jobs' ready times, the step capped so the job ends before the next is due, the waits dropped once it is due).
+ * VideoOut's flip rate stays 0 meanwhile. On a fixed-refresh screen the flips no longer line up with the vblanks: leave
+ * it off there. */
+#include "vrr_pacing.h"
+static volatile bool g_vrr_pacing = false;
+static volatile bool g_vrr_reset = true; /* set by the switch: the present thread starts the history again */
+static pm_vrr g_vrr;                     /* the present thread's */
+static uint64_t g_vrr_t = 0, g_vrr_lag_now = 0; /* this job's T and lag (ticks) */
+static bool g_vrr_skip_rest = false;            /* this job: the next one is due, no more waits */
+static uint64_t g_vrr_paced = 0, g_vrr_late = 0, g_vrr_wait_ns = 0, g_vrr_jobs = 0, g_vrr_capped = 0, g_vrr_skipped = 0;
+#define VRR_MARGIN_NS 2000000ull /* the cap: a job's last flip this much before the next job is due */
+static bool vrr_next_queued(uint64_t *ready); /* the next job in the present queue (defined after the queue) */
 /* 2026-12-03: no generated frames (Mode OFF, UNLOCKED, /data/ps5-fg-gens0) and nothing of ours drawn over the picture
  * (menu closed, stats overlay off, no capture): the hook lets the game's own flip into its DCB after our label, so the
  * GPU flips the game's buffer the moment the frame is done - as the game does without us. Before, every such frame
@@ -393,11 +410,14 @@ __attribute__((target("avx2,clflushopt"))) static void frame_copy(void *dst, con
 #include "antilag.inc" /* Anti-Lag 2 / Reflex-style pre-input pacer (/data/ps5-fg-antilag) */
 #include "menu.inc" /* the in-game menu: pad hook, the /data switches, blended into every shown frame while open */
 
-/* our buffer b, filled from src, flipped; true when VideoOut took it */
-static bool show(int32_t handle, uint32_t b, const void *src, bool gpu_src, int32_t mode, int64_t arg, int tries,
-                 int32_t *rc_out)
+/* our buffer b, filled from src (apart from the flip: VRR pacing waits between them) */
+static void show_copy(uint32_t b, const void *src, bool gpu_src)
 {
     menu_frame_copy((void *)(uintptr_t)g_our_bufs[b], src, (size_t)g_buf_bytes, gpu_src); /* frame_copy (+ the menu) */
+}
+/* our buffer b flipped; true when VideoOut took it */
+static bool show_flip(int32_t handle, uint32_t b, int32_t mode, int64_t arg, int tries, int32_t *rc_out)
+{
     const int32_t rc = flip_retry(handle, (int32_t)(g_our_start + b), mode, arg, tries);
     if (rc_out)
         *rc_out = rc;
@@ -406,6 +426,47 @@ static bool show(int32_t handle, uint32_t b, const void *src, bool gpu_src, int3
     g_buf_last[b] = (int64_t)g_vo_flips;
     g_vo_flips++;
     return true;
+}
+/* our buffer b, filled from src, flipped; true when VideoOut took it */
+static bool show(int32_t handle, uint32_t b, const void *src, bool gpu_src, int32_t mode, int64_t arg, int tries,
+                 int32_t *rc_out)
+{
+    show_copy(b, src, gpu_src);
+    return show_flip(handle, b, mode, arg, tries, rc_out);
+}
+/* VRR pacing: until the tsc reaches due (0: at once); counted late when it already has. The wait ends early - and
+ * this job's other waits go - once the next job is queued and due (pm_vrr_next_due): never a backlog */
+static void vrr_wait(uint64_t due)
+{
+    if (!due || g_vrr_skip_rest)
+        return;
+    const uint64_t now = tsc();
+    if (now >= due)
+    {
+        g_vrr_late++;
+        return;
+    }
+    for (;;)
+    {
+        const uint64_t t = tsc();
+        if (t >= due)
+            break;
+        uint64_t nr = 0;
+        if (pm_vrr_next_due(vrr_next_queued(&nr), nr, g_vrr_lag_now, t))
+        {
+            g_vrr_skip_rest = true;
+            g_vrr_skipped++;
+            g_vrr_wait_ns += TSC_NS(now, tsc());
+            return;
+        }
+        const uint64_t left_ns = TSC_NS(t, due);
+        if (left_ns > 1500000ull)
+            usleep(1000); /* 1 ms at a time: the next job is looked for between them */
+        else
+            __asm__ volatile("pause");
+    }
+    g_vrr_paced++;
+    g_vrr_wait_ns += TSC_NS(now, tsc());
 }
 
 /* ---- before arming: how fast is the display? (the game's handle, from m2inj's struct) ---- */
@@ -532,12 +593,16 @@ static double refresh_known(double hz)
 static uint64_t fit_vblank_checked(int32_t handle, int32_t *rc_out)
 {
     uint64_t vb = 0;
-    double last_hz = 0.0;
+    double last_hz = 0.0, lo_hz = 0.0, hi_hz = 0.0;
     for (int tries = 0; tries < 4; tries++)
     {
         vb = fit_vblank(handle, 240, rc_out);
         const double hz = vb ? (double)g_tsc_hz / (double)vb : 0.0;
         last_hz = hz;
+        if (hz > 0.0 && (lo_hz == 0.0 || hz < lo_hz))
+            lo_hz = hz;
+        if (hz > hi_hz)
+            hi_hz = hz;
         if (vb && refresh_known(hz) > 0.0)
             return vb;
         flog("/data/ps5-framegen-logs/ps5-worker.txt",
@@ -552,6 +617,12 @@ static uint64_t fit_vblank_checked(int32_t handle, int32_t *rc_out)
                                                                                                     : 59.94;
     flog("/data/ps5-framegen-logs/ps5-worker.txt",
          "refresh: no reading matched a screen's rate - %.2f Hz (the output as set) assumed\n", fallback);
+    /* readings around 120 Hz far apart from each other (107 .. 127 Hz on a FreeSync screen, 2026-12-04): the vblanks
+     * themselves move - a variable refresh rate, most likely (#146, #191). A hint only: nothing is switched */
+    if (lo_hz > 90.0 && hi_hz < 150.0 && hi_hz - lo_hz > 0.05 * hi_hz)
+        flog("/data/ps5-framegen-logs/ps5-worker.txt",
+             "refresh: the readings went from %.2f to %.2f Hz - VRR likely active (variable refresh): "
+             "/data/ps5-fg-vrr-pacing spreads the frames evenly on it\n", lo_hz, hi_hz);
     /* the last reading's rc stays: a failing WaitVblank still shows in g_refresh_rc and the counters */
     return (uint64_t)((double)g_tsc_hz / fallback + 0.5);
 }
@@ -678,6 +749,17 @@ static void poll_live_switches(void)
     struct stat st;
     menu_poll(); /* the menu's changed values -> the switches read below (they apply at once) */
     uint32_t want = g_gens_auto;
+    {
+        const bool on = sw_on("/data/ps5-fg-vrr-pacing");
+        if (on != g_vrr_pacing)
+        {
+            g_vrr_pacing = on;
+            g_vrr_reset = true;
+            flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: VRR pacing %s\n",
+                 on ? "ON (a job's flips spread over the real-frame interval, VideoOut flip rate 0)"
+                    : "off (a job's flips back to back, one a vblank)");
+        }
+    }
     {
         const bool od = !sw_on("/data/ps5-fg-off-copy");
         if (od != g_off_direct || !g_off_direct_logged)
@@ -860,6 +942,13 @@ static void label_counters_append(void)
          (unsigned long long)g_queue_max, (unsigned long long)g_direct_frames,
          (unsigned long long)(g_present_last_ns / 1000), (unsigned long long)g_copies,
          (unsigned long long)(g_flush_ns / 1000000ull), (unsigned long long)(g_ntcopy_ns / 1000000ull));
+    flog("/data/ps5-framegen-logs/ps5-lsfg-run.txt",
+         "vrr pacing: %s interval_us %llu lag_us %llu jobs %llu paced %llu late %llu capped %llu skipped %llu wait_ms "
+         "%llu\n",
+         g_vrr_pacing ? "on" : "off", (unsigned long long)(g_vrr_t * 1000000ull / (g_tsc_hz ? g_tsc_hz : 1)),
+         (unsigned long long)(g_vrr_lag_now * 1000000ull / (g_tsc_hz ? g_tsc_hz : 1)), (unsigned long long)g_vrr_jobs,
+         (unsigned long long)g_vrr_paced, (unsigned long long)g_vrr_late, (unsigned long long)g_vrr_capped,
+         (unsigned long long)g_vrr_skipped, (unsigned long long)(g_vrr_wait_ns / 1000000ull));
     flog("/data/ps5-framegen-logs/ps5-lsfg-run.txt",
          "no-gen frames: direct_flips %llu copied %llu switches %llu waited_for_present %llu (direct flip %s)\n",
          (unsigned long long)g_off_gpu_flips, (unsigned long long)g_off_copied, (unsigned long long)g_off_switches,
@@ -1167,6 +1256,7 @@ struct present_job
     uint32_t target; /* LSFG's output set holding them */
     const void *real;
     bool real_gpu;   /* the real frame's source is GPU-written (the game's buffer): flush before the copy */
+    uint64_t t_ready = 0; /* when its job was queued (VRR pacing; 0: not queued, the present start stands in) */
 };
 static volatile uint64_t g_present_done = 0;    /* the last seq fully shown */
 static volatile uint64_t g_present_started = 0; /* the last seq whose chain is over (it ran, or was missed) */
@@ -1209,6 +1299,25 @@ static void present_now(const present_job &j)
     const int32_t h = (int32_t)j.f.handle;
     uint32_t shown = 0;
     const bool capture = __atomic_load_n(&g_capture_left, __ATOMIC_ACQUIRE) > 0;
+    /* VRR pacing (vrr_pacing.h): this job into the history (its ready time, the interval T, the lag); the step between
+     * its flips is set after the first one (the cap needs its time); 0 = back to back (pacing off, real only, no T
+     * yet, or a step under one vblank) */
+    uint64_t step = 0, t_first = 0, vrr_ready = 0; /* t_first: this job's first flip */
+    uint32_t k = 0;                                /* this job's flips so far */
+    g_vrr_skip_rest = false;
+    if (g_vrr_pacing)
+    {
+        if (g_vrr_reset)
+        {
+            pm_vrr_reset(&g_vrr);
+            g_vrr_reset = false;
+        }
+        vrr_ready = j.t_ready ? j.t_ready : t0;
+        pm_vrr_job(&g_vrr, vrr_ready, t0, g_vblank_ticks * ((uint64_t)g_gens + 1), g_period_ticks * 3);
+        g_vrr_t = pm_vrr_interval(&g_vrr);
+        g_vrr_lag_now = pm_vrr_lag(&g_vrr);
+        g_vrr_jobs++;
+    }
     for (uint32_t g = 0; g < j.gens; g++)
     {
         void *out = g_backend->OutputMapped(g, j.target);
@@ -1217,7 +1326,23 @@ static void present_now(const present_job &j)
         const uint32_t b = take_buffer(h);
         /* a generated frame is worth 2 vblanks of retrying, no more; the output is GPU-written */
         g_submitted++;
-        if (show(h, b, out, true, (int32_t)j.f.mode, (int64_t)j.f.arg, 2, nullptr))
+        show_copy(b, out, true);
+        if (step && k) /* after the copy: the flip itself lands on time */
+            vrr_wait(t_first + k * step);
+        const bool ok = show_flip(h, b, (int32_t)j.f.mode, (int64_t)j.f.arg, 2, nullptr);
+        if (k++ == 0)
+        {
+            t_first = tsc();
+            if (g_vrr_pacing && g_vrr_t)
+            {
+                bool capped = false;
+                step = pm_vrr_step(g_vrr_t, j.gens, vrr_ready, g_vrr_lag_now, t_first,
+                                   VRR_MARGIN_NS * g_tsc_hz / 1000000000ull, g_vblank_ticks, &capped);
+                if (capped)
+                    g_vrr_capped++;
+            }
+        }
+        if (ok)
         {
             g_submit_ok++;
             shown++;
@@ -1240,7 +1365,10 @@ static void present_now(const present_job &j)
     {
         const uint32_t b = take_buffer(h);
         int32_t rc = 0;
-        (void)show(h, b, j.real, j.real_gpu, (int32_t)j.f.mode, (int64_t)j.f.arg, 30, &rc);
+        show_copy(b, j.real, j.real_gpu);
+        if (step && k)
+            vrr_wait(t_first + k * step); /* after the copy */
+        (void)show_flip(h, b, (int32_t)j.f.mode, (int64_t)j.f.arg, 30, &rc);
         if (capture)
         {
             if (j.gens >= 1 && (int)j.gens + 2 <= g_cap_n && g_cap_have == 1 + (int)j.gens && j.seq == g_cap_seq0 + 1)
@@ -1328,6 +1456,7 @@ struct frame_job
     const void *frame;  /* LSFG's ring image with this frame (the real one) */
     bool chained;       /* a block was built for it (its slot holds the decision) */
     int post_slot;      /* the block sharpened the real frame into this picture of post_rcas.inc's (-1: it did not) */
+    uint64_t t_ready = 0; /* set by queue_frame_job: when it was queued (VRR pacing's interval) */
 };
 #define FJOB_RING 8
 static frame_job g_fjobs[FJOB_RING];
@@ -1430,15 +1559,25 @@ static void present_frame_job(const frame_job &j)
             g_fg_mv_corrupt_blocks++;
     }
     const bool use_post = chain_ran && j.post_slot >= 0 && j.post_slot < 3 && g_post_mapped[j.post_slot] != nullptr;
-    present_now(present_job{j.f, j.seq, gens, j.target, use_post ? g_post_mapped[j.post_slot] : j.frame, use_post});
+    present_now(present_job{j.f, j.seq, gens, j.target, use_post ? g_post_mapped[j.post_slot] : j.frame, use_post, j.t_ready});
 #else
-    present_now(present_job{j.f, j.seq, gens, j.target, j.frame, false});
+    present_now(present_job{j.f, j.seq, gens, j.target, j.frame, false, j.t_ready});
 #endif
 #if G6_MVVIEW
     /* after the frame is on screen; the save itself runs on mvview's writer thread */
     mvview_after_chain(j.seq, chain_ran, j.chained,
                        j.chained ? __atomic_load_n(&g_slots[j.seq % 3].state, __ATOMIC_ACQUIRE) : -1, g_inline_misses);
 #endif
+}
+
+/* VRR pacing: the job after the one being presented (the present thread counts g_fjobs_taken after it) */
+static bool vrr_next_queued(uint64_t *ready)
+{
+    const uint64_t taken = __atomic_load_n(&g_fjobs_taken, __ATOMIC_ACQUIRE);
+    if (__atomic_load_n(&g_fjobs_pushed, __ATOMIC_ACQUIRE) <= taken + 1)
+        return false;
+    *ready = g_fjobs[(taken + 1) % FJOB_RING].t_ready;
+    return true;
 }
 
 static void *present_thread(void *arg)
@@ -1558,6 +1697,7 @@ static void queue_frame_job(const frame_job &j)
            FJOB_RING)
         usleep(100);
     g_fjobs[g_fjobs_pushed % FJOB_RING] = j;
+    g_fjobs[g_fjobs_pushed % FJOB_RING].t_ready = tsc();
     __atomic_store_n(&g_fjobs_pushed, g_fjobs_pushed + 1, __ATOMIC_RELEASE);
     const uint64_t depth = g_fjobs_pushed - __atomic_load_n(&g_fjobs_taken, __ATOMIC_ACQUIRE);
     if (depth > g_queue_max)
@@ -1587,7 +1727,8 @@ static void worker_frame(const label_slot &f, uint64_t seq, bool first)
     {
         /* every vblank on the handle while we run (the hook holds the game at its base rate) */
         g_handle = (int64_t)h;
-        g_rate_rc = sceVideoOutSetFlipRate(h, g_hold2 ? 1 : 0); /* 2 vblanks a flip while 30 -> 60 is held */
+        /* 2 vblanks a flip while 30 -> 60 is held; VRR pacing spaces the flips itself */
+        g_rate_rc = sceVideoOutSetFlipRate(h, g_hold2 && !g_vrr_pacing ? 1 : 0);
         g_rate_calls++;
     }
     if (f.gpu_flip)
