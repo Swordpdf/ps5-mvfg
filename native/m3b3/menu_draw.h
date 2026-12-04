@@ -116,6 +116,7 @@ enum
     IT_LAY_X,
     IT_LAY_Y,
     IT_LAY_W,
+    IT_LAY_SIZE,
     IT_LAY_ROWS,
     IT_LAY_ROW_H,
     IT_LAY_HEAD_H,
@@ -194,6 +195,10 @@ enum
 #define MD_LAY_ANCHOR_RIGHT_X MD_LAY_DEF_X
 #define MD_LAY_DEF_Y 250 /* the old panel's top, as a fraction of the screen: 540 / 2160 */
 #define MD_LAY_DEF_W 801 /* 820 px of the 1024-pixel menu canvas */
+#define MD_LAY_SIZE_SMALL 0
+#define MD_LAY_SIZE_MEDIUM 1
+#define MD_LAY_SIZE_LARGE 2
+#define MD_LAY_DEF_SIZE MD_LAY_SIZE_MEDIUM
 #define MD_LAY_DEF_ROWS 12
 #define MD_LAY_DEF_ROW_H 52   /* 60 px of 1152 */
 #define MD_LAY_DEF_HEAD_H 178 /* 205 px of 1152 */
@@ -272,6 +277,8 @@ static const md_item MD_IT[IT_COUNT] = {
     {"◈", "Horizontal position", 0, {}, "The anchor edge across the screen: 0.000 left, 0.500 centre, 1.000 right.\nNegative values move it further left.", false, true, MD_LAY_POS_MIN, MD_LAY_POS_MAX, 5, MD_LAY_DIV},
     {"◈", "Vertical position", 0, {}, "The panel's top edge down the screen: 0.000 top, 1.000 bottom.", false, true, MD_LAY_POS_MIN, MD_LAY_POS_MAX, 5, MD_LAY_DIV},
     {"▤", "Menu width", 0, {}, "The panel's width, as a fraction of its 1024-pixel canvas.", false, true, 200, MD_LAY_W_MAX, 5, MD_LAY_DIV},
+    {"▤", "Menu size", 3, {"SMALL", "MEDIUM", "LARGE"},
+     "Scales the whole Aera menu. LARGE is about 1.3x; width still caps at 896 px."},
     {"▤", "Visible rows", 0, {}, "How many rows fit on screen at once; the rest scroll.", false, true, MD_LAY_ROWS_MIN, MD_LAY_ROWS_MAX, 1, 1},
     {"▤", "Row height", 0, {}, "The height of one row, as a fraction of the 1152-pixel canvas.", false, true, 20, 100, 1, MD_LAY_DIV},
     {"▤", "Header height", 0, {}, "The banner's height, as a fraction of the 1152-pixel canvas.", false, true, 50, 300, 2, MD_LAY_DIV},
@@ -402,6 +409,7 @@ struct md_layout
 {
     int anchor;
     float x, y, width; /* x/y are the screen fraction of the anchor edge/top; width is of the 1024px canvas */
+    int size;          /* SMALL / MEDIUM / LARGE */
     int rows;          /* visible rows */
     float row_h, header_h, strip_h, pad; /* fractions of MD_LAY_H, MD_LAY_H, MD_LAY_H, MD_W */
 };
@@ -412,6 +420,7 @@ static inline md_layout md_layout_default()
     l.x = (float)MD_LAY_DEF_X / MD_LAY_DIV;
     l.y = (float)MD_LAY_DEF_Y / MD_LAY_DIV;
     l.width = (float)MD_LAY_DEF_W / MD_LAY_DIV;
+    l.size = MD_LAY_DEF_SIZE;
     l.rows = MD_LAY_DEF_ROWS;
     l.row_h = (float)MD_LAY_DEF_ROW_H / MD_LAY_DIV;
     l.header_h = (float)MD_LAY_DEF_HEAD_H / MD_LAY_DIV;
@@ -455,6 +464,7 @@ static inline md_theme md_theme_default()
 static const float MD_TEXT_SCALES[4] = {1.f, 0.9f, 1.16f, 1.30f};
 static const float MD_FOOT_SCALES[4] = {1.16f, 1.f, 1.30f, 1.42f};
 static const float MD_DESC_SCALES[4] = {1.16f, 1.f, 1.30f, 1.42f};
+static const float MD_MENU_SCALES[3] = {0.85f, 1.f, 1.30f};
 struct md_view
 {
     int page; /* 0 main, 1 tuning, 2 game patches, 3 your XML patches, 4 menu settings, 5 colours, 6 font size, 7 layout */
@@ -972,13 +982,13 @@ static float md_text_shadow(uint16_t *cv, int font, float x, float y, const char
     g_md_text_a = 1.f;
     return md_text(cv, font, x, y, s, k, sp);
 }
-static void md_checkbox(uint16_t *cv, float x, float y, bool on, md_rgb k)
+static void md_checkbox(uint16_t *cv, float x, float y, bool on, md_rgb k, float s = 1.f)
 {
-    md_outline_rect(cv, x, y, 30.f, 30.f, 2.f, k, 1.f);
+    md_outline_rect(cv, x, y, 30.f * s, 30.f * s, 2.f * s, k, 1.f);
     if (on)
     {
-        md_seg(cv, x + 6.f, y + 15.f, x + 13.f, y + 23.f, 3.f, k, 1.f);
-        md_seg(cv, x + 13.f, y + 23.f, x + 25.f, y + 7.f, 3.f, k, 1.f);
+        md_seg(cv, x + 6.f * s, y + 15.f * s, x + 13.f * s, y + 23.f * s, 3.f * s, k, 1.f);
+        md_seg(cv, x + 13.f * s, y + 23.f * s, x + 25.f * s, y + 7.f * s, 3.f * s, k, 1.f);
     }
 }
 /* a value without the arrow glyph MF_ROW does not carry: "40→120" -> "40-120" */
@@ -1133,6 +1143,9 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
     md_layout lay = th.layout;
     if (lay.anchor < MD_ANCHOR_LEFT || lay.anchor > MD_ANCHOR_RIGHT)
         lay.anchor = MD_LAY_DEF_ANCHOR;
+    if (lay.size < MD_LAY_SIZE_SMALL || lay.size > MD_LAY_SIZE_LARGE)
+        lay.size = MD_LAY_DEF_SIZE;
+    const float menu_scale = MD_MENU_SCALES[lay.size];
     const float pos_min = (float)MD_LAY_POS_MIN / MD_LAY_DIV, pos_max = (float)MD_LAY_POS_MAX / MD_LAY_DIV;
     lay.x = lay.x < pos_min ? pos_min : lay.x > pos_max ? pos_max : lay.x;
     lay.y = lay.y < pos_min ? pos_min : lay.y > pos_max ? pos_max : lay.y;
@@ -1150,15 +1163,18 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
     lay.strip_h = md_clip01(lay.strip_h);
     lay.pad = md_clip01(lay.pad);
 
-    const float panel_w = lay.width * MD_W;
-    float pad = lay.pad * MD_W;
+    float panel_w = lay.width * MD_W * menu_scale;
+    const float panel_w_max = (float)MD_LAY_W_MAX / MD_LAY_DIV * MD_W;
+    if (panel_w > panel_w_max)
+        panel_w = panel_w_max;
+    float pad = lay.pad * MD_W * menu_scale;
     if (pad > panel_w * 0.25f)
         pad = panel_w * 0.25f;
     if (pad < 4.f)
         pad = 4.f;
-    float header_h = lay.header_h * MD_LAY_H;
-    float nav_h = lay.strip_h * MD_LAY_H;
-    float row_h = lay.row_h * MD_LAY_H;
+    float header_h = lay.header_h * MD_LAY_H * menu_scale;
+    float nav_h = lay.strip_h * MD_LAY_H * menu_scale;
+    float row_h = lay.row_h * MD_LAY_H * menu_scale;
     if (header_h < 24.f)
         header_h = 24.f;
     if (nav_h < 12.f)
@@ -1183,11 +1199,11 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
     const bool has_help = *help_text != 0;
     char help_buf[1024];
     const char *help_lines[8];
-    g_md_scale = th.desc_scale;
+    g_md_scale = th.desc_scale * menu_scale;
     const int nhelp = has_help ? md_wrap_help(help_text, MF_HELP, content_w, help_buf, sizeof(help_buf), help_lines, 4)
                                : 0;
     /* the panel top is fixed by the vertical position; only the description grows or shrinks */
-    const float desc_line_h = 34.f * th.desc_scale;
+    const float desc_line_h = 34.f * th.desc_scale * menu_scale;
     const float desc_h = nhelp ? 14.f + (float)nhelp * desc_line_h + 14.f : 0.f;
     g_md_scale = 1.f;
 
@@ -1247,6 +1263,7 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
     else
         md_fill_hgrad(cv, x0, top, panel_w, header_h, accent, nav);
     md_fill_rect(cv, x0, top + header_h - 2.f, panel_w, 2.f, accent, 1.f);
+    g_md_scale = menu_scale;
     {
         const char *title = "FRAME GEN";
         const float tw = md_text_w(MF_TITLE, title, 0.f);
@@ -1257,11 +1274,12 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
         const float sy = top + header_h * (150.f / (float)AC_HDR_H);
         md_text_shadow(cv, MF_SUB, x0 + (panel_w - sw) * 0.5f, md_vcenter(MF_SUB, sy), sub, text, 4.f);
     }
+    g_md_scale = 1.f;
 
     /* navbar: version left, page centred, row counter right */
     const float ny = top + header_h;
     md_fill_rect(cv, x0, ny, panel_w, nav_h, nav, 235.f / 255.f);
-    g_md_scale = th.head_scale;
+    g_md_scale = th.head_scale * menu_scale;
     {
         const char *name = v.page == 7   ? "LAYOUT AND SIZE"
                            : v.page == 6 ? "FONT SIZE"
@@ -1288,7 +1306,8 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
     /* rows: black translucent body, a blue selection bar, a left icon column */
     const float ry = ny + nav_h;
     md_fill_rect(cv, x0, ry, panel_w, list_h, body, body_a);
-    g_md_scale = th.opt_scale;
+    g_md_scale = th.opt_scale * menu_scale;
+    const float row_scale = th.opt_scale * menu_scale;
     for (int i = scroll; i < scroll + shown; i++)
     {
         const md_item &it = items[i];
@@ -1347,15 +1366,15 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
 
         float widget_w = 0.f;
         if (toggle)
-            widget_w = 30.f;
+            widget_w = 30.f * row_scale;
         else if (has_value)
-            widget_w = md_text_w(MF_ROW, vtxt, 0.f) + (selected ? 72.f : 0.f);
+            widget_w = md_text_w(MF_ROW, vtxt, 0.f) + (selected ? 72.f * row_scale : 0.f);
         else if (chevron)
-            widget_w = 22.f;
+            widget_w = 22.f * row_scale;
 
         char cut[160];
-        const float lx = x0 + pad + (th.icons ? 52.f : 0.f);
-        const float lm = right - widget_w - (widget_w > 0.f ? 18.f : 0.f);
+        const float lx = x0 + pad + (th.icons ? 52.f * row_scale : 0.f);
+        const float lm = right - widget_w - (widget_w > 0.f ? 18.f * row_scale : 0.f);
         float lw = lm - lx;
         if (lw < 8.f)
             lw = 8.f;
@@ -1364,23 +1383,23 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
         if (toggle)
         {
             const bool on = strcmp(val, "ON") == 0;
-            md_checkbox(cv, right - 30.f, rc - 15.f, on, fg);
+            md_checkbox(cv, right - 30.f * row_scale, rc - 15.f * row_scale, on, fg, row_scale);
         }
         else if (has_value)
         {
             const float vw = md_text_w(MF_ROW, vtxt, 0.f);
-            const float vx = right - vw - (selected ? 44.f : 0.f);
+            const float vx = right - vw - (selected ? 44.f * row_scale : 0.f);
             md_text(cv, MF_ROW, vx, md_vcenter(MF_ROW, rc), vtxt, fg, 0.f);
             if (selected)
             {
-                md_tri_lr(cv, vx - 20.f, rc, 6.f, 6.f, false, fg, 1.f);
-                md_tri_lr(cv, right - 8.f, rc, 6.f, 6.f, true, fg, 1.f);
+                md_tri_lr(cv, vx - 20.f * row_scale, rc, 6.f * row_scale, 6.f * row_scale, false, fg, 1.f);
+                md_tri_lr(cv, right - 8.f * row_scale, rc, 6.f * row_scale, 6.f * row_scale, true, fg, 1.f);
             }
         }
         else if (chevron)
         {
             /* the '›' glyph: ink is 14 x 25 with a 5 px left and 23 px top offset */
-            md_text(cv, MF_CHEV, right - 19.f, rc - 35.5f, "›", fg, 0.f);
+            md_text(cv, MF_CHEV, right - 19.f * row_scale, rc - 35.5f * row_scale, "›", fg, 0.f);
         }
     }
     g_md_scale = 1.f;
@@ -1389,7 +1408,7 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
     const float fy = ry + list_h;
     md_fill_rect(cv, x0, fy, panel_w, footer_h, body, 235.f / 255.f);
     md_fill_rect(cv, x0, fy, panel_w, 2.f, accent, 1.f);
-    g_md_scale = th.foot_scale;
+    g_md_scale = th.foot_scale * menu_scale;
     {
         const char *foot = "MADE BY SWORDPDF";
         const float fw = md_text_w(MF_SUB, foot, 0.f);
@@ -1404,8 +1423,8 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
         md_fill_rect(cv, x0, dy, panel_w, desc_line, accent, 1.f);
         const float by = dy + desc_line + desc_gap;
         md_fill_rect(cv, x0, by, panel_w, desc_h, desc, desc_a);
-        g_md_scale = th.desc_scale;
-        float ly = by + 14.f + 17.f * th.desc_scale;
+        g_md_scale = th.desc_scale * menu_scale;
+        float ly = by + 14.f + 17.f * th.desc_scale * menu_scale;
         for (int line = 0; line < nhelp; line++, ly += desc_line_h)
             md_text(cv, MF_HELP, x0 + pad, md_vcenter(MF_HELP, ly), help_lines[line], text, 0.f);
         g_md_scale = 1.f;

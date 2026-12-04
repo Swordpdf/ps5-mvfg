@@ -600,6 +600,7 @@ static bool menu_reset_value(int id)
         return true;
     case IT_LAY_Y: return set(MD_LAY_DEF_Y);
     case IT_LAY_W: return set(MD_LAY_DEF_W);
+    case IT_LAY_SIZE: return set(MD_LAY_DEF_SIZE);
     case IT_LAY_ROWS: return set(MD_LAY_DEF_ROWS);
     case IT_LAY_ROW_H: return set(MD_LAY_DEF_ROW_H);
     case IT_LAY_HEAD_H: return set(MD_LAY_DEF_HEAD_H);

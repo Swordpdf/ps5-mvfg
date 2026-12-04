@@ -43,7 +43,7 @@ static const mt_key MT_KEYS[] = {
     {"r_body1", IT_R_BODY1}, {"r_glow", IT_R_GLOW}, {"r_text", IT_R_TEXT},
     {"opt_size", IT_OPT_SIZE}, {"foot_size", IT_FOOT_SIZE}, {"head_size", IT_HEAD_SIZE}, {"desc_size", IT_DESC_SIZE},
     {"lay_anchor", IT_LAY_ANCHOR}, {"lay_x", IT_LAY_X}, {"lay_y", IT_LAY_Y}, {"lay_w", IT_LAY_W},
-    {"lay_rows", IT_LAY_ROWS}, {"lay_row_h", IT_LAY_ROW_H}, {"lay_head_h", IT_LAY_HEAD_H},
+    {"lay_size", IT_LAY_SIZE}, {"lay_rows", IT_LAY_ROWS}, {"lay_row_h", IT_LAY_ROW_H}, {"lay_head_h", IT_LAY_HEAD_H},
     {"lay_strip_h", IT_LAY_STRIP_H}, {"lay_pad", IT_LAY_PAD},
 };
 #define MT_NIDS ((int)(sizeof(MT_KEYS) / sizeof(MT_KEYS[0])))
@@ -81,6 +81,7 @@ static void mt_defaults(int16_t *v)
     v[IT_LAY_X] = MD_LAY_DEF_X;
     v[IT_LAY_Y] = MD_LAY_DEF_Y;
     v[IT_LAY_W] = MD_LAY_DEF_W;
+    v[IT_LAY_SIZE] = MD_LAY_DEF_SIZE;
     v[IT_LAY_ROWS] = MD_LAY_DEF_ROWS;
     v[IT_LAY_ROW_H] = MD_LAY_DEF_ROW_H;
     v[IT_LAY_HEAD_H] = MD_LAY_DEF_HEAD_H;
@@ -213,6 +214,11 @@ static void mt_parse(const char *buf, int16_t *v, char *name, size_t ncap, int *
         else if (id == IT_LAY_ROWS)
         {
             if (x < MD_LAY_ROWS_MIN || x > MD_LAY_ROWS_MAX)
+                continue;
+        }
+        else if (id == IT_LAY_SIZE)
+        {
+            if (x < MD_LAY_SIZE_SMALL || x > MD_LAY_SIZE_LARGE)
                 continue;
         }
         else if (id >= IT_LAY_X && id <= IT_LAY_PAD)
@@ -506,6 +512,7 @@ static md_theme mt_theme(void)
     t.layout.x = (float)g_ival[IT_LAY_X] / MD_LAY_DIV;
     t.layout.y = (float)g_ival[IT_LAY_Y] / MD_LAY_DIV;
     t.layout.width = (float)g_ival[IT_LAY_W] / MD_LAY_DIV;
+    t.layout.size = g_ival[IT_LAY_SIZE];
     t.layout.rows = g_ival[IT_LAY_ROWS];
     t.layout.row_h = (float)g_ival[IT_LAY_ROW_H] / MD_LAY_DIV;
     t.layout.header_h = (float)g_ival[IT_LAY_HEAD_H] / MD_LAY_DIV;
@@ -553,6 +560,7 @@ static void mt_layout_reset_positions(void)
 static void mt_layout_reset_sizes(void)
 {
     g_ival[IT_LAY_W] = MD_LAY_DEF_W;
+    g_ival[IT_LAY_SIZE] = MD_LAY_DEF_SIZE;
     g_ival[IT_LAY_ROWS] = MD_LAY_DEF_ROWS;
     g_ival[IT_LAY_ROW_H] = MD_LAY_DEF_ROW_H;
     g_ival[IT_LAY_HEAD_H] = MD_LAY_DEF_HEAD_H;
@@ -659,17 +667,19 @@ static void mt_build_pages(void)
     g_md_rcount[6] = 5;
 
     static const char *const ANCHORS[3] = {"LEFT", "CENTER", "RIGHT"};
+    static const char *const MENU_SIZES[3] = {"SMALL", "MEDIUM", "LARGE"};
     row(7, 0, IT_LAY_ANCHOR, 3, ANCHORS, MD_IT[IT_LAY_ANCHOR].help);
     row(7, 1, IT_LAY_X, 0, nullptr, MD_IT[IT_LAY_X].help);
     row(7, 2, IT_LAY_Y, 0, nullptr, MD_IT[IT_LAY_Y].help);
     row(7, 3, IT_LAY_W, 0, nullptr, MD_IT[IT_LAY_W].help);
-    row(7, 4, IT_LAY_ROWS, 0, nullptr, MD_IT[IT_LAY_ROWS].help);
-    row(7, 5, IT_LAY_ROW_H, 0, nullptr, MD_IT[IT_LAY_ROW_H].help);
-    row(7, 6, IT_LAY_HEAD_H, 0, nullptr, MD_IT[IT_LAY_HEAD_H].help);
-    row(7, 7, IT_LAY_STRIP_H, 0, nullptr, MD_IT[IT_LAY_STRIP_H].help);
-    row(7, 8, IT_LAY_PAD, 0, nullptr, MD_IT[IT_LAY_PAD].help);
-    row(7, 9, IT_LAY_RESET_POS, 0, nullptr, MD_IT[IT_LAY_RESET_POS].help);
-    row(7, 10, IT_LAY_RESET_SIZE, 0, nullptr, MD_IT[IT_LAY_RESET_SIZE].help);
-    g_md_rcount[7] = 11;
+    row(7, 4, IT_LAY_SIZE, 3, MENU_SIZES, MD_IT[IT_LAY_SIZE].help);
+    row(7, 5, IT_LAY_ROWS, 0, nullptr, MD_IT[IT_LAY_ROWS].help);
+    row(7, 6, IT_LAY_ROW_H, 0, nullptr, MD_IT[IT_LAY_ROW_H].help);
+    row(7, 7, IT_LAY_HEAD_H, 0, nullptr, MD_IT[IT_LAY_HEAD_H].help);
+    row(7, 8, IT_LAY_STRIP_H, 0, nullptr, MD_IT[IT_LAY_STRIP_H].help);
+    row(7, 9, IT_LAY_PAD, 0, nullptr, MD_IT[IT_LAY_PAD].help);
+    row(7, 10, IT_LAY_RESET_POS, 0, nullptr, MD_IT[IT_LAY_RESET_POS].help);
+    row(7, 11, IT_LAY_RESET_SIZE, 0, nullptr, MD_IT[IT_LAY_RESET_SIZE].help);
+    g_md_rcount[7] = 12;
 }
 

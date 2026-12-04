@@ -146,12 +146,19 @@ static void layout_samples()
         g_md_rowid[7][i] = id;
     };
     static const char *const ANCHORS[3] = {"LEFT", "CENTER", "RIGHT"};
+    static const char *const SIZES[3] = {"SMALL", "MEDIUM", "LARGE"};
     row(0, IT_LAY_ANCHOR, 3, ANCHORS);
-    static const int IDS[10] = {IT_LAY_X,     IT_LAY_Y,      IT_LAY_W,       IT_LAY_ROWS,      IT_LAY_ROW_H,
-                                IT_LAY_HEAD_H, IT_LAY_STRIP_H, IT_LAY_PAD,     IT_LAY_RESET_POS, IT_LAY_RESET_SIZE};
-    for (int i = 1; i < 11; i++)
-        row(i, IDS[i - 1], 0, nullptr);
-    g_md_rcount[7] = 11;
+    row(4, IT_LAY_SIZE, 3, SIZES);
+    static const int IDS[9] = {IT_LAY_X,       IT_LAY_Y,        IT_LAY_W,       IT_LAY_ROWS,  IT_LAY_ROW_H,
+                               IT_LAY_HEAD_H, IT_LAY_STRIP_H,  IT_LAY_PAD,     IT_LAY_RESET_POS};
+    for (int i = 1; i < 12; i++)
+    {
+        if (i == 4)
+            continue;
+        const int k = i < 4 ? i - 1 : i - 2;
+        row(i, k < 9 ? IDS[k] : IT_LAY_RESET_SIZE, 0, nullptr);
+    }
+    g_md_rcount[7] = 12;
 }
 
 static double ms_since(std::chrono::steady_clock::time_point t0)
@@ -185,6 +192,7 @@ int main(int argc, char **argv)
     ival[IT_R_BODY0] = 17, ival[IT_R_BODY1] = 18, ival[IT_R_GLOW] = 9, ival[IT_R_TEXT] = 11;
     ival[IT_LAY_ANCHOR] = MD_LAY_DEF_ANCHOR;
     ival[IT_LAY_X] = MD_LAY_DEF_X, ival[IT_LAY_Y] = MD_LAY_DEF_Y, ival[IT_LAY_W] = MD_LAY_DEF_W;
+    ival[IT_LAY_SIZE] = MD_LAY_DEF_SIZE;
     ival[IT_LAY_ROWS] = MD_LAY_DEF_ROWS, ival[IT_LAY_ROW_H] = MD_LAY_DEF_ROW_H;
     ival[IT_LAY_HEAD_H] = MD_LAY_DEF_HEAD_H, ival[IT_LAY_STRIP_H] = MD_LAY_DEF_STRIP_H;
     ival[IT_LAY_PAD] = MD_LAY_DEF_PAD;
@@ -203,6 +211,7 @@ int main(int argc, char **argv)
     th.layout.x = (float)ival[IT_LAY_X] / MD_LAY_DIV;
     th.layout.y = (float)ival[IT_LAY_Y] / MD_LAY_DIV;
     th.layout.width = (float)ival[IT_LAY_W] / MD_LAY_DIV;
+    th.layout.size = ival[IT_LAY_SIZE];
     th.layout.rows = ival[IT_LAY_ROWS];
     th.layout.row_h = (float)ival[IT_LAY_ROW_H] / MD_LAY_DIV;
     th.layout.header_h = (float)ival[IT_LAY_HEAD_H] / MD_LAY_DIV;
