@@ -122,11 +122,13 @@ static void theme_samples(bool retro)
     g_md_rcount[5] = 7;
 
     static const char *const SIZES[4] = {"DEFAULT", "SMALL", "MEDIUM", "LARGE"};
-    row(6, 0, IT_OPT_SIZE, 4, SIZES, MD_IT[IT_OPT_SIZE].help);
-    row(6, 1, IT_FOOT_SIZE, 4, SIZES, MD_IT[IT_FOOT_SIZE].help);
-    row(6, 2, IT_HEAD_SIZE, 4, SIZES, MD_IT[IT_HEAD_SIZE].help);
-    row(6, 3, IT_DESC_SIZE, 4, SIZES, MD_IT[IT_DESC_SIZE].help);
-    g_md_rcount[6] = 4;
+    static const char *const SIZES5[5] = {"DEFAULT", "SMALL", "MEDIUM", "LARGE", "CUSTOM"};
+    row(6, 0, IT_SIZE_PRESET, 4, SIZES5, MD_IT[IT_SIZE_PRESET].help);
+    row(6, 1, IT_OPT_SIZE, 4, SIZES, MD_IT[IT_OPT_SIZE].help);
+    row(6, 2, IT_FOOT_SIZE, 4, SIZES, MD_IT[IT_FOOT_SIZE].help);
+    row(6, 3, IT_HEAD_SIZE, 4, SIZES, MD_IT[IT_HEAD_SIZE].help);
+    row(6, 4, IT_DESC_SIZE, 4, SIZES, MD_IT[IT_DESC_SIZE].help);
+    g_md_rcount[6] = 5;
 }
 
 static double ms_since(std::chrono::steady_clock::time_point t0)

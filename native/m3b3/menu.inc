@@ -984,6 +984,14 @@ static void menu_input(uint32_t b, uint64_t now)
         mp_apply(next);
     else if (id == IT_THEME)
         mt_apply(next);
+    else if (id == IT_SIZE_PRESET)
+    {
+        g_ival[IT_OPT_SIZE] = next;
+        g_ival[IT_FOOT_SIZE] = next;
+        g_ival[IT_HEAD_SIZE] = next;
+        g_ival[IT_DESC_SIZE] = next;
+        mt_mark_custom();
+    }
     else if ((id >= IT_ICONS && id <= IT_GRADIENT) || (id >= IT_ACCENT && id <= IT_DESCCOL) ||
              (id >= IT_R_BORDER1 && id <= IT_R_TEXT) || (id >= IT_OPT_SIZE && id <= IT_DESC_SIZE))
     {
