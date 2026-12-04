@@ -75,6 +75,11 @@ static int g_mnpads = 0;
 static volatile int g_mpad_lock = 0; /* the pad hook's; the worker takes it too while it rebuilds the pages */
 static uint32_t g_mpad_prev = 0;     /* the handles' buttons together, at the previous read */
 static uint64_t g_mpad_repeat_t = 0;
+static uint64_t g_mpad_value_t = 0; /* the next held Left/Right or stick repeat */
+static int g_mpad_value_n = 0;
+static int g_mpad_stick_dir = 0;    /* the left stick's last horizontal direction */
+#define MPAD_STICK_DEADZONE 64
+#define MPAD_STICK_RELEASE 48
 static bool g_mpad_hold = false; /* the shortcut toggled: the game gets nothing until its buttons are released */
 
 static void mpad_lock(void)
@@ -959,10 +964,67 @@ static void menu_hz_bringup(int32_t handle)
     }
 }
 
+/* a held Left/Right or left stick: first the long delay, then faster repeats */
+static void menu_value_repeat_later(uint64_t now)
+{
+    g_mpad_value_t = now + NS_TO_TSC(400000000ull);
+    g_mpad_value_n = 0;
+}
+static void menu_value_repeat_reset(void)
+{
+    g_mpad_value_t = 0;
+    g_mpad_value_n = 0;
+    g_mpad_stick_dir = 0;
+}
+static int menu_value_dir(uint32_t b, uint32_t pressed, int lx, uint64_t now, bool repeat)
+{
+    int dpad = 0;
+    if (pressed & MB_RIGHT)
+        dpad = 1;
+    else if (pressed & MB_LEFT)
+        dpad = -1;
+    int held = 0;
+    if (b & MB_RIGHT)
+        held = 1;
+    else if (b & MB_LEFT)
+        held = -1;
+    int stick = 0;
+    if (lx > 128 + (g_mpad_stick_dir > 0 ? MPAD_STICK_RELEASE : MPAD_STICK_DEADZONE))
+        stick = 1;
+    else if (lx < 128 - (g_mpad_stick_dir < 0 ? MPAD_STICK_RELEASE : MPAD_STICK_DEADZONE))
+        stick = -1;
+    const bool fresh_stick = stick != 0 && stick != g_mpad_stick_dir;
+    g_mpad_stick_dir = stick;
+    int d = 0;
+    bool fresh = false;
+    if (dpad)
+        d = dpad, fresh = true;
+    else if (held)
+        d = held;
+    else if (fresh_stick)
+        d = stick, fresh = true;
+    else if (stick)
+        d = stick;
+    if (!d)
+        return 0;
+    if (fresh)
+    {
+        menu_value_repeat_later(now);
+        return d;
+    }
+    if (!repeat || now < g_mpad_value_t)
+        return 0;
+    g_mpad_value_n++;
+    const uint64_t delay =
+        g_mpad_value_n < 6 ? 120000000ull : g_mpad_value_n < 12 ? 60000000ull : 30000000ull;
+    g_mpad_value_t = now + NS_TO_TSC(delay);
+    return d;
+}
+
 /* ---- the game's scePadReadState, through us ---- */
 typedef int32_t (*pad_read_fn)(int32_t, void *);
 static uint64_t g_mbtn_seen[31]; /* each button: the last read it was down at */
-static void menu_input(uint32_t b, uint64_t now)
+static void menu_input(uint32_t b, int lx, uint64_t now)
 {
     /* a press: down now and not down at any read in the last 50 ms (an empty read in between is not a release) */
     uint32_t pressed = 0, recent = 0;
@@ -989,6 +1051,7 @@ static void menu_input(uint32_t b, uint64_t now)
         if (g_menu_open)
             g_menu_open = false, g_menu_change++;
         g_mpad_hold = false;
+        menu_value_repeat_reset();
         return;
     }
     /* the shortcut: the press that completes L1 + R1 + touchpad toggles the menu */
@@ -1002,6 +1065,7 @@ static void menu_input(uint32_t b, uint64_t now)
         }
         g_menu_change++;
         g_mpad_hold = true;
+        menu_value_repeat_reset();
         return;
     }
     if (g_mpad_hold && !(recent & MENU_COMBO))
@@ -1030,11 +1094,14 @@ static void menu_input(uint32_t b, uint64_t now)
         g_menu_sel = (g_menu_sel + count - 1) % count, g_menu_change++;
     if (nav & MB_DOWN)
         g_menu_sel = (g_menu_sel + 1) % count, g_menu_change++;
+    if (nav & (MB_UP | MB_DOWN))
+        menu_value_repeat_later(now);
     menu_scroll_keep(count);
     const int s = g_menu_sel;
-    auto go_to = [](int p, int row) {
+    auto go_to = [&](int p, int row) {
         g_menu_page = p, g_menu_sel = row > 0 ? row : 0, g_menu_scroll = 0;
         g_menu_change++;
+        menu_value_repeat_later(now);
     };
     if (pressed & MB_CIRCLE) /* back a page, or close */
     {
@@ -1070,11 +1137,17 @@ static void menu_input(uint32_t b, uint64_t now)
             menu_scroll_keep(count);
             menu_refresh();
         }
+        menu_value_repeat_later(now);
         return;
     }
+    const bool value_row = items[s].number || items[s].nvals;
+    const bool value_repeat = items[s].number || items[s].nvals != 2;
+    int vd = value_row ? menu_value_dir(b, pressed, lx, now, value_repeat) : 0;
+    if (!vd && value_row && (pressed & MB_CROSS))
+        vd = 1;
     if (items[s].number) /* a numeric layout row */
     {
-        const int d = (pressed & (MB_RIGHT | MB_CROSS)) ? 1 : (pressed & MB_LEFT) ? -1 : 0;
+        const int d = vd;
         if (!d || id < 0 || id >= IT_COUNT)
             return;
         const int lo = items[s].nmin, hi = items[s].nmax, step = items[s].nstep > 0 ? items[s].nstep : 1;
@@ -1130,7 +1203,7 @@ static void menu_input(uint32_t b, uint64_t now)
             mt_layout_reset_sizes(), menu_refresh();
         return;
     }
-    const int d = (pressed & (MB_RIGHT | MB_CROSS)) ? 1 : (pressed & MB_LEFT) ? -1 : 0;
+    const int d = vd;
     if (!d || id < 0 || id >= IT_COUNT)
         return;
     const int n = items[s].nvals, cur = g_ival[id];
@@ -1198,11 +1271,12 @@ static int32_t menu_pad_hook(int32_t handle, void *data)
     if (g_pad_on)
         pad_apply(d); /* padhook.inc: a test tool, off unless /data/ps5-fg-testpad */
     const uint32_t own = *(const uint32_t *)d;
+    const int lx = d[4]; /* the left stick's X, before the menu centres it */
     while (__atomic_exchange_n(&g_mpad_lock, 1, __ATOMIC_ACQUIRE)) /* in case the game reads from two threads */
         __asm__ volatile("pause");
     const uint64_t now = tsc();
     const uint32_t b = menu_pad_merge(handle, own & 0x7fffffffu, now);
-    menu_input(b, now);
+    menu_input(b, lx, now);
     const bool mask = g_menu_open || g_mpad_hold || (b & MENU_COMBO) == MENU_COMBO;
     __atomic_store_n(&g_mpad_lock, 0, __ATOMIC_RELEASE);
     if (mask)
