@@ -93,7 +93,7 @@ static void theme_samples(bool retro)
     {
         row(4, 1, IT_COLOURS, 0, nullptr, MD_IT[IT_COLOURS].help);
         row(4, 2, IT_FONT_SIZE, 0, nullptr, MD_IT[IT_FONT_SIZE].help);
-        row(4, 3, IT_SAVE_THEME, 0, nullptr, "Writes these settings as MY THEME N in /data/ps5-fg-menu-themes/.");
+        row(4, 3, IT_THEME_SETTINGS, 0, nullptr, MD_IT[IT_THEME_SETTINGS].help);
         row(4, 4, IT_RESET_THEME, 0, nullptr, "Restore the built-in Retro look.");
         g_md_rows[4][4].label = "Reset to Retro";
         g_md_rcount[4] = 5;
@@ -106,7 +106,7 @@ static void theme_samples(bool retro)
         row(4, 4, IT_GRADIENT, 2, MD_IT[IT_GRADIENT].vals, MD_IT[IT_GRADIENT].help);
         row(4, 5, IT_COLOURS, 0, nullptr, MD_IT[IT_COLOURS].help);
         row(4, 6, IT_FONT_SIZE, 0, nullptr, MD_IT[IT_FONT_SIZE].help);
-        row(4, 7, IT_SAVE_THEME, 0, nullptr, "Writes these settings as MY THEME N in /data/ps5-fg-menu-themes/.");
+        row(4, 7, IT_THEME_SETTINGS, 0, nullptr, MD_IT[IT_THEME_SETTINGS].help);
         row(4, 8, IT_RESET_THEME, 0, nullptr, "Restore the built-in Luxury look.");
         g_md_rows[4][8].label = "Reset to Luxury";
         g_md_rcount[4] = 9;
@@ -161,8 +161,8 @@ static void layout_samples()
     g_md_rcount[7] = 12;
 }
 
-/* page 8: sample Manage presets rows */
-static void preset_samples()
+/* page 8: sample Manage themes rows */
+static void theme_manage_samples()
 {
     auto row = [](int i, int id, int n, const char *const *vals, const char *help) {
         md_item it = MD_IT[id];
@@ -173,11 +173,11 @@ static void preset_samples()
         g_md_rows[8][i] = it;
         g_md_rowid[8][i] = id;
     };
-    static const char *const NAMES[5] = {"AUTO", "SHARP", "CLEAN UI", "LIGHT", "MY PRESET 1"};
-    row(0, IT_PRESET, 5, NAMES, "Yours, from /data/ps5-fg-presets/: MY PRESET 1.");
-    row(1, IT_SAVE, 0, nullptr, "Saves these settings as a .txt file in /data/ps5-fg-presets/.");
-    row(2, IT_DELETE_PRESET, 0, nullptr, "Deletes MY PRESET 1 from /data/ps5-fg-presets/.");
-    g_md_rows[8][1].label = "Save current as preset";
+    static const char *const NAMES[3] = {"LUXURY", "RETRO", "MY THEME 1"};
+    row(0, IT_THEME, 3, NAMES, "Yours, from /data/ps5-fg-menu-themes/: MY THEME 1.");
+    row(1, IT_SAVE_THEME, 0, nullptr, "Writes these settings as MY THEME N in /data/ps5-fg-menu-themes/.");
+    row(2, IT_DELETE_THEME, 0, nullptr, "Deletes MY THEME 1 from /data/ps5-fg-menu-themes/.");
+    g_md_rows[8][1].label = "Save current as theme";
     g_md_rcount[8] = 3;
 }
 
@@ -248,7 +248,7 @@ int main(int argc, char **argv)
     }
     theme_samples(v.theme.style == 1);
     layout_samples();
-    preset_samples();
+    theme_manage_samples();
     page_samples(ival, v.hdr);
     int count = 0;
     (void)md_page_items(v.page, &count);

@@ -325,13 +325,10 @@ static volatile int g_mp_n = MP_BUILTIN;
 static volatile int g_mp_pick = -1; /* the preset picked last: shown while the rows match it (presets can be alike) */
 static volatile uint32_t g_mp_save_req = 0;
 static uint32_t g_mp_save_done = 0;
-static volatile uint32_t g_mp_delete_req = 0, g_mp_delete_done = 0;
-static volatile int g_mp_delete_at = -1;
 static char g_mp_help[2][400];
 static int g_mp_help_i = 0;
 static char g_mp_save_help[240] =
     "Saves these settings as a .txt file in /data/ps5-fg-\npresets/: it joins the Preset row. Share it with others.";
-static char g_mp_delete_help[240];
 /* the keys of a preset file, and the values each one takes (in the row's order) */
 struct mp_key
 {
@@ -806,33 +803,6 @@ static void mp_save(void)
     flog("/data/ps5-worker.txt", "presets: saved %s (%s)\n", path, p.name);
 }
 
-/* ---- deleting one of the player's preset files ---- */
-static void mp_delete(int idx)
-{
-    if (idx < MP_BUILTIN || idx >= g_mp_n)
-        return;
-    char path[112], gone[20];
-    snprintf(path, sizeof(path), MP_DIR "/%s", g_mp[idx].file);
-    snprintf(gone, sizeof(gone), "%s", g_mp[idx].name);
-    unlink(path);
-    for (int i = idx; i + 1 < g_mp_n; i++)
-        g_mp[i] = g_mp[i + 1];
-    g_mp_n = g_mp_n - 1;
-    const int fd = open(MP_LIST, O_WRONLY | O_CREAT | O_TRUNC, 0777);
-    if (fd >= 0)
-    {
-        for (int i = MP_BUILTIN; i < g_mp_n; i++)
-        {
-            (void)!write(fd, g_mp[i].file, strlen(g_mp[i].file));
-            (void)!write(fd, "\n", 1);
-        }
-        close(fd);
-    }
-    g_mp_pick = -1;
-    g_ival[IT_PRESET] = g_mp_n;
-    snprintf(g_mp_save_help, sizeof(g_mp_save_help), "Deleted %s.\nThe Preset row shows what the rows match now.", gone);
-    flog("/data/ps5-worker.txt", "presets: deleted %s\n", path);
-}
 /* ---- the rows <-> the switches ---- */
 /* Mode from the frame-generation, frame-rate and 120 Hz switches */
 static int menu_mode_from_switches(void)
@@ -1137,7 +1107,7 @@ static void menu_input(uint32_t b, int lx, uint64_t now)
     if (pressed & MB_CIRCLE) /* back a page, or close */
     {
         if (page == 8)
-            go_to(4, md_row_of(4, IT_PRESET_SETTINGS));
+            go_to(4, md_row_of(4, IT_THEME_SETTINGS));
         else if (page == 7)
             go_to(4, md_row_of(4, IT_LAYOUT));
         else if (page == 6)
@@ -1213,7 +1183,7 @@ static void menu_input(uint32_t b, int lx, uint64_t now)
             go_to(6, 0);
         else if (id == IT_LAYOUT && go)
             go_to(7, 0);
-        else if (id == IT_PRESET_SETTINGS && go)
+        else if (id == IT_THEME_SETTINGS && go)
             go_to(8, 0);
         else if (id == IT_XML && go)
         {
@@ -1223,19 +1193,13 @@ static void menu_input(uint32_t b, int lx, uint64_t now)
         }
         else if (id == IT_SAVE && (pressed & MB_CROSS))
             g_mp_save_req++; /* the worker writes the file (menu_poll) */
-        else if (id == IT_DELETE_PRESET && (pressed & MB_CROSS))
-        {
-            const int pk = g_ival[IT_PRESET];
-            if (pk >= MP_BUILTIN && pk < g_mp_n)
-            {
-                g_mp_delete_at = pk;
-                g_mp_delete_req++;
-            }
-        }
         else if (id == IT_SAVE_THEME && (pressed & MB_CROSS))
             g_mt_save_req++; /* the worker writes the theme (menu_poll) */
         else if (id == IT_DELETE_THEME && (pressed & MB_CROSS))
-            g_mt_delete_req++; /* the worker removes the theme (menu_poll) */
+        {
+            if (!g_mt_custom && g_mt_pick >= 2 && g_mt_pick < g_mt_n)
+                g_mt_delete_req++; /* the worker removes the theme (menu_poll) */
+        }
         else if (id == IT_RESET_THEME && (pressed & (MB_CROSS | MB_RIGHT)))
         {
             mt_apply(g_mt_style == 1 ? 1 : 0);
@@ -1905,16 +1869,6 @@ static void menu_poll(void)
             g_mp_save_done = save, mp_save();
         g_menu_facts_hdr = hdr, g_menu_facts_120 = s120;
         mpad_lock();
-        menu_refresh();
-        mpad_unlock();
-    }
-    const uint32_t del = g_mp_delete_req;
-    if (del != g_mp_delete_done)
-    {
-        g_mp_delete_done = del;
-        mpad_lock();
-        mp_delete(g_mp_delete_at);
-        g_mp_delete_at = -1;
         menu_refresh();
         mpad_unlock();
     }

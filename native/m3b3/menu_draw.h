@@ -89,8 +89,7 @@ enum
     IT_GRADIENT,
     IT_COLOURS, /* -> the colours page */
     IT_FONT_SIZE, /* -> the font size page */
-    IT_PRESET_SETTINGS, /* -> the manage presets page */
-    IT_DELETE_PRESET,
+    IT_THEME_SETTINGS, /* -> the manage themes page */
     IT_SAVE_THEME,
     IT_DELETE_THEME,
     IT_RESET_THEME,
@@ -251,8 +250,7 @@ static const md_item MD_IT[IT_COUNT] = {
     {"≋", "Selection", 2, {"GRADIENT", "SOLID"}, "The selected row: a blue gradient or one solid colour."},
     {"☀", "Colours", 0, {}, "Accent, navbar, selection, body, text and description colours."},
     {"✚", "Font size", 0, {}, "Option, footer, header and description text sizes."},
-    {"▦", "Manage presets", 0, {}, "Save or delete your gameplay presets."},
-    {"✕", "Delete preset", 0, {}, ""}, /* help from the preset state */
+    {"▦", "Manage themes", 0, {}, "Save or delete your menu themes."},
     {"✚", "Save as theme", 0, {}, ""}, /* help from the theme state */
     {"✕", "Delete theme", 0, {}, ""}, /* help from the theme state */
     {"↻", "Reset to Luxury", 0, {}, "Restore the built-in Luxury look."},
@@ -1285,7 +1283,7 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
     md_fill_rect(cv, x0, ny, panel_w, nav_h, nav, 235.f / 255.f);
     g_md_scale = th.head_scale * menu_scale;
     {
-        const char *name = v.page == 8   ? "MANAGE PRESETS"
+        const char *name = v.page == 8   ? "MANAGE THEMES"
                            : v.page == 7 ? "LAYOUT AND SIZE"
                            : v.page == 6 ? "FONT SIZE"
                            : v.page == 5 ? "COLOURS"
