@@ -219,6 +219,9 @@ int main(void) {
     CHECK(fw_profile_for(0x11600000u) == &FW_PROFILES[1], "11.60 row");
     CHECK(fw_profile_for(0x11600005u) == &FW_PROFILES[1], "11.60 with a low-word revision");
     CHECK(fw_profile_for(0x12000000u) == &FW_GENERIC, "12.00 (no row) runs with the generic recipe");
+    CHECK(fw_profile_for(0x12020000u) != &FW_GENERIC && fw_profile_for(0x12020000u)->tested == 1 &&
+              fw_profile_for(0x12020000u)->alloc2_fallback == 0,
+          "12.02 row (base PS5): tested, no fallback address");
     CHECK(fw_profile_for(0x11200005u) == &FW_GENERIC, "11.20 (no row, low-word revision) runs with the generic recipe");
     CHECK(fw_profile_for(0) == 0, "0 (version unreadable) must be refused");
     CHECK(fw_profile_for(0x0000ffffu) == 0, "a version with only the low word set must be refused");

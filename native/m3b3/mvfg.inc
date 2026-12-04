@@ -89,6 +89,11 @@ static volatile bool g_fg_guard_on = true;
 static volatile bool g_fg_headfix_on = true;
 #define FG_GUARD_HEADFIX (1u << 14)
 static uint64_t g_fg_guard_blocks = 0;
+/* UI keep (mvfg.comp pass 9, half_ 6): with LSFG generating, the pixels the game marks as UI in either real frame become
+ * the real frames' cross-fade instead of LSFG's guess (warped text over a moving world). On by default;
+ * /data/ps5-fg-nouikeep turns it off (live, for A/B). */
+static volatile bool g_fg_uikeep_on = true;
+static uint64_t g_fg_uikeep_blocks = 0;
 /* the hybrid (FSR3's picture with LSFG's UI pixels) is gone (owner, 2026-12-03): the exact UI masks keep every
  * generator's UI; mvfg.comp pass 9 is the LSFG Guard (#153) now */
 /* HDR output: the game's display buffers are 2:10:10:10 words instead of four bytes, and the resolve pass unpacks
@@ -180,6 +185,11 @@ static uint32_t g_fg_zero_run = 0;
  * is meaningless). /data/ps5-fg-nocut turns it off. */
 static volatile bool g_fg_cut_on = true;
 static uint64_t g_fg_cuts_seen = 0, g_fg_cut_blocks = 0;
+/* frames whose motion is mostly too long (L3+R3's slow-motion aim, 2026-12-03): mvfg.comp PASS 0 tags them CUT, so the
+ * blocks they end show the nearer real frame. /data/ps5-fg-nolongcut turns it off (pc.stale bit 3). */
+#define FG_TAG_LONG 228 /* 228..230 the per-slot sums of too-long vectors (the sky marker not counted), 231 frames tagged */
+static volatile bool g_fg_longcut_on = true;
+static uint32_t g_fg_longcut_seen = 0;
 
 static bool g_fg_ready = false;
 static volatile bool g_fg_on = false;
@@ -266,6 +276,9 @@ static uint32_t g_fg_lvl_w[FG_LEVELS + 1], g_fg_lvl_h[FG_LEVELS + 1];
  *   12..14 FSR3: frame tag per slot (seq | mark), fi_mv_prep; read by fi_resolve (tCur / tPrv)
  *   13     also the Guard's reference depth (float bits), pass 8 step 0 (main's layout, never with FSR3)
  *   15     HUD hold counters, 6 bits per element, pass 7; read by the resolves and post_rcas
+ *   228..230 the long-motion cut: per snapshot slot, its too-long vectors (the sky marker not counted), added by
+ *          pass 0, read and cleared by pass 0's tag-only decision (fg_long_decide)
+ *   231    frames the long-motion cut tagged CUT (count, never cleared; fg_bad_count logs it)
  * Tags 12..14 are never counters: not zeroed here, not read by fg_bad_count. */
 static VkBuffer g_fg_snap = VK_NULL_HANDLE, g_fg_keys = VK_NULL_HANDLE, g_fg_tags = VK_NULL_HANDLE;
 static uint64_t g_fg_mv_corrupt_blocks = 0;
@@ -582,6 +595,8 @@ static void mvfg_init(VkDevice device, VmaAllocator allocator)
         g_fg_tags_cpu[9] = 0; /* NaN / Inf replaced: MOTION, FSR3 */
         g_fg_tags_cpu[10] = 0;
         g_fg_tags_cpu[11] = 0; /* finite but too long, left as they are: MOTION or FSR3 (12..14: FSR3's frame tags) */
+        for (int k = FG_TAG_LONG; k <= FG_TAG_LONG + 3; k++)
+            g_fg_tags_cpu[k] = 0; /* the long-motion cut's sums and count */
         for (int k = FG_TAG_UIMO + 1; k <= FG_TAG_UIMO + 8; k++)
             if (k != FG_TAG_UIMO + 6)
                 ((uint32_t *)tags_mapped)[k] = 0u; /* UI motion's counters */
@@ -1275,6 +1290,15 @@ static void mvfg_poll(void)
                  headfix ? "on (LSFG: invented pixels on her outline and around her from the real frame)"
                          : "off (/data/ps5-fg-noheadfix)");
         }
+        const bool uikeep = !sw_on("/data/ps5-fg-nouikeep");
+        static bool uk_logged = false;
+        if (uikeep != g_fg_uikeep_on || !uk_logged)
+        {
+            g_fg_uikeep_on = uikeep;
+            uk_logged = true;
+            flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: UI keep %s\n",
+                 uikeep ? "on (LSFG: the game's UI pixels from the real frames, cross-faded)" : "off (/data/ps5-fg-nouikeep)");
+        }
     }
     {
         bool hdr = g_fg_hdr;
@@ -1365,6 +1389,13 @@ static void mvfg_poll(void)
         g_fg_stale_on = stale_on;
         flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: mvfg without new motion (menus) %s\n",
              stale_on ? "shows the nearer real frame" : "warps with the old motion");
+    }
+    const bool longcut_on = !sw_on("/data/ps5-fg-nolongcut");
+    if (longcut_on != g_fg_longcut_on)
+    {
+        g_fg_longcut_on = longcut_on;
+        flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: mvfg frames with mostly too-long motion %s\n",
+             longcut_on ? "show the nearer real frame" : "are interpolated like the rest");
     }
     const bool cut_on = !sw_on("/data/ps5-fg-nocut");
     if (cut_on != g_fg_cut_on)
@@ -1513,6 +1544,13 @@ static void fg_bad_count(int which, const char *who)
     const uint32_t lnow = g_fg_tags_cpu[11], ln = lnow - g_fg_long_seen;
     g_fg_bad_seen[which] = now;
     g_fg_long_seen = lnow;
+    ps5vk_flush_cpu_cache((const void *)&g_fg_tags_cpu[FG_TAG_LONG + 3], 4);
+    const uint32_t cnow = g_fg_tags_cpu[FG_TAG_LONG + 3], cn = cnow - g_fg_longcut_seen;
+    g_fg_longcut_seen = cnow;
+    if (which == 0 && cn != 0)
+        flog("/data/ps5-framegen-logs/ps5-worker.txt",
+             "mvfg: %u of the last 300 frames had mostly too-long motion, tagged as cuts (MOTION: the nearer real frame; "
+             "LSFG: no Guard on them)\n", cn);
     if (n == 0 && ln == 0 && g_fg_bad_said[which])
         return;
     g_fg_bad_said[which] = true;
@@ -1521,6 +1559,16 @@ static void fg_bad_count(int which, const char *who)
          "%s: motion vectors in the last 300 frames: NaN/Inf replaced by the game's no-motion value %u (%.4f %%); too "
          "long (left as the game wrote them) %u (%.4f %%) - render %ux%u\n",
          who, n, read > 0.0 ? 100.0 * n / read : 0.0, ln, read > 0.0 ? 100.0 * ln / read : 0.0, g_fg_rw, g_fg_rh);
+}
+
+/* after a full pass 0: its tag-only form with the slot's render size, which decides the long-motion cut (mvfg.comp
+ * PASS 0: over 1/64 of the render too long -> the slot is tagged CUT) and clears the slot's sum. The dispatches of a
+ * command buffer run in order (compute_barrier), so the sum is complete. */
+static void fg_long_decide(VkCommandBuffer cmd, const fg_push &pc)
+{
+    fg_push d = pc;
+    d.stale = 4u | (pc.stale & 8u);
+    fg_dispatch(cmd, 0, g_fg_set_snap, d, 8, 8);
 }
 
 /* pass 0 (the snapshot of frame seq+1) at the live render size, remembered for its slot; false: no usable size */
@@ -1535,6 +1583,7 @@ static bool fg_snap(VkCommandBuffer cmd, const uint32_t words[3][8], uint64_t se
     g_fg_slot_seq[sl] = seq + 1u;
     fg_set_size(pc, w, h);
     fg_dispatch(cmd, 0, g_fg_set_snap, pc, w, h);
+    fg_long_decide(cmd, pc);
     fg_bad_count(0, "mvfg");
     return true;
 }
@@ -1873,12 +1922,15 @@ static bool es_record(VkCommandBuffer cmd, uint64_t frame)
     ps5vk_ps5_set_raw_view(g_mv_views[1], words[1]);
     fg_push pc = {};
     pc.seq = (uint32_t)(frame - 1u);
+    pc.stale = g_fg_longcut_on ? 0u : 8u; /* bit 3: the long-motion cut off */
     const uint32_t sl = (uint32_t)(frame % 3u);
     g_fg_slot_w[sl] = w;
     g_fg_slot_h[sl] = h;
     g_fg_slot_seq[sl] = frame;
     fg_set_size(pc, w, h);
     fg_dispatch(cmd, 0, g_fg_set_snap, pc, w, h);
+    fg_long_decide(cmd, pc);
+    fg_bad_count(0, "mvfg");
     return true;
 }
 
@@ -1931,7 +1983,7 @@ static bool mvfg_record(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, uint32
     const bool cut = g_fg_cut_on && cuts != g_fg_cuts_seen && new_calls != 0;
     g_fg_cuts_seen = cuts;
     g_fg_cut_blocks += cut;
-    pc.stale = (stale ? 1u : 0u) | (cut ? 2u : 0u);
+    pc.stale = (stale ? 1u : 0u) | (cut ? 2u : 0u) | (g_fg_longcut_on ? 0u : 8u);
     /* phase 2: frame seq+1's UI mask - recorded LAST in the block (mask_tail below). uimask run 3: at the block's start
      * the masks were nearly empty (0-8 grid points where run 2's captures give 100-200): the block joins the game's
      * stream right after frame seq+1's label, with no wait for the game's last draws, so its UI was still being drawn.
@@ -2069,7 +2121,7 @@ static void lsfg_guard_record(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, 
     const uint64_t cuts = g_mv_cuts;
     const bool cut = g_fg_cut_on && cuts != g_fg_cuts_seen && new_calls != 0;
     g_fg_cuts_seen = cuts;
-    pc.stale = (stale ? 1u : 0u) | (cut ? 2u : 0u);
+    pc.stale = (stale ? 1u : 0u) | (cut ? 2u : 0u) | (g_fg_longcut_on ? 0u : 8u);
     if (es_early(seq))
     {
         pc.stale |= 4u;
@@ -2091,6 +2143,19 @@ static void lsfg_guard_record(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, 
     if (uim)
         mvfg_uimask_check(cmd, seq, g_fg_set_resolve[r][0][target & 1], sw10, g_fg_hdr);
     guard_dispatch(cmd, pc, r, gens, target, "LSFG", true, 9); /* #153's LSFG Guard: mvfg.comp PASS 9 */
+    /* UI keep: after the Guard, so the UI always ends on top */
+    if (g_fg_uikeep_on && gens >= 1 && gens <= 2)
+    {
+        for (uint32_t g = 0; g < gens; g++)
+        {
+            pc.half_ = 6u;
+            pc.t = g == 0 ? pc.t0 : pc.t1;
+            fg_dispatch(cmd, 9, fg_resolve_set(r, g, target & 1u), pc, FG_OW, FG_OH);
+        }
+        if (++g_fg_uikeep_blocks == 1)
+            flog("/data/ps5-framegen-logs/ps5-worker.txt", "UI keep: first block recorded (LSFG, frame %u, ring %u, %u generated)\n",
+                 pc.seq, r, gens);
+    }
     if (uim)
         mvfg_uimask_pass(cmd, seq);
 }

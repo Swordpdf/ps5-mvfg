@@ -14,13 +14,23 @@ the HUD of every generator; an old `/data/ps5-fg-hybrid` runs as FSR3.)
 from the real frame inside their outline - the depth where the player stands, an upright near shape, the same motion,
 far background close by - shifted by their own motion, so no ghost trails around them. The method is LPZ Framegen's
 Guard (Lilpez, GPL-3.0), written here as pass 8 of `native/m3b3/mvfg.comp`. It leaves the HUD alone: the compass bar,
-and everything the game marks as opaque UI.
+and everything the game marks as opaque UI. The real frame's pixel goes in only where frame A, along the same vector,
+shows the same colour: at a car's edge the vector taken can be the road's, and the roof was pasted above itself.
+
+**UI keep** (LSFG; on unless `/data/ps5-fg-nouikeep`): after the Guard, the UI pixels (the game's UI mark in SDR,
+the exact UI masks in HDR) are a plain blend of the two real frames, so prompts and mission text do not wobble with
+the optical flow.
 
 **A fast camera pan** (since v0.8). MOTION fills the band a moving outline uncovers from the one real frame that shows
 it; before, the other frame's pixel was blended in and the player stood beside themselves a second time, see-through.
 The compass is protected per pixel with 8-bit buffers (MOTION and FSR3): its centre marker and its markers by the
 game's own alpha, its letters by colour, its line by its rows - so the world behind it is interpolated like the rest of
 the picture instead of being held as a rectangle. With 10-bit buffers its box is kept from the nearer real frame.
+
+**Too-long motion** (MOTION; on unless `/data/ps5-fg-nolongcut`). The slow-motion aim (L3 + R3) fills the game's
+motion with vectors longer than the render is wide (12 – 16 % of them, against 0.0001 % in play). A frame where more
+than 1/64 of the vectors are that long is treated as a camera cut: its generated frame is the nearer real frame,
+whatever the Scene changes row says.
 
 **Sharpening and colour** (the menu's Sharpness and Color & contrast rows; RCAS). With MOTION or FSR3 and 8-bit buffers
 the real frame is sharpened once and the generated frames are built from the sharpened pictures: one full-screen pass
@@ -84,6 +94,7 @@ fit and the game's own large GPU block no longer does, so the game stops at star
 | 13.00 | tested (the original values) |
 | 11.60 | runs (one PS5 Pro, 40 → 120), with "PSSR off" on backports that keep PSSR; flicker and FPS drops not solved yet, so `tested = 0` |
 | 11.40 (base PS5) | tested (one base PS5, 40 → 120 at 2560x1440, HDR auto-detected: 28.9 real + 28.6 generated fps over 228 s). Needs the **"GPU memory -1 GiB (base PS5)"** patch and a build with `SF_POOL_BYTES=0`, see below |
+| 12.02 (base PS5) | tested (one base PS5 Fat, 30 → 60 on a 60 Hz 1080p display, SDR, sessions from v0.5 to v0.9: LSFG Quality 1080p 29.9 + 29.9 fps, 100 % on time). The 11.40 values; see `docs/base-ps5-12.02/` |
 | 13.60 (PS5 Pro) | runs (one PS5 Pro, 30 → 60 on a 60 Hz TV, SDR: LSFG 29.4 + 29.3 fps, mvfg 30.0 + 29.9 fps). Needs the 5.xx+ backport with the bp_helper shim (PSSR already stubbed); without a backport only ~135 MiB stay free. Short sessions only, so `tested = 0` |
 
 **Base PS5.** Its direct memory is ~12.1 GiB and the game reserves one 6236 MiB GPU block, leaving ~76 MiB: too
