@@ -16,7 +16,8 @@ from the real frame inside their outline - the depth where the player stands, an
 far background close by - shifted by their own motion, so no ghost trails around them. The method is LPZ Framegen's
 Guard (Lilpez, GPL-3.0), written here as pass 8 of `native/m3b3/mvfg.comp`. It leaves the HUD alone: the compass bar,
 and everything the game marks as opaque UI. The real frame's pixel goes in only where frame A, along the same vector,
-shows the same colour: at a car's edge the vector taken can be the road's, and the roof was pasted above itself.
+shows the same colour (on unless `/data/ps5-fg-noguardagree`, live): at a car's edge the vector taken can be the
+road's, and the roof was pasted above itself.
 
 **UI keep** (LSFG; on unless `/data/ps5-fg-nouikeep`): after the Guard, the UI pixels (the game's UI mark in SDR,
 the exact UI masks in HDR) are a plain blend of the two real frames, so prompts and mission text do not wobble with

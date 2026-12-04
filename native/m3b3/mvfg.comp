@@ -69,7 +69,8 @@ layout(push_constant) uniform PC
     uint stale;  // snap: bit 0 = the game sent no new motion lately (a menu: its upscaler does not run) -> tag STALE;
                  //       bit 1 = this frame starts a camera cut (the game reset its upscaler's history) -> tag CUT;
                  //       bit 2 = tag only (no snapshot: the early snapshot took it, or the long-motion cut's decision);
-                 //       bit 3 = the long-motion cut off (/data/ps5-fg-nolongcut)
+                 //       bit 3 = the long-motion cut off (/data/ps5-fg-nolongcut);
+                 // passes 8 and 9: bit 4 = the Guard's A-agrees rule off (/data/ps5-fg-noguardagree)
     uint rw;     // the render size of the slot this pass reads (pass 0: the one it writes), at most RW x RH;
     uint rh;     //   pyramid passes: the finer level's size (the coarser one is half, rounded up)
     float s;     // 3840 / rw: render pixels -> 4K output pixels
@@ -1813,6 +1814,12 @@ void main()
          texelFetch(frameB, clamp(ivec2(so), ivec2(0), osz - 1), 0).a >= 0.784))
         return;
     const vec4 her = textureLod(frameB, so / fsz, 0.0);
+    const vec4 gen = imageLoad(outImg, o);
+    if ((pc.stale & 16u) != 0u) /* the A-agrees rule off (/data/ps5-fg-noguardagree) */
+    {
+        imageStore(outImg, o, vec4(mix(gen.rgb, her.rgb, a), gen.a));
+        return;
+    }
     /* B's pixel only where A, at the place the same vector puts it, agrees (2026-12-02, base PS5 captures): at a car's
      * edge the vector used was the road's and the roof was pasted above itself, dark specks over the roof */
     const vec2 soA = (r + bm * pc.t + 0.5) * pc.s;
@@ -1822,7 +1829,6 @@ void main()
     const float w = a * (1.0 - smoothstep(0.06, 0.16, max(dA.r, max(dA.g, dA.b))));
     if (w <= 0.0)
         return;
-    const vec4 gen = imageLoad(outImg, o);
     imageStore(outImg, o, vec4(mix(gen.rgb, her.rgb, w), gen.a));
 }
 #elif PASS == 9 // ---------------- the LSFG Guard (#153, Arctco): MOTION's Guard (PASS 8) with LPZ Framegen v1.2.1's head fix
@@ -1958,6 +1964,8 @@ float her_part(vec2 r, ivec2 ri, out vec3 her)
     if (uimark(true, so - 0.5))
         return 0.0;
     her = s4k(frameB, so - 0.5);
+    if ((pc.stale & 16u) != 0u) /* the A-agrees rule off (/data/ps5-fg-noguardagree) */
+        return a;
     /* the same point in A (where bm says it was) must look the same: a wrong vector at a vehicle's edge (the road's,
      * taken for the car's) pasted the roof a few px above itself and the road over its lettering (base PS5 12.02
      * captures, driving). Where they differ, the generator's pixel stays. */

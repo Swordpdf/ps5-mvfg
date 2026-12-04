@@ -89,6 +89,10 @@ static volatile bool g_fg_guard_on = true;
 static volatile bool g_fg_headfix_on = true;
 #define FG_GUARD_HEADFIX (1u << 14)
 static uint64_t g_fg_guard_blocks = 0;
+/* the Guard's A-agrees rule (mvfg.comp pass 8 half_ 3 and pass 9's her_part, pc.stale bit 4): B's pixel goes in only
+ * where frame A, along the same vector, shows the same colour. On unless /data/ps5-fg-noguardagree (live, for A/B). */
+static volatile bool g_fg_agree_on = true;
+#define FG_STALE_NOAGREE 16u
 /* UI keep (mvfg.comp pass 9, half_ 6): with LSFG generating, the pixels the game marks as UI in either real frame become
  * the real frames' cross-fade instead of LSFG's guess (warped text over a moving world). On by default;
  * /data/ps5-fg-nouikeep turns it off (live, for A/B). */
@@ -1290,6 +1294,16 @@ static void mvfg_poll(void)
                  headfix ? "on (LSFG: invented pixels on her outline and around her from the real frame)"
                          : "off (/data/ps5-fg-noheadfix)");
         }
+        const bool agree = !sw_on("/data/ps5-fg-noguardagree");
+        static bool ag_logged = false;
+        if (agree != g_fg_agree_on || !ag_logged)
+        {
+            g_fg_agree_on = agree;
+            ag_logged = true;
+            flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: Guard A-agrees %s\n",
+                 agree ? "on (MOTION and LSFG: B's pixel only where frame A, along the same vector, has the same colour)"
+                       : "off (/data/ps5-fg-noguardagree)");
+        }
         const bool uikeep = !sw_on("/data/ps5-fg-nouikeep");
         static bool uk_logged = false;
         if (uikeep != g_fg_uikeep_on || !uk_logged)
@@ -1983,7 +1997,7 @@ static bool mvfg_record(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, uint32
     const bool cut = g_fg_cut_on && cuts != g_fg_cuts_seen && new_calls != 0;
     g_fg_cuts_seen = cuts;
     g_fg_cut_blocks += cut;
-    pc.stale = (stale ? 1u : 0u) | (cut ? 2u : 0u) | (g_fg_longcut_on ? 0u : 8u);
+    pc.stale = (stale ? 1u : 0u) | (cut ? 2u : 0u) | (g_fg_longcut_on ? 0u : 8u) | (g_fg_agree_on ? 0u : FG_STALE_NOAGREE);
     /* phase 2: frame seq+1's UI mask - recorded LAST in the block (mask_tail below). uimask run 3: at the block's start
      * the masks were nearly empty (0-8 grid points where run 2's captures give 100-200): the block joins the game's
      * stream right after frame seq+1's label, with no wait for the game's last draws, so its UI was still being drawn.
@@ -2121,7 +2135,7 @@ static void lsfg_guard_record(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, 
     const uint64_t cuts = g_mv_cuts;
     const bool cut = g_fg_cut_on && cuts != g_fg_cuts_seen && new_calls != 0;
     g_fg_cuts_seen = cuts;
-    pc.stale = (stale ? 1u : 0u) | (cut ? 2u : 0u) | (g_fg_longcut_on ? 0u : 8u);
+    pc.stale = (stale ? 1u : 0u) | (cut ? 2u : 0u) | (g_fg_longcut_on ? 0u : 8u) | (g_fg_agree_on ? 0u : FG_STALE_NOAGREE);
     if (es_early(seq))
     {
         pc.stale |= 4u;
