@@ -684,33 +684,24 @@ static void mt_build_pages(void)
     row(7, 11, IT_LAY_RESET_SIZE, 0, nullptr, MD_IT[IT_LAY_RESET_SIZE].help);
     g_md_rcount[7] = 12;
 
-    /* page 8: save, delete and rename the player's presets */
+    /* page 8: save and delete the player's presets */
     g_md_rows[8][0] = g_md_rows[0][0];
     g_md_rowid[8][0] = IT_PRESET;
     row(8, 1, IT_SAVE, 0, nullptr, g_mp_save_help);
     g_md_rows[8][1].label = "Save current as preset";
     const int pk = g_ival[IT_PRESET];
     const bool can_manage = pk >= MP_BUILTIN && pk < g_mp_n;
-    if (g_mp_rename_wait)
-    {
-        row(8, 2, IT_DELETE_PRESET, 0, nullptr, "Wait for the keyboard to finish.");
-        row(8, 3, IT_RENAME_PRESET, 0, nullptr, g_mp_rename_help);
-        g_md_rows[8][2].info = g_md_rows[8][3].info = true;
-    }
-    else if (can_manage)
+    if (can_manage)
     {
         snprintf(g_mp_delete_help, sizeof(g_mp_delete_help),
                  "Deletes %s from /data/ps5-fg-presets/.\nThe Preset row falls back to another match.", g_mp[pk].name);
-        snprintf(g_mp_rename_help, sizeof(g_mp_rename_help), "Opens the PS5 keyboard to rename %s.", g_mp[pk].name);
         row(8, 2, IT_DELETE_PRESET, 0, nullptr, g_mp_delete_help);
-        row(8, 3, IT_RENAME_PRESET, 0, nullptr, g_mp_rename_help);
     }
     else
     {
         row(8, 2, IT_DELETE_PRESET, 0, nullptr, "Select one of your own presets on the Preset row first.");
-        row(8, 3, IT_RENAME_PRESET, 0, nullptr, "Select one of your own presets on the Preset row first.");
-        g_md_rows[8][2].info = g_md_rows[8][3].info = true;
+        g_md_rows[8][2].info = true;
     }
-    g_md_rcount[8] = 4;
+    g_md_rcount[8] = 3;
 }
 

@@ -327,19 +327,11 @@ static volatile uint32_t g_mp_save_req = 0;
 static uint32_t g_mp_save_done = 0;
 static volatile uint32_t g_mp_delete_req = 0, g_mp_delete_done = 0;
 static volatile int g_mp_delete_at = -1;
-static volatile uint32_t g_mp_rename_req = 0, g_mp_rename_done = 0;
-static volatile int g_mp_rename_at = -1;
-static volatile int g_mp_rename_wait = 0;
-static uint64_t g_mp_rename_t0 = 0, g_mp_rename_next = 0;
 static char g_mp_help[2][400];
 static int g_mp_help_i = 0;
 static char g_mp_save_help[240] =
     "Saves these settings as a .txt file in /data/ps5-fg-\npresets/: it joins the Preset row. Share it with others.";
 static char g_mp_delete_help[240];
-static char g_mp_rename_help[240];
-#define MP_IME_REQ "/data/ps5-fg-ime-request.txt"
-#define MP_IME_RESULT "/data/ps5-fg-ime-result.txt"
-#define MP_IME_STARTED "/data/ps5-fg-ime-started"
 /* the keys of a preset file, and the values each one takes (in the row's order) */
 struct mp_key
 {
@@ -814,68 +806,7 @@ static void mp_save(void)
     flog("/data/ps5-worker.txt", "presets: saved %s (%s)\n", path, p.name);
 }
 
-/* ---- managing the player's preset files ---- */
-static bool mp_write_text(const char *path, const char *text, size_t n)
-{
-    const int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0777);
-    const bool ok = fd >= 0 && write(fd, text, (size_t)n) == (ssize_t)n;
-    if (fd >= 0)
-        close(fd);
-    return ok;
-}
-/* rewrite the name= line, keeping the file name and every other line */
-static bool mp_rewrite_name(const char *file, const char *name)
-{
-    char path[112], tmp[120], buf[4096], out[4096];
-    snprintf(path, sizeof(path), MP_DIR "/%s", file);
-    if (menu_read_file(path, buf, sizeof(buf)) < 0)
-        return false;
-    size_t o = 0;
-    bool replaced = false;
-    for (const char *p = buf; *p;)
-    {
-        const char *e = strchr(p, '\n');
-        const size_t n = e ? (size_t)(e - p + 1) : strlen(p);
-        if (!replaced && n >= 5 && strncmp(p, "name=", 5) == 0)
-        {
-            if (o >= sizeof(out))
-                return false;
-            o += (size_t)snprintf(out + o, sizeof(out) - o, "name=%s\n", name);
-            replaced = true;
-        }
-        else if (o + n < sizeof(out))
-        {
-            memcpy(out + o, p, n);
-            o += n;
-        }
-        else
-            return false;
-        if (!e)
-            break;
-        p = e + 1;
-    }
-    if (!replaced)
-    {
-        char add[4200];
-        const int n = snprintf(add, sizeof(add), "name=%s\n%s", name, buf);
-        if (n <= 0 || (size_t)n >= sizeof(add))
-            return false;
-        memcpy(out, add, (size_t)n);
-        o = (size_t)n;
-    }
-    snprintf(tmp, sizeof(tmp), "%s.tmp", path);
-    if (!mp_write_text(tmp, out, o))
-    {
-        unlink(tmp);
-        return false;
-    }
-    if (rename(tmp, path) != 0)
-    {
-        unlink(tmp);
-        return false;
-    }
-    return true;
-}
+/* ---- deleting one of the player's preset files ---- */
 static void mp_delete(int idx)
 {
     if (idx < MP_BUILTIN || idx >= g_mp_n)
@@ -902,115 +833,6 @@ static void mp_delete(int idx)
     snprintf(g_mp_save_help, sizeof(g_mp_save_help), "Deleted %s.\nThe Preset row shows what the rows match now.", gone);
     flog("/data/ps5-worker.txt", "presets: deleted %s\n", path);
 }
-static void mp_rename_request(int idx)
-{
-    if (idx < MP_BUILTIN || idx >= g_mp_n)
-        return;
-    unlink(MP_IME_REQ);
-    unlink(MP_IME_RESULT);
-    unlink(MP_IME_STARTED);
-    char req[512], tmp[96];
-    const int n = snprintf(req, sizeof(req), "title=Rename preset\ntext=%s\nmax=24\n", g_mp[idx].name);
-    snprintf(tmp, sizeof(tmp), "%s.tmp", MP_IME_REQ);
-    if (n <= 0 || !mp_write_text(tmp, req, (size_t)n) || rename(tmp, MP_IME_REQ) != 0)
-    {
-        unlink(tmp);
-        snprintf(g_mp_rename_help, sizeof(g_mp_rename_help),
-                 "Could not ask the auto launcher for the keyboard.\nIs /data writable?");
-        return;
-    }
-    g_mp_rename_at = idx;
-    g_mp_rename_wait = 1;
-    g_mp_rename_t0 = tsc();
-    g_mp_rename_next = 0;
-    snprintf(g_mp_rename_help, sizeof(g_mp_rename_help), "Keyboard open: rename %s.\nPress OK on the keyboard.",
-             g_mp[idx].name);
-    flog("/data/ps5-worker.txt", "presets: keyboard rename %s\n", g_mp[idx].name);
-}
-static void mp_rename_poll(void)
-{
-    if (!g_mp_rename_wait)
-        return;
-    const uint64_t now = tsc();
-    if (now < g_mp_rename_next)
-        return;
-    g_mp_rename_next = now + NS_TO_TSC(200000000ull);
-    char buf[1024];
-    const ssize_t got = menu_read_file(MP_IME_RESULT, buf, sizeof(buf));
-    if (got < 0)
-    {
-        const bool started = access(MP_IME_STARTED, F_OK) == 0;
-        const bool timeout =
-            started ? TSC_NS(g_mp_rename_t0, now) > 300000000000ull : TSC_NS(g_mp_rename_t0, now) > 10000000000ull;
-        if (!timeout)
-            return;
-        g_mp_rename_wait = 0;
-        unlink(MP_IME_REQ);
-        unlink(MP_IME_STARTED);
-        snprintf(g_mp_rename_help, sizeof(g_mp_rename_help),
-                 started ? "The keyboard did not finish." : "The keyboard did not open.\nIs the auto launcher running?");
-        mpad_lock();
-        menu_refresh();
-        mpad_unlock();
-        return;
-    }
-    unlink(MP_IME_RESULT);
-    unlink(MP_IME_STARTED);
-    char text[256] = "";
-    bool ok = false, cancel = false;
-    for (char *line = buf; line && *line;)
-    {
-        char *e = strchr(line, '\n');
-        if (e)
-            *e++ = 0;
-        if (strncmp(line, "status=ok", 9) == 0)
-            ok = true;
-        else if (strncmp(line, "status=cancel", 13) == 0)
-            cancel = true;
-        else if (strncmp(line, "text=", 5) == 0)
-        {
-            snprintf(text, sizeof(text), "%s", line + 5);
-            char *t = text;
-            while (*t == ' ' || *t == '\t' || *t == '\r')
-                t++;
-            if (t != text)
-                memmove(text, t, strlen(t) + 1);
-            size_t tn = strlen(text);
-            while (tn && (text[tn - 1] == ' ' || text[tn - 1] == '\t' || text[tn - 1] == '\r'))
-                text[--tn] = 0;
-        }
-        line = e;
-    }
-    const int idx = g_mp_rename_at;
-    if (ok && text[0] && idx >= MP_BUILTIN && idx < g_mp_n)
-    {
-        mp_preset tmp = {};
-        mp_set_name(tmp, text, strlen(text));
-        if (tmp.name[0] && mp_rewrite_name(g_mp[idx].file, tmp.name))
-        {
-            snprintf(g_mp[idx].name, sizeof(g_mp[idx].name), "%s", tmp.name);
-            snprintf(g_mp_rename_help, sizeof(g_mp_rename_help), "Renamed to %s.", tmp.name);
-            g_mp_pick = idx;
-            g_ival[IT_PRESET] = idx;
-            flog("/data/ps5-worker.txt", "presets: renamed %s to %s\n", g_mp[idx].file, tmp.name);
-        }
-        else
-        {
-            snprintf(g_mp_rename_help, sizeof(g_mp_rename_help), "Could not rename %s.\nIs /data writable?",
-                     g_mp[idx].name);
-        }
-    }
-    else if (cancel)
-        snprintf(g_mp_rename_help, sizeof(g_mp_rename_help), "Rename cancelled.");
-    else
-        snprintf(g_mp_rename_help, sizeof(g_mp_rename_help), "The keyboard did not return a name.");
-    g_mp_rename_wait = 0;
-    g_mp_rename_at = -1;
-    mpad_lock();
-    menu_refresh();
-    mpad_unlock();
-}
-
 /* ---- the rows <-> the switches ---- */
 /* Mode from the frame-generation, frame-rate and 120 Hz switches */
 static int menu_mode_from_switches(void)
@@ -1404,19 +1226,10 @@ static void menu_input(uint32_t b, int lx, uint64_t now)
         else if (id == IT_DELETE_PRESET && (pressed & MB_CROSS))
         {
             const int pk = g_ival[IT_PRESET];
-            if (!g_mp_rename_wait && pk >= MP_BUILTIN && pk < g_mp_n)
+            if (pk >= MP_BUILTIN && pk < g_mp_n)
             {
                 g_mp_delete_at = pk;
                 g_mp_delete_req++;
-            }
-        }
-        else if (id == IT_RENAME_PRESET && (pressed & MB_CROSS))
-        {
-            const int pk = g_ival[IT_PRESET];
-            if (!g_mp_rename_wait && pk >= MP_BUILTIN && pk < g_mp_n)
-            {
-                g_mp_rename_at = pk;
-                g_mp_rename_req++;
             }
         }
         else if (id == IT_SAVE_THEME && (pressed & MB_CROSS))
@@ -2105,16 +1918,6 @@ static void menu_poll(void)
         menu_refresh();
         mpad_unlock();
     }
-    const uint32_t ren = g_mp_rename_req;
-    if (ren != g_mp_rename_done)
-    {
-        g_mp_rename_done = ren;
-        mpad_lock();
-        mp_rename_request(g_mp_rename_at);
-        menu_refresh();
-        mpad_unlock();
-    }
-    mp_rename_poll();
     const uint32_t v = g_menu_values;
     const uint32_t mtv = g_mt_values;
     if (mtv != g_mt_values_applied)

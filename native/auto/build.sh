@@ -24,6 +24,6 @@ fi
 B=/tmp/ps5-fg-auto; mkdir -p "$B"; cp "$PAYLOAD" "$B/payload.elf"
 rm -f "$HERE/$OUT"
 "$SDK/bin/prospero-clang" -Wall -Wextra -Werror -O2 -DPAYLOAD_ELF="\"$B/payload.elf\"" -o "$HERE/$OUT" \
-  "$HERE/ps5fg_auto.c" -lSceImeDialog 2>&1 | grep -v 'no version information' || true
+  "$HERE/ps5fg_auto.c" 2>&1 | grep -v 'no version information' || true
 test -s "$HERE/$OUT" || { echo "BUILD FAILED: $OUT"; exit 1; }
 echo "$OUT $(sha256sum "$HERE/$OUT" | cut -c1-8) ($(stat -c %s "$HERE/$OUT") bytes); payload $(basename "$PAYLOAD") $(sha256sum "$PAYLOAD" | cut -c1-8)"

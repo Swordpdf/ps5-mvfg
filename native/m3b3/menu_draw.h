@@ -91,7 +91,6 @@ enum
     IT_FONT_SIZE, /* -> the font size page */
     IT_PRESET_SETTINGS, /* -> the manage presets page */
     IT_DELETE_PRESET,
-    IT_RENAME_PRESET,
     IT_SAVE_THEME,
     IT_DELETE_THEME,
     IT_RESET_THEME,
@@ -252,9 +251,8 @@ static const md_item MD_IT[IT_COUNT] = {
     {"≋", "Selection", 2, {"GRADIENT", "SOLID"}, "The selected row: a blue gradient or one solid colour."},
     {"☀", "Colours", 0, {}, "Accent, navbar, selection, body, text and description colours."},
     {"✚", "Font size", 0, {}, "Option, footer, header and description text sizes."},
-    {"▦", "Manage presets", 0, {}, "Save, delete or rename your gameplay presets."},
+    {"▦", "Manage presets", 0, {}, "Save or delete your gameplay presets."},
     {"✕", "Delete preset", 0, {}, ""}, /* help from the preset state */
-    {"▤", "Rename preset", 0, {}, ""}, /* help from the preset state */
     {"✚", "Save as theme", 0, {}, ""}, /* help from the theme state */
     {"✕", "Delete theme", 0, {}, ""}, /* help from the theme state */
     {"↻", "Reset to Luxury", 0, {}, "Restore the built-in Luxury look."},

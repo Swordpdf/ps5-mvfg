@@ -177,9 +177,8 @@ static void preset_samples()
     row(0, IT_PRESET, 5, NAMES, "Yours, from /data/ps5-fg-presets/: MY PRESET 1.");
     row(1, IT_SAVE, 0, nullptr, "Saves these settings as a .txt file in /data/ps5-fg-presets/.");
     row(2, IT_DELETE_PRESET, 0, nullptr, "Deletes MY PRESET 1 from /data/ps5-fg-presets/.");
-    row(3, IT_RENAME_PRESET, 0, nullptr, "Opens the PS5 keyboard to rename MY PRESET 1.");
     g_md_rows[8][1].label = "Save current as preset";
-    g_md_rcount[8] = 4;
+    g_md_rcount[8] = 3;
 }
 
 static double ms_since(std::chrono::steady_clock::time_point t0)
