@@ -370,6 +370,8 @@ static inline md_theme md_theme_default()
     return t;
 }
 static const float MD_TEXT_SCALES[4] = {1.f, 0.9f, 1.16f, 1.30f};
+static const float MD_FOOT_SCALES[4] = {1.16f, 1.f, 1.30f, 1.42f};
+static const float MD_DESC_SCALES[4] = {1.16f, 1.f, 1.30f, 1.42f};
 struct md_view
 {
     int page; /* 0 main, 1 tuning, 2 game patches, 3 your XML patches, 4 menu settings, 5 colours */
@@ -1012,7 +1014,7 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
                                : 0;
     /* the panel top is anchored to a full page: choosing a row must not move the menu */
     const float desc_line_h = 34.f * th.desc_scale;
-    const float desc_max = desc_gap + desc_line + desc_gap + (14.f + 4.f * 34.f * MD_TEXT_SCALES[3] + 14.f);
+    const float desc_max = desc_gap + desc_line + desc_gap + (14.f + 4.f * 34.f * MD_DESC_SCALES[3] + 14.f);
     const float desc_h = nhelp ? 14.f + (float)nhelp * desc_line_h + 14.f : 0.f;
     g_md_scale = 1.f;
     const float list_h = (float)count * row_h;

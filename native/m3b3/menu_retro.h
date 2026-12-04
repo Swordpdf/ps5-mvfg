@@ -100,9 +100,7 @@ static void md_render_retro(uint16_t *cv, const md_view &v)
     if (count > MD_MAX_ITEMS)
         count = MD_MAX_ITEMS;
     const float desc_scale = v.theme.desc_scale;
-    const float row_h = count > 7 ? (desc_scale > 1.2f ? 72.f : 78.f)
-                        : count > 6 ? (desc_scale > 1.2f ? 80.f : 90.f)
-                                    : (float)MD_ROW_H;
+    const float row_h = count > 7 ? 72.f : count > 6 ? 80.f : count > 5 ? 90.f : (float)MD_ROW_H;
     g_md_scale = v.theme.opt_scale;
     for (int i = 0; i < count; i++)
     {

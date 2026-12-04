@@ -407,9 +407,9 @@ static md_theme mt_theme(void)
     t.header = g_ival[IT_HEADER] == 0;
     t.style = g_mt_style;
     t.opt_scale = MD_TEXT_SCALES[g_ival[IT_OPT_SIZE] & 3];
-    t.foot_scale = MD_TEXT_SCALES[g_ival[IT_FOOT_SIZE] & 3];
+    t.foot_scale = MD_FOOT_SCALES[g_ival[IT_FOOT_SIZE] & 3];
     t.head_scale = MD_TEXT_SCALES[g_ival[IT_HEAD_SIZE] & 3];
-    t.desc_scale = MD_TEXT_SCALES[g_ival[IT_DESC_SIZE] & 3];
+    t.desc_scale = MD_DESC_SCALES[g_ival[IT_DESC_SIZE] & 3];
     return t;
 }
 static void mt_apply(int idx)
