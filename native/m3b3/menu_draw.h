@@ -233,7 +233,7 @@ static const char *const MD_RENDER_OFF_HELP =
     "Upscaler OFF: the game renders as it launched. Pick\nGAME TAA above to change the render resolution.";
 #define MD_PAGES 11    /* 0 main, 1 tuning, 2 patches, 3 XML, 4 upscaling, 5 settings, 6 colours, 7 font, 8 layout, 9 themes, 10 banner */
 #define MD_MAX_ITEMS 20 /* rows a page can hold; the layout page is the longest */
-#define MD_MAX_VALS 20
+#define MD_MAX_VALS 32
 
 /* the layout values are stored as thousandths so a theme file stays plain integers */
 #define MD_LAY_DIV 1000
@@ -559,7 +559,7 @@ static inline int md_row_of(int page, int id)
 }
 
 /* what one picture of the menu shows */
-#define MD_COLOR_COUNT 19
+#define MD_COLOR_COUNT 28
 enum
 {
     MD_ACCENT,
@@ -690,6 +690,9 @@ static const md_color MD_COLORS[MD_COLOR_COUNT] = {
     {"GREY", {140, 150, 165}},    {"BLACK", {8, 10, 14}},       {"NAVY", {0, 92, 150}},
     {"DARK BLUE", {9, 34, 119}},  {"NEON CYAN", {46, 230, 255}}, {"BODY TOP", {27, 15, 51}},
     {"BODY BOTTOM", {10, 18, 34}},
+    {"NEON BLUE", {40, 110, 255}},    {"NEON GREEN", {40, 255, 110}},  {"NEON LIME", {170, 255, 55}},
+    {"NEON YELLOW", {255, 235, 50}},  {"NEON ORANGE", {255, 140, 25}}, {"NEON RED", {255, 50, 65}},
+    {"NEON PINK", {255, 55, 180}},    {"NEON MAGENTA", {255, 40, 225}}, {"NEON PURPLE", {170, 70, 255}},
 };
 
 static inline float md_clip01(float v)
