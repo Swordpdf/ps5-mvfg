@@ -261,7 +261,7 @@ static void mt_migrate_layout(int16_t *v)
     if (x0 > MD_W - w)
         x0 = MD_W - w;
     const float left = (float)MD_TX0 * MD_TILE + x0;
-    const float top = (float)MD_TY0 * MD_TILE + (float)v[IT_LAY_Y] / MD_LAY_DIV * MD_H;
+    const float top = (float)MD_TY0 * MD_TILE + (float)v[IT_LAY_Y] / MD_LAY_DIV * MD_LAY_H;
     int nx;
     if (a == MD_ANCHOR_LEFT)
         nx = (int)(left / MD_SCREEN_W * MD_LAY_DIV + 0.5f);
@@ -372,7 +372,7 @@ static void mt_load(void)
         g_mt_style = 0;
     }
     g_ival[IT_THEME] = g_mt_custom ? g_mt_n : (g_mt_pick >= 0 ? g_mt_pick : 0);
-    flog("/data/ps5-worker.txt", "menu: theme %s, %d of yours from %s\n",
+    flog("/data/ps5-framegen-logs/ps5-worker.txt", "menu: theme %s, %d of yours from %s\n",
          g_mt_custom ? "CUSTOM" : g_mt_pick >= 0 && g_mt_pick < g_mt_n ? g_mt[g_mt_pick].name : "LUXURY",
          g_mt_n - 2, got >= 0 ? MT_LIST : "nowhere (no themes yet)");
 }
@@ -445,7 +445,7 @@ static void mt_save(void)
     g_mt_values++;
     snprintf(g_mt_save_help, sizeof(g_mt_save_help), "Saved as /data/ps5-fg-menu-themes/%s:\nthe Theme row has it as %s.",
              file, p.name);
-    flog("/data/ps5-worker.txt", "menu: theme saved %s (%s)\n", path, p.name);
+    flog("/data/ps5-framegen-logs/ps5-worker.txt", "menu: theme saved %s (%s)\n", path, p.name);
 }
 static void mt_delete(void)
 {
@@ -480,7 +480,7 @@ static void mt_delete(void)
     g_mt_style = g_mt[fallback].style;
     g_ival[IT_THEME] = fallback;
     g_mt_values++;
-    flog("/data/ps5-worker.txt", "menu: theme deleted %s\n", path);
+    flog("/data/ps5-framegen-logs/ps5-worker.txt", "menu: theme deleted %s\n", path);
 }
 
 static md_theme mt_theme(void)
@@ -612,29 +612,29 @@ static void mt_build_pages(void)
                  g_mt[g_mt_pick].name, g_mt_style == 1 ? "RETRO" : "LUXURY");
 
     int r = 0;
-    row(4, r++, IT_THEME, tn, names, mt_help());
+    row(5, r++, IT_THEME, tn, names, mt_help());
     if (g_mt_style != 1)
-        row(4, r++, IT_LAYOUT, 0, nullptr, MD_IT[IT_LAYOUT].help);
+        row(5, r++, IT_LAYOUT, 0, nullptr, MD_IT[IT_LAYOUT].help);
     if (g_mt_style == 1) /* Retro has no header image, selection gradient or icon toggle of its own */
     {
-        row(4, r++, IT_COLOURS, 0, nullptr, MD_IT[IT_COLOURS].help);
-        row(4, r++, IT_FONT_SIZE, 0, nullptr, MD_IT[IT_FONT_SIZE].help);
-        row(4, r++, IT_THEME_SETTINGS, 0, nullptr, MD_IT[IT_THEME_SETTINGS].help);
-        row(4, r, IT_RESET_THEME, 0, nullptr, "Restore the built-in Retro look.");
-        g_md_rows[4][r].label = "Reset to Retro";
-        g_md_rcount[4] = r + 1;
+        row(5, r++, IT_COLOURS, 0, nullptr, MD_IT[IT_COLOURS].help);
+        row(5, r++, IT_FONT_SIZE, 0, nullptr, MD_IT[IT_FONT_SIZE].help);
+        row(5, r++, IT_THEME_SETTINGS, 0, nullptr, MD_IT[IT_THEME_SETTINGS].help);
+        row(5, r, IT_RESET_THEME, 0, nullptr, "Restore the built-in Retro look.");
+        g_md_rows[5][r].label = "Reset to Retro";
+        g_md_rcount[5] = r + 1;
     }
     else
     {
-        row(4, r++, IT_ICONS, 2, MD_IT[IT_ICONS].vals, MD_IT[IT_ICONS].help);
-        row(4, r++, IT_HEADER, 2, MD_IT[IT_HEADER].vals, MD_IT[IT_HEADER].help);
-        row(4, r++, IT_GRADIENT, 2, MD_IT[IT_GRADIENT].vals, MD_IT[IT_GRADIENT].help);
-        row(4, r++, IT_COLOURS, 0, nullptr, MD_IT[IT_COLOURS].help);
-        row(4, r++, IT_FONT_SIZE, 0, nullptr, MD_IT[IT_FONT_SIZE].help);
-        row(4, r++, IT_THEME_SETTINGS, 0, nullptr, MD_IT[IT_THEME_SETTINGS].help);
-        row(4, r, IT_RESET_THEME, 0, nullptr, "Restore the built-in Luxury look.");
-        g_md_rows[4][r].label = "Reset to Luxury";
-        g_md_rcount[4] = r + 1;
+        row(5, r++, IT_ICONS, 2, MD_IT[IT_ICONS].vals, MD_IT[IT_ICONS].help);
+        row(5, r++, IT_HEADER, 2, MD_IT[IT_HEADER].vals, MD_IT[IT_HEADER].help);
+        row(5, r++, IT_GRADIENT, 2, MD_IT[IT_GRADIENT].vals, MD_IT[IT_GRADIENT].help);
+        row(5, r++, IT_COLOURS, 0, nullptr, MD_IT[IT_COLOURS].help);
+        row(5, r++, IT_FONT_SIZE, 0, nullptr, MD_IT[IT_FONT_SIZE].help);
+        row(5, r++, IT_THEME_SETTINGS, 0, nullptr, MD_IT[IT_THEME_SETTINGS].help);
+        row(5, r, IT_RESET_THEME, 0, nullptr, "Restore the built-in Luxury look.");
+        g_md_rows[5][r].label = "Reset to Luxury";
+        g_md_rcount[5] = r + 1;
     }
 
     const char *cn[MD_MAX_VALS] = {};
@@ -645,8 +645,8 @@ static void mt_build_pages(void)
                                 IT_R_BODY1,   IT_R_GLOW,    IT_R_TEXT};
     const int *cols = g_mt_style == 1 ? RCOLS : ACOLS;
     for (int i = 0; i < 7; i++)
-        row(5, i, cols[i], MD_COLOR_COUNT, cn, MD_IT[cols[i]].help);
-    g_md_rcount[5] = 7;
+        row(6, i, cols[i], MD_COLOR_COUNT, cn, MD_IT[cols[i]].help);
+    g_md_rcount[6] = 7;
 
     static const char *const SIZES[4] = {"DEFAULT", "SMALL", "MEDIUM", "LARGE"};
     static const char *const SIZES5[5] = {"DEFAULT", "SMALL", "MEDIUM", "LARGE", "CUSTOM"};
@@ -654,42 +654,42 @@ static void mt_build_pages(void)
     if (g_ival[IT_FOOT_SIZE] != all_size || g_ival[IT_HEAD_SIZE] != all_size || g_ival[IT_DESC_SIZE] != all_size)
         all_size = 4;
     g_ival[IT_SIZE_PRESET] = all_size;
-    row(6, 0, IT_SIZE_PRESET, 4, SIZES5, MD_IT[IT_SIZE_PRESET].help);
-    g_md_rows[6][0].vals[4] = "CUSTOM";
-    row(6, 1, IT_OPT_SIZE, 4, SIZES, MD_IT[IT_OPT_SIZE].help);
-    row(6, 2, IT_FOOT_SIZE, 4, SIZES, MD_IT[IT_FOOT_SIZE].help);
-    row(6, 3, IT_HEAD_SIZE, 4, SIZES, MD_IT[IT_HEAD_SIZE].help);
-    row(6, 4, IT_DESC_SIZE, 4, SIZES, MD_IT[IT_DESC_SIZE].help);
-    g_md_rcount[6] = 5;
+    row(7, 0, IT_SIZE_PRESET, 4, SIZES5, MD_IT[IT_SIZE_PRESET].help);
+    g_md_rows[7][0].vals[4] = "CUSTOM";
+    row(7, 1, IT_OPT_SIZE, 4, SIZES, MD_IT[IT_OPT_SIZE].help);
+    row(7, 2, IT_FOOT_SIZE, 4, SIZES, MD_IT[IT_FOOT_SIZE].help);
+    row(7, 3, IT_HEAD_SIZE, 4, SIZES, MD_IT[IT_HEAD_SIZE].help);
+    row(7, 4, IT_DESC_SIZE, 4, SIZES, MD_IT[IT_DESC_SIZE].help);
+    g_md_rcount[7] = 5;
 
     static const char *const ANCHORS[3] = {"LEFT", "CENTER", "RIGHT"};
     static const char *const MENU_SIZES[3] = {"SMALL", "MEDIUM", "LARGE"};
-    row(7, 0, IT_LAY_ANCHOR, 3, ANCHORS, MD_IT[IT_LAY_ANCHOR].help);
-    row(7, 1, IT_LAY_X, 0, nullptr, MD_IT[IT_LAY_X].help);
-    row(7, 2, IT_LAY_Y, 0, nullptr, MD_IT[IT_LAY_Y].help);
-    row(7, 3, IT_LAY_W, 0, nullptr, MD_IT[IT_LAY_W].help);
-    row(7, 4, IT_LAY_SIZE, 3, MENU_SIZES, MD_IT[IT_LAY_SIZE].help);
-    row(7, 5, IT_LAY_ROWS, 0, nullptr, MD_IT[IT_LAY_ROWS].help);
-    row(7, 6, IT_LAY_ROW_H, 0, nullptr, MD_IT[IT_LAY_ROW_H].help);
-    row(7, 7, IT_LAY_HEAD_H, 0, nullptr, MD_IT[IT_LAY_HEAD_H].help);
-    row(7, 8, IT_LAY_STRIP_H, 0, nullptr, MD_IT[IT_LAY_STRIP_H].help);
-    row(7, 9, IT_LAY_PAD, 0, nullptr, MD_IT[IT_LAY_PAD].help);
-    row(7, 10, IT_LAY_RESET_POS, 0, nullptr, MD_IT[IT_LAY_RESET_POS].help);
-    row(7, 11, IT_LAY_RESET_SIZE, 0, nullptr, MD_IT[IT_LAY_RESET_SIZE].help);
-    g_md_rcount[7] = 12;
+    row(8, 0, IT_LAY_ANCHOR, 3, ANCHORS, MD_IT[IT_LAY_ANCHOR].help);
+    row(8, 1, IT_LAY_X, 0, nullptr, MD_IT[IT_LAY_X].help);
+    row(8, 2, IT_LAY_Y, 0, nullptr, MD_IT[IT_LAY_Y].help);
+    row(8, 3, IT_LAY_W, 0, nullptr, MD_IT[IT_LAY_W].help);
+    row(8, 4, IT_LAY_SIZE, 3, MENU_SIZES, MD_IT[IT_LAY_SIZE].help);
+    row(8, 5, IT_LAY_ROWS, 0, nullptr, MD_IT[IT_LAY_ROWS].help);
+    row(8, 6, IT_LAY_ROW_H, 0, nullptr, MD_IT[IT_LAY_ROW_H].help);
+    row(8, 7, IT_LAY_HEAD_H, 0, nullptr, MD_IT[IT_LAY_HEAD_H].help);
+    row(8, 8, IT_LAY_STRIP_H, 0, nullptr, MD_IT[IT_LAY_STRIP_H].help);
+    row(8, 9, IT_LAY_PAD, 0, nullptr, MD_IT[IT_LAY_PAD].help);
+    row(8, 10, IT_LAY_RESET_POS, 0, nullptr, MD_IT[IT_LAY_RESET_POS].help);
+    row(8, 11, IT_LAY_RESET_SIZE, 0, nullptr, MD_IT[IT_LAY_RESET_SIZE].help);
+    g_md_rcount[8] = 12;
 
     /* page 8: save and delete the player's menu themes */
-    g_md_rows[8][0] = g_md_rows[4][0];
-    g_md_rowid[8][0] = IT_THEME;
-    row(8, 1, IT_SAVE_THEME, 0, nullptr, g_mt_save_help);
-    g_md_rows[8][1].label = "Save current as theme";
+    g_md_rows[9][0] = g_md_rows[5][0];
+    g_md_rowid[9][0] = IT_THEME;
+    row(9, 1, IT_SAVE_THEME, 0, nullptr, g_mt_save_help);
+    g_md_rows[9][1].label = "Save current as theme";
     if (can_delete)
-        row(8, 2, IT_DELETE_THEME, 0, nullptr, g_mt_delete_help);
+        row(9, 2, IT_DELETE_THEME, 0, nullptr, g_mt_delete_help);
     else
     {
-        row(8, 2, IT_DELETE_THEME, 0, nullptr, "Select one of your saved themes on the Theme row first.");
-        g_md_rows[8][2].info = true;
+        row(9, 2, IT_DELETE_THEME, 0, nullptr, "Select one of your saved themes on the Theme row first.");
+        g_md_rows[9][2].info = true;
     }
-    g_md_rcount[8] = 3;
+    g_md_rcount[9] = 3;
 }
 
