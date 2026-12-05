@@ -144,6 +144,8 @@ enum
     IT_BANNER_SUB,
     IT_BANNER_GLOW,
     IT_BANNER_GLOWCOL,
+    IT_BANNER_ANIM_TITLE,
+    IT_BANNER_ANIM_SUB,
     IT_BANNER_TINT,
     IT_BANNER_DARKEN,
     IT_BANNER_RESET,
@@ -273,6 +275,19 @@ struct md_item
     bool greyed = false;           /* shown, not changeable now (help says why) */
 };
 static const char *const MD_GEN_NAMES[3] = {"MOTION", "LSFG", "FSR3"};
+enum
+{
+    MD_ANIM_OFF = 0,
+    MD_ANIM_WAVE,
+    MD_ANIM_PULSE,
+    MD_ANIM_RAINBOW,
+    MD_ANIM_TWO_TONE,
+    MD_ANIM_COUNT
+};
+static inline bool md_anim_moving(int a)
+{
+    return a == MD_ANIM_WAVE || a == MD_ANIM_PULSE || a == MD_ANIM_RAINBOW;
+}
 static const md_item MD_IT[IT_COUNT] = {
     {"★", "Preset", 0, {}, ""}, /* values and help from md_state: the built-in presets and the players' own */
     {"⚡", "Mode", 5, {"40→120", "60→120", "30→60", "UNLOCKED", "OFF", "OTHER"}, ""}, /* help: MD_MODE_HELP */
@@ -373,6 +388,10 @@ static const md_item MD_IT[IT_COUNT] = {
     {"▤", "Subtitle", 2, {"ON", "OFF"}, "Show PS5-MVFG under the title."},
     {"☀", "Text glow", 0, {}, "How strong the halo around the banner text is.\n0 turns it off; Glow colour sets its colour.", false, true, 0, 100, 1, 1},
     {"☀", "Glow colour", 0, {}, "The halo's colour. ACCENT follows the theme accent."},
+    {"≋", "Title animation", 5, {"OFF", "WAVE", "PULSE", "RAINBOW", "TWO TONE"},
+     "FRAME GEN: WAVE, PULSE, RAINBOW or TWO TONE.\nTWO TONE alternates with Glow colour."},
+    {"≋", "Subtitle animation", 5, {"OFF", "WAVE", "PULSE", "RAINBOW", "TWO TONE"},
+     "PS5-MVFG: WAVE, PULSE, RAINBOW or TWO TONE.\nTWO TONE alternates with Glow colour."},
     {"☀", "Tint", 0, {}, "Blends a palette colour over the banner image."},
     {"▤", "Darken", 0, {}, "Darkens the banner image behind the text.", false, true, 0, 100, 1, 1},
     {"↻", "Reset banner", 0, {}, "Restores the banner's default look."},
@@ -616,6 +635,7 @@ struct md_theme
     md_layout layout;
     int banner_title_align, banner_sub_align, banner_subtitle;
     int banner_glow, banner_glow_col, banner_tint, banner_darken;
+    int banner_anim_title, banner_anim_sub;
 };
 static inline md_theme md_theme_default()
 {
@@ -641,6 +661,7 @@ static inline md_theme md_theme_default()
     t.banner_title_align = t.banner_sub_align = 1;
     t.banner_subtitle = 1;
     t.banner_glow = t.banner_glow_col = t.banner_tint = t.banner_darken = 0;
+    t.banner_anim_title = t.banner_anim_sub = MD_ANIM_OFF;
     return t;
 }
 static const float MD_TEXT_SCALES[4] = {1.f, 0.9f, 1.16f, 1.30f};
@@ -654,6 +675,7 @@ struct md_view
     int vals[MD_MAX_ITEMS]; /* the page's values, a row each */
     int real_fps, gen_fps;  /* < 0: still measuring */
     bool hdr;
+    float anim; /* seconds the menu has been open, for the banner animations */
     md_theme theme;
 };
 /* the tile window the last render used: the compositor blends the picture there (menu.inc) */
@@ -1171,12 +1193,33 @@ static float md_vcenter_glyph(int font, uint32_t cp, float cy)
         return md_vcenter(font, cy);
     return cy - (float)g->yoff * g_md_scale - (float)g->h * 0.5f * g_md_scale + 0.5f;
 }
-static float md_text_shadow(uint16_t *cv, int font, float x, float y, const char *s, md_rgb k, float sp)
+/* a sine of t turns (1.0 = a full cycle), a 32-entry table and a line between its neighbours */
+static float md_sin01(float t)
 {
-    g_md_text_a = 0.55f;
-    md_text(cv, font, x + 2.f, y + 2.f, s, md_rgb{0, 0, 0}, sp);
-    g_md_text_a = 1.f;
-    return md_text(cv, font, x, y, s, k, sp);
+    static const float s[32] = {0.f,       0.19509f,  0.38268f,  0.55557f,  0.70711f,  0.83147f,  0.92388f,
+                                0.98079f,  1.f,       0.98079f,  0.92388f,  0.83147f,  0.70711f,  0.55557f,
+                                0.38268f,  0.19509f,  0.f,       -0.19509f, -0.38268f, -0.55557f, -0.70711f,
+                                -0.83147f, -0.92388f, -0.98079f, -1.f,      -0.98079f, -0.92388f, -0.83147f,
+                                -0.70711f, -0.55557f, -0.38268f, -0.19509f};
+    t -= (float)(int)t;
+    if (t < 0.f)
+        t += 1.f;
+    const float x = t * 32.f;
+    const int i = (int)x & 31;
+    const float f = x - (float)(int)x;
+    return s[i] + (s[(i + 1) & 31] - s[i]) * f;
+}
+/* the rainbow at t turns: red -> yellow -> green -> cyan -> blue -> magenta -> red */
+static md_rgb md_rainbow01(float t)
+{
+    static const md_rgb stops[6] = {{255, 65, 65},  {255, 220, 50}, {65, 255, 105},
+                                    {45, 225, 255}, {80, 110, 255}, {240, 65, 225}};
+    t -= (float)(int)t;
+    if (t < 0.f)
+        t += 1.f;
+    const float x = t * 6.f;
+    const int i = (int)x;
+    return md_mix(stops[i % 6], stops[(i + 1) % 6], x - (float)i);
 }
 static float md_text_glow(uint16_t *cv, int font, float x, float y, const char *s, md_rgb k, md_rgb glow_col,
                           float sp, float glow)
@@ -1210,6 +1253,64 @@ static float md_text_glow(uint16_t *cv, int font, float x, float y, const char *
     }
     return md_text(cv, font, x, y, s, k, sp);
 }
+static float md_text_anim(uint16_t *cv, int font, float x, float y, const char *s, md_rgb k, md_rgb glow_col,
+                          float sp, float glow, int anim, float t, float amp)
+{
+    const float max_r = (4.f + 12.f * glow) * g_md_scale;
+    const float rings[3] = {0.45f, 0.72f, 1.f};
+    const float alphas[3] = {0.075f + 0.075f * glow, 0.06f + 0.055f * glow, 0.045f + 0.035f * glow};
+    const float dir[8][2] = {{1.f, 0.f},
+                             {0.7071f, 0.7071f},
+                             {0.f, 1.f},
+                             {-0.7071f, 0.7071f},
+                             {-1.f, 0.f},
+                             {-0.7071f, -0.7071f},
+                             {0.f, -1.f},
+                             {0.7071f, -0.7071f}};
+    float pen = x;
+    int idx = 0, tone = 0;
+    while (*s && *s != '\n')
+    {
+        const mf_glyph *g = md_glyph(font, md_utf8(s));
+        if (!g)
+            continue;
+        float dy = 0.f;
+        md_rgb c = k, gc = glow_col;
+        if (anim == MD_ANIM_WAVE)
+            dy = amp * g_md_scale * md_sin01(t * 0.55f + (float)idx * 0.09f);
+        else if (anim == MD_ANIM_RAINBOW)
+        {
+            c = md_rainbow01(t * 0.13f + (float)idx * 0.06f);
+            gc = c;
+        }
+        else if (anim == MD_ANIM_TWO_TONE && (tone & 1))
+            c = glow_col;
+        const float gy = y + dy;
+        g_md_text_a = 0.55f;
+        md_glyph_blit(cv, g, (int)(pen + 2.5f), (int)(gy + 2.5f), md_rgb{0, 0, 0}, MD_PLAIN);
+        g_md_text_a = 1.f;
+        if (glow > 0.f)
+        {
+            const float save = g_md_text_a;
+            for (int ring = 0; ring < 3; ring++)
+            {
+                const float r = max_r * rings[ring];
+                g_md_text_a = alphas[ring];
+                for (int i = 0; i < 8; i++)
+                    md_glyph_blit(cv, g, (int)(pen + dir[i][0] * r + 0.5f), (int)(gy + dir[i][1] * r + 0.5f), gc,
+                                  MD_PLAIN);
+            }
+            g_md_text_a = save;
+        }
+        if (g->w)
+            md_glyph_blit(cv, g, (int)(pen + 0.5f), (int)(gy + 0.5f), c, MD_PLAIN);
+        pen += (g->adv + sp) * g_md_scale;
+        idx++;
+        if (g->w)
+            tone++;
+    }
+    return pen;
+}
 static float md_banner_text_x(float x0, float panel_w, float pad, float tw, int align)
 {
     if (align == 0)
@@ -1217,6 +1318,26 @@ static float md_banner_text_x(float x0, float panel_w, float pad, float tw, int 
     if (align == 2)
         return x0 + panel_w - pad - tw;
     return x0 + (panel_w - tw) * 0.5f;
+}
+static void md_banner_line(uint16_t *cv, int font, const char *s, float x0, float panel_w, float pad, int align,
+                           float y, float sp, md_rgb text, md_rgb glow_col, float glow, int anim, float t,
+                           float amp, float scale)
+{
+    float line_scale = scale, line_glow = glow;
+    if (anim == MD_ANIM_PULSE)
+    {
+        const float pulse = 0.5f + 0.5f * md_sin01(t * 0.9f);
+        line_scale = scale * (1.f + 0.055f * pulse);
+        line_glow = glow * (0.7f + 0.3f * pulse);
+    }
+    g_md_scale = line_scale;
+    const float w = md_text_w(font, s, sp);
+    const float x = md_banner_text_x(x0, panel_w, pad, w, align);
+    const float cy = md_vcenter(font, y);
+    if (anim == MD_ANIM_WAVE || anim == MD_ANIM_RAINBOW || anim == MD_ANIM_TWO_TONE)
+        md_text_anim(cv, font, x, cy, s, text, glow_col, sp, line_glow, anim, t, amp);
+    else
+        md_text_glow(cv, font, x, cy, s, text, glow_col, sp, line_glow);
 }
 
 static void md_checkbox(uint16_t *cv, float x, float y, bool on, md_rgb k, float s = 1.f)
@@ -1513,18 +1634,15 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
         md_rgb glow_col = accent;
         if (th.banner_glow_col > 0 && th.banner_glow_col <= MD_COLOR_COUNT)
             glow_col = MD_COLORS[th.banner_glow_col - 1].rgb;
-        const char *title = "FRAME GEN";
-        const float tw = md_text_w(MF_TITLE, title, 0.f);
+        const float t = v.anim;
         const float ty = top + header_h * (72.f / (float)AC_HDR_H);
-        md_text_glow(cv, MF_TITLE, md_banner_text_x(x0, panel_w, pad, tw, ta), md_vcenter(MF_TITLE, ty), title, text,
-                     glow_col, 0.f, glow);
+        md_banner_line(cv, MF_TITLE, "FRAME GEN", x0, panel_w, pad, ta, ty, 0.f, text, glow_col, glow,
+                       th.banner_anim_title, t, 7.f, menu_scale);
         if (th.banner_subtitle)
         {
-            const char *sub = "PS5-MVFG";
-            const float sw = md_text_w(MF_SUB, sub, 4.f);
             const float sy = top + header_h * (150.f / (float)AC_HDR_H);
-            md_text_glow(cv, MF_SUB, md_banner_text_x(x0, panel_w, pad, sw, sa), md_vcenter(MF_SUB, sy), sub, text,
-                         glow_col, 4.f, glow);
+            md_banner_line(cv, MF_SUB, "PS5-MVFG", x0, panel_w, pad, sa, sy, 4.f, text, glow_col, glow,
+                           th.banner_anim_sub, t, 3.5f, menu_scale);
         }
     }
     g_md_scale = 1.f;

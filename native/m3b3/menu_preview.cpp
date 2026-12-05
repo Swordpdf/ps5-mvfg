@@ -235,10 +235,12 @@ static void banner_samples()
     row(3, IT_BANNER_SUB, 2, ONOFF);
     row(4, IT_BANNER_GLOW, 0, nullptr);
     row(5, IT_BANNER_GLOWCOL, MD_COLOR_COUNT + 1, GLOWCOL);
-    row(6, IT_BANNER_TINT, MD_COLOR_COUNT + 1, TINT);
-    row(7, IT_BANNER_DARKEN, 0, nullptr);
-    row(8, IT_BANNER_RESET, 0, nullptr);
-    g_md_rcount[10] = 9;
+    row(6, IT_BANNER_ANIM_TITLE, 5, MD_IT[IT_BANNER_ANIM_TITLE].vals);
+    row(7, IT_BANNER_ANIM_SUB, 5, MD_IT[IT_BANNER_ANIM_SUB].vals);
+    row(8, IT_BANNER_TINT, MD_COLOR_COUNT + 1, TINT);
+    row(9, IT_BANNER_DARKEN, 0, nullptr);
+    row(10, IT_BANNER_RESET, 0, nullptr);
+    g_md_rcount[10] = 11;
 }
 
 static double ms_since(std::chrono::steady_clock::time_point t0)
@@ -278,6 +280,7 @@ int main(int argc, char **argv)
     ival[IT_LAY_PAD] = MD_LAY_DEF_PAD;
     ival[IT_BANNER_TITLE_ALIGN] = 1, ival[IT_BANNER_SUB_ALIGN] = 1, ival[IT_BANNER_SUB] = 0;
     ival[IT_BANNER_GLOW] = 0, ival[IT_BANNER_GLOWCOL] = 0;
+    ival[IT_BANNER_ANIM_TITLE] = MD_ANIM_OFF, ival[IT_BANNER_ANIM_SUB] = MD_ANIM_OFF;
     ival[IT_BANNER_TINT] = 0, ival[IT_BANNER_DARKEN] = 0;
     for (int i = 0; i < IT_COUNT && argv[3][i]; i++)
         if (argv[3][i] >= '0' && argv[3][i] <= '9')
@@ -306,6 +309,8 @@ int main(int argc, char **argv)
     th.banner_subtitle = ival[IT_BANNER_SUB] == 0;
     th.banner_glow = ival[IT_BANNER_GLOW];
     th.banner_glow_col = ival[IT_BANNER_GLOWCOL];
+    th.banner_anim_title = ival[IT_BANNER_ANIM_TITLE];
+    th.banner_anim_sub = ival[IT_BANNER_ANIM_SUB];
     th.banner_tint = ival[IT_BANNER_TINT];
     th.banner_darken = ival[IT_BANNER_DARKEN];
     th.style = argc > 9 ? atoi(argv[9]) : 0;
@@ -326,6 +331,7 @@ int main(int argc, char **argv)
     for (int i = 0; i < count; i++)
         v.vals[i] = v.page == 3 ? (i == 0 || i == 4) : ival[g_md_rowid[v.page][i]];
     v.real_fps = 40, v.gen_fps = 80;
+    v.anim = getenv("MD_ANIM_T") ? (float)atof(getenv("MD_ANIM_T")) : 0.35f;
 
     /* the help lines must fit between the panel's margins: every item's, every value's */
     auto check = [](const char *what, int i, const char *h) {

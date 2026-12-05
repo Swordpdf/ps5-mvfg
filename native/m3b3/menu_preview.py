@@ -7,7 +7,8 @@ numpy):
         [style: 0 Aera, 1 Retro]
 Writes <out-prefix>-sdr.png, -hdr.png (1920 x 1080) and -sdr-crop.png, -hdr-crop.png (the menu at full size).
 MD_DEFS (environment) adds compiler definitions, e.g. MD_DEFS='-DMD_VERSION="V0.9"' for pictures without the TEST label;
-MD_PRO=1 / MD_PRO_TAA=1 draw a PS5 Pro's Upscaling page (menu_preview.cpp)."""
+MD_PRO=1 / MD_PRO_TAA=1 draw a PS5 Pro's Upscaling page (menu_preview.cpp). MD_ANIM_T=<seconds> sets the banner
+animation time for a still preview (default 0.35)."""
 import os
 import subprocess
 import sys

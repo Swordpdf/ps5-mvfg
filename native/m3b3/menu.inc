@@ -19,7 +19,8 @@
  * when they match none, STOCK at the shipped defaults.
  * Drawing: a low-priority thread renders the menu when something on it changes (md_render, ~20-40 ms) and converts it
  * into the display format (md_convert) in one of two buffers; the present thread blends the finished one into every
- * frame it shows, during the copy show() makes anyway (md_copy_frame: up to 96 tiles blended, the rest copied).
+ * frame it shows, during the copy show() makes anyway (md_copy_frame: up to 96 tiles blended, the rest copied). While
+ * a banner animation runs it also redraws at 20 fps.
  * The stats overlay (top left, small text: real / total fps, CPU and GPU temperature, CPU use, GPU clock, fan) is a
  * second picture the same way, drawn into every shown frame while /data/ps5-fg-stats is on (Game patches: Overlay).
  * Memory: ~32 MiB of CPU-mapped memory from the driver's pool, taken at bring-up (menu_alloc_vma, lsfg_test.cpp) - the
@@ -42,6 +43,7 @@
 #define MB_TOUCHPAD 0x100000u
 #define MENU_COMBO (MB_L1 | MB_R1 | MB_TOUCHPAD)
 #define MENU_FRAME_BYTES (3840ull * 2176ull * 4ull) /* the layout menu_draw.h places its region in */
+#define MENU_ANIM_NS 50000000ull /* banner animations redraw at 20 fps */
 
 static void menu_refresh(void);
 static volatile int g_ival[IT_COUNT] = {}; /* every row's value (menu_draw.h IT_*) */
@@ -817,6 +819,8 @@ static bool menu_reset_value(int id)
     case IT_BANNER_SUB: return set(0);
     case IT_BANNER_GLOW: return set(0);
     case IT_BANNER_GLOWCOL: return set(0);
+    case IT_BANNER_ANIM_TITLE: return set(MD_ANIM_OFF);
+    case IT_BANNER_ANIM_SUB: return set(MD_ANIM_OFF);
     case IT_BANNER_TINT: return set(0);
     case IT_BANNER_DARKEN: return set(0);
     default: return false;
@@ -1976,6 +1980,7 @@ static void *menu_thread(void *arg)
     uint32_t drawn_change = 0, drawn_stat = 0, s_drawn_stat = 0;
     int drawn_hdr = -1, s_drawn_hdr = -1;
     uint64_t s_drawn_t = 0;
+    uint64_t anim_t0 = 0, drawn_anim = 0;
     for (;;)
     {
         /* the status banner: what to say now */
@@ -2042,6 +2047,13 @@ static void *menu_thread(void *arg)
         /* the stats overlay: once a second (new fps, new readings), or when the format changes */
         const uint32_t st = g_mstat_seq;
         const uint64_t now = tsc();
+        if (!open)
+            anim_t0 = drawn_anim = 0;
+        else if (!anim_t0)
+            anim_t0 = now;
+        const int anim_title = g_ival[IT_BANNER_ANIM_TITLE], anim_sub = g_ival[IT_BANNER_ANIM_SUB];
+        const bool anim_on = open && g_mt_style == 0 && (md_anim_moving(anim_title) || md_anim_moving(anim_sub));
+        const bool anim_due = anim_on && (drawn_anim == 0 || TSC_NS(drawn_anim, now) >= MENU_ANIM_NS);
         /* the status banner: only when its text changes (it has no numbers of its own to refresh) */
         if (note && (__atomic_load_n(&g_bpic.front, __ATOMIC_SEQ_CST) < 0 || g_note_seq != b_drawn_seq ||
                      (int)hdr != b_drawn_hdr))
@@ -2069,7 +2081,7 @@ static void *menu_thread(void *arg)
         /* the menu: when something on it changed */
         const uint32_t ch = g_menu_change;
         if (open && (__atomic_load_n(&g_mpic.front, __ATOMIC_SEQ_CST) < 0 || ch != drawn_change || st != drawn_stat ||
-                     (int)hdr != drawn_hdr))
+                     (int)hdr != drawn_hdr || anim_due))
         {
             md_view v = {};
             v.page = g_menu_page >= 0 && g_menu_page < MD_PAGES ? g_menu_page : 0;
@@ -2084,6 +2096,7 @@ static void *menu_thread(void *arg)
             }
             v.real_fps = g_mstat_real, v.gen_fps = g_mstat_gen;
             v.hdr = hdr;
+            v.anim = anim_t0 ? (float)((double)TSC_NS(anim_t0, now) / 1e9) : 0.f;
             v.theme = mt_theme();
             const uint64_t t0 = tsc();
             md_render(g_mpic.cv, v);
@@ -2095,6 +2108,8 @@ static void *menu_thread(void *arg)
             pic_publish(g_mpic, back, hdr);
             const uint64_t t2 = tsc();
             drawn_change = ch, drawn_stat = st, drawn_hdr = hdr;
+            if (anim_on)
+                drawn_anim = now;
             if (g_mrenders++ < 3)
                 flog("/data/ps5-framegen-logs/ps5-worker.txt", "menu: picture %llu (%s): render %llu ms, convert %llu ms\n",
                      (unsigned long long)g_mrenders, hdr ? "HDR" : "SDR",
