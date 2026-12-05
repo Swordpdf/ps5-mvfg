@@ -143,6 +143,7 @@ enum
     IT_BANNER_SUB_ALIGN,
     IT_BANNER_SUB,
     IT_BANNER_GLOW,
+    IT_BANNER_GLOWCOL,
     IT_BANNER_TINT,
     IT_BANNER_DARKEN,
     IT_BANNER_RESET,
@@ -370,7 +371,8 @@ static const md_item MD_IT[IT_COUNT] = {
     {"◈", "Title align", 3, {"LEFT", "CENTER", "RIGHT"}, "Where FRAME GEN sits in the banner."},
     {"◈", "Subtitle align", 3, {"LEFT", "CENTER", "RIGHT"}, "Where PS5-MVFG sits in the banner."},
     {"▤", "Subtitle", 2, {"ON", "OFF"}, "Show PS5-MVFG under the title."},
-    {"☀", "Text glow", 0, {}, "A soft accent-coloured halo around the banner text.", false, true, 0, 100, 1, 1},
+    {"☀", "Text glow", 0, {}, "How strong the halo around the banner text is.\n0 turns it off; Glow colour sets its colour.", false, true, 0, 100, 1, 1},
+    {"☀", "Glow colour", 0, {}, "The halo's colour. ACCENT follows the theme accent."},
     {"☀", "Tint", 0, {}, "Blends a palette colour over the banner image."},
     {"▤", "Darken", 0, {}, "Darkens the banner image behind the text.", false, true, 0, 100, 1, 1},
     {"↻", "Reset banner", 0, {}, "Restores the banner's default look."},
@@ -613,7 +615,7 @@ struct md_theme
     float opt_scale, foot_scale, head_scale, desc_scale;
     md_layout layout;
     int banner_title_align, banner_sub_align, banner_subtitle;
-    int banner_glow, banner_tint, banner_darken;
+    int banner_glow, banner_glow_col, banner_tint, banner_darken;
 };
 static inline md_theme md_theme_default()
 {
@@ -638,7 +640,7 @@ static inline md_theme md_theme_default()
     t.layout = md_layout_default();
     t.banner_title_align = t.banner_sub_align = 1;
     t.banner_subtitle = 1;
-    t.banner_glow = t.banner_tint = t.banner_darken = 0;
+    t.banner_glow = t.banner_glow_col = t.banner_tint = t.banner_darken = 0;
     return t;
 }
 static const float MD_TEXT_SCALES[4] = {1.f, 0.9f, 1.16f, 1.30f};
@@ -1176,19 +1178,34 @@ static float md_text_shadow(uint16_t *cv, int font, float x, float y, const char
 static float md_text_glow(uint16_t *cv, int font, float x, float y, const char *s, md_rgb k, md_rgb glow_col,
                           float sp, float glow)
 {
+    /* shadow first: the bloom sits over it, so its edges are not cut off */
+    g_md_text_a = 0.55f;
+    md_text(cv, font, x + 2.f, y + 2.f, s, md_rgb{0, 0, 0}, sp);
+    g_md_text_a = 1.f;
     if (glow > 0.f)
     {
+        const float max_r = (4.f + 12.f * glow) * g_md_scale;
+        const float rings[3] = {0.45f, 0.72f, 1.f};
+        const float alphas[3] = {0.075f + 0.075f * glow, 0.06f + 0.055f * glow, 0.045f + 0.035f * glow};
+        const float dir[8][2] = {{1.f, 0.f},
+                                 {0.7071f, 0.7071f},
+                                 {0.f, 1.f},
+                                 {-0.7071f, 0.7071f},
+                                 {-1.f, 0.f},
+                                 {-0.7071f, -0.7071f},
+                                 {0.f, -1.f},
+                                 {0.7071f, -0.7071f}};
         const float save = g_md_text_a;
-        const float r = 2.6f * g_md_scale;
-        const float d = r * 0.7071f;
-        const float off[8][2] = {{-r, 0.f}, {r, 0.f}, {0.f, -r}, {0.f, r},
-                                 {-d, -d}, {d, -d}, {-d, d}, {d, d}};
-        g_md_text_a = 0.14f * glow;
-        for (int i = 0; i < 8; i++)
-            md_text(cv, font, x + off[i][0], y + off[i][1], s, glow_col, sp);
+        for (int ring = 0; ring < 3; ring++)
+        {
+            const float r = max_r * rings[ring];
+            g_md_text_a = alphas[ring];
+            for (int i = 0; i < 8; i++)
+                md_text(cv, font, x + dir[i][0] * r, y + dir[i][1] * r, s, glow_col, sp);
+        }
         g_md_text_a = save;
     }
-    return md_text_shadow(cv, font, x, y, s, k, sp);
+    return md_text(cv, font, x, y, s, k, sp);
 }
 static float md_banner_text_x(float x0, float panel_w, float pad, float tw, int align)
 {
@@ -1490,18 +1507,21 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
         const int ta = th.banner_title_align < 0 ? 0 : th.banner_title_align > 2 ? 2 : th.banner_title_align;
         const int sa = th.banner_sub_align < 0 ? 0 : th.banner_sub_align > 2 ? 2 : th.banner_sub_align;
         const float glow = (float)th.banner_glow / 100.f;
+        md_rgb glow_col = accent;
+        if (th.banner_glow_col > 0 && th.banner_glow_col <= MD_COLOR_COUNT)
+            glow_col = MD_COLORS[th.banner_glow_col - 1].rgb;
         const char *title = "FRAME GEN";
         const float tw = md_text_w(MF_TITLE, title, 0.f);
         const float ty = top + header_h * (72.f / (float)AC_HDR_H);
         md_text_glow(cv, MF_TITLE, md_banner_text_x(x0, panel_w, pad, tw, ta), md_vcenter(MF_TITLE, ty), title, text,
-                     accent, 0.f, glow);
+                     glow_col, 0.f, glow);
         if (th.banner_subtitle)
         {
             const char *sub = "PS5-MVFG";
             const float sw = md_text_w(MF_SUB, sub, 4.f);
             const float sy = top + header_h * (150.f / (float)AC_HDR_H);
             md_text_glow(cv, MF_SUB, md_banner_text_x(x0, panel_w, pad, sw, sa), md_vcenter(MF_SUB, sy), sub, text,
-                         accent, 4.f, glow);
+                         glow_col, 4.f, glow);
         }
     }
     g_md_scale = 1.f;

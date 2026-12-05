@@ -816,6 +816,7 @@ static bool menu_reset_value(int id)
     case IT_BANNER_SUB_ALIGN: return set(1);
     case IT_BANNER_SUB: return set(0);
     case IT_BANNER_GLOW: return set(0);
+    case IT_BANNER_GLOWCOL: return set(0);
     case IT_BANNER_TINT: return set(0);
     case IT_BANNER_DARKEN: return set(0);
     default: return false;

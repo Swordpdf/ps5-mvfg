@@ -225,15 +225,20 @@ static void banner_samples()
     TINT[0] = "OFF";
     for (int k = 0; k < MD_COLOR_COUNT && k + 1 < MD_MAX_VALS; k++)
         TINT[k + 1] = MD_COLORS[k].name;
+    static const char *GLOWCOL[MD_MAX_VALS] = {};
+    GLOWCOL[0] = "ACCENT";
+    for (int k = 0; k < MD_COLOR_COUNT && k + 1 < MD_MAX_VALS; k++)
+        GLOWCOL[k + 1] = MD_COLORS[k].name;
     row(0, IT_HEADER, 2, MD_IT[IT_HEADER].vals);
     row(1, IT_BANNER_TITLE_ALIGN, 3, ALIGN);
     row(2, IT_BANNER_SUB_ALIGN, 3, ALIGN);
     row(3, IT_BANNER_SUB, 2, ONOFF);
     row(4, IT_BANNER_GLOW, 0, nullptr);
-    row(5, IT_BANNER_TINT, MD_COLOR_COUNT + 1, TINT);
-    row(6, IT_BANNER_DARKEN, 0, nullptr);
-    row(7, IT_BANNER_RESET, 0, nullptr);
-    g_md_rcount[10] = 8;
+    row(5, IT_BANNER_GLOWCOL, MD_COLOR_COUNT + 1, GLOWCOL);
+    row(6, IT_BANNER_TINT, MD_COLOR_COUNT + 1, TINT);
+    row(7, IT_BANNER_DARKEN, 0, nullptr);
+    row(8, IT_BANNER_RESET, 0, nullptr);
+    g_md_rcount[10] = 9;
 }
 
 static double ms_since(std::chrono::steady_clock::time_point t0)
@@ -272,7 +277,8 @@ int main(int argc, char **argv)
     ival[IT_LAY_HEAD_H] = MD_LAY_DEF_HEAD_H, ival[IT_LAY_STRIP_H] = MD_LAY_DEF_STRIP_H;
     ival[IT_LAY_PAD] = MD_LAY_DEF_PAD;
     ival[IT_BANNER_TITLE_ALIGN] = 1, ival[IT_BANNER_SUB_ALIGN] = 1, ival[IT_BANNER_SUB] = 0;
-    ival[IT_BANNER_GLOW] = 0, ival[IT_BANNER_TINT] = 0, ival[IT_BANNER_DARKEN] = 0;
+    ival[IT_BANNER_GLOW] = 0, ival[IT_BANNER_GLOWCOL] = 0;
+    ival[IT_BANNER_TINT] = 0, ival[IT_BANNER_DARKEN] = 0;
     for (int i = 0; i < IT_COUNT && argv[3][i]; i++)
         if (argv[3][i] >= '0' && argv[3][i] <= '9')
             ival[i] = argv[3][i] - '0';
@@ -299,6 +305,7 @@ int main(int argc, char **argv)
     th.banner_sub_align = ival[IT_BANNER_SUB_ALIGN];
     th.banner_subtitle = ival[IT_BANNER_SUB] == 0;
     th.banner_glow = ival[IT_BANNER_GLOW];
+    th.banner_glow_col = ival[IT_BANNER_GLOWCOL];
     th.banner_tint = ival[IT_BANNER_TINT];
     th.banner_darken = ival[IT_BANNER_DARKEN];
     th.style = argc > 9 ? atoi(argv[9]) : 0;
