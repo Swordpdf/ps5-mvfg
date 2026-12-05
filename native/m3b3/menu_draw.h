@@ -493,7 +493,7 @@ static void md_page_set(int page, const int *ids, int n, const md_state &s)
  * LSFG in SDR, LSFG's rows show with LSFG, "LSFG in HDR" in HDR only) */
 static void md_build_pages(const md_state &s)
 {
-    static const int MAIN[] = {IT_PRESET, IT_MODE, IT_GEN, IT_RCAS, IT_COLOR, IT_TUNING, IT_SETTINGS, IT_UPSCALE,
+    static const int MAIN[] = {IT_PRESET, IT_MODE, IT_GEN, IT_RCAS, IT_COLOR, IT_TUNING, IT_UPSCALE, IT_SETTINGS,
                                IT_PATCHES};
     /* no Launch resolution row (2026-12-04): the game launches at its own size and RENDER RESOLUTION (Upscaling)
      * picks the render live - live changes only go down from the launch size, so a lower launch only took sizes
