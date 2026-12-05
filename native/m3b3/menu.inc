@@ -812,6 +812,12 @@ static bool menu_reset_value(int id)
     case IT_LAY_HEAD_H: return set(MD_LAY_DEF_HEAD_H);
     case IT_LAY_STRIP_H: return set(MD_LAY_DEF_STRIP_H);
     case IT_LAY_PAD: return set(MD_LAY_DEF_PAD);
+    case IT_BANNER_TITLE_ALIGN: return set(1);
+    case IT_BANNER_SUB_ALIGN: return set(1);
+    case IT_BANNER_SUB: return set(0);
+    case IT_BANNER_GLOW: return set(0);
+    case IT_BANNER_TINT: return set(0);
+    case IT_BANNER_DARKEN: return set(0);
     default: return false;
     }
 }
@@ -1442,6 +1448,8 @@ static void menu_input(uint32_t b, int lx, uint64_t now)
     {
         if (page == 9)
             go_to(5, md_row_of(5, IT_THEME_SETTINGS));
+        else if (page == 10)
+            go_to(5, md_row_of(5, IT_BANNER_SETTINGS));
         else if (page == 8)
             go_to(5, md_row_of(5, IT_LAYOUT));
         else if (page == 7)
@@ -1523,6 +1531,8 @@ static void menu_input(uint32_t b, int lx, uint64_t now)
             go_to(8, 0);
         else if (id == IT_THEME_SETTINGS && go)
             go_to(9, 0);
+        else if (id == IT_BANNER_SETTINGS && go)
+            go_to(10, 0);
         else if (id == IT_XML && go)
         {
             g_mx_off = 0;
@@ -1547,6 +1557,8 @@ static void menu_input(uint32_t b, int lx, uint64_t now)
             mt_layout_reset_positions(), menu_refresh();
         else if (id == IT_LAY_RESET_SIZE && go)
             mt_layout_reset_sizes(), menu_refresh();
+        else if (id == IT_BANNER_RESET && go)
+            mt_banner_reset(), menu_refresh();
         return;
     }
     const int d = vd;
@@ -1578,7 +1590,8 @@ static void menu_input(uint32_t b, int lx, uint64_t now)
     }
     else if ((id >= IT_ICONS && id <= IT_GRADIENT) || (id >= IT_ACCENT && id <= IT_DESCCOL) ||
              (id >= IT_R_BORDER1 && id <= IT_R_TEXT) || (id >= IT_OPT_SIZE && id <= IT_DESC_SIZE) ||
-             (id >= IT_LAY_ANCHOR && id <= IT_LAY_PAD))
+             (id >= IT_LAY_ANCHOR && id <= IT_LAY_PAD) ||
+             (id >= IT_BANNER_TITLE_ALIGN && id <= IT_BANNER_DARKEN))
     {
         g_ival[id] = next;
         mt_mark_custom();

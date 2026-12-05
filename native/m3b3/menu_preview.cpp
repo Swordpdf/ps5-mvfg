@@ -1,12 +1,12 @@
 /* menu_preview.cpp - run the in-game menu's console code (menu_draw.h) on a PC: one frame in the display buffers'
  * layout (3840 x 2176, 64KB_R_X tiles) through md_render + md_convert + md_copy_frame, as show() does on the console.
  * menu_preview.py builds and drives it (PNG in, PNG out, SDR and HDR).
- *   menu_preview <sel> <hdr 0|1> <values, one digit an item in IT_* order> <frame-in.raw> <frame-out.raw> [page 0-9]
+ *   menu_preview <sel> <hdr 0|1> <values, one digit an item in IT_* order> <frame-in.raw> <frame-out.raw> [page 0-10]
  *                [output the game runs at: 0 1440p, 1 4K; default: the Output row's value]
  *                [the render the game launched with: 0 1440p, 1 1080p, -1 no Render resolution row; default 0]
  *                [style: 0 Aera, 1 Retro]
  * Pages: 0 main, 1 tuning, 2 game patches, 3 your XML patches, 4 upscaling, 5 Menu settings, 6 Colours,
- * 7 Font size, 8 Layout and Size, 9 Manage themes. The Preset row lists the built-in presets and
+ * 7 Font size, 8 Layout and Size, 9 Manage themes, 10 Banner. The Preset row lists the built-in presets and
  * a sample of the players' own; its digit past them shows CUSTOM.
  * The raw frames are linear (row-major) 3840 x 2176 texels of 4 bytes, in the display format. */
 #include <chrono>
@@ -128,7 +128,7 @@ static void theme_samples(bool retro)
     {
         row(5, 1, IT_LAYOUT, 0, nullptr, MD_IT[IT_LAYOUT].help);
         row(5, 2, IT_ICONS, 2, MD_IT[IT_ICONS].vals, MD_IT[IT_ICONS].help);
-        row(5, 3, IT_HEADER, 2, MD_IT[IT_HEADER].vals, MD_IT[IT_HEADER].help);
+        row(5, 3, IT_BANNER_SETTINGS, 0, nullptr, MD_IT[IT_BANNER_SETTINGS].help);
         row(5, 4, IT_GRADIENT, 2, MD_IT[IT_GRADIENT].vals, MD_IT[IT_GRADIENT].help);
         row(5, 5, IT_COLOURS, 0, nullptr, MD_IT[IT_COLOURS].help);
         row(5, 6, IT_FONT_SIZE, 0, nullptr, MD_IT[IT_FONT_SIZE].help);
@@ -208,6 +208,34 @@ static void theme_manage_samples()
     g_md_rcount[9] = 3;
 }
 
+/* page 10: sample Banner rows */
+static void banner_samples()
+{
+    auto row = [](int i, int id, int n, const char *const *vals) {
+        md_item it = MD_IT[id];
+        it.nvals = n;
+        for (int j = 0; j < MD_MAX_VALS; j++)
+            it.vals[j] = vals && j < n ? vals[j] : "";
+        g_md_rows[10][i] = it;
+        g_md_rowid[10][i] = id;
+    };
+    static const char *const ALIGN[3] = {"LEFT", "CENTER", "RIGHT"};
+    static const char *const ONOFF[2] = {"ON", "OFF"};
+    static const char *TINT[MD_MAX_VALS] = {};
+    TINT[0] = "OFF";
+    for (int k = 0; k < MD_COLOR_COUNT && k + 1 < MD_MAX_VALS; k++)
+        TINT[k + 1] = MD_COLORS[k].name;
+    row(0, IT_HEADER, 2, MD_IT[IT_HEADER].vals);
+    row(1, IT_BANNER_TITLE_ALIGN, 3, ALIGN);
+    row(2, IT_BANNER_SUB_ALIGN, 3, ALIGN);
+    row(3, IT_BANNER_SUB, 2, ONOFF);
+    row(4, IT_BANNER_GLOW, 0, nullptr);
+    row(5, IT_BANNER_TINT, MD_COLOR_COUNT + 1, TINT);
+    row(6, IT_BANNER_DARKEN, 0, nullptr);
+    row(7, IT_BANNER_RESET, 0, nullptr);
+    g_md_rcount[10] = 8;
+}
+
 static double ms_since(std::chrono::steady_clock::time_point t0)
 {
     return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
@@ -243,8 +271,11 @@ int main(int argc, char **argv)
     ival[IT_LAY_ROWS] = MD_LAY_DEF_ROWS, ival[IT_LAY_ROW_H] = MD_LAY_DEF_ROW_H;
     ival[IT_LAY_HEAD_H] = MD_LAY_DEF_HEAD_H, ival[IT_LAY_STRIP_H] = MD_LAY_DEF_STRIP_H;
     ival[IT_LAY_PAD] = MD_LAY_DEF_PAD;
+    ival[IT_BANNER_TITLE_ALIGN] = 1, ival[IT_BANNER_SUB_ALIGN] = 1, ival[IT_BANNER_SUB] = 0;
+    ival[IT_BANNER_GLOW] = 0, ival[IT_BANNER_TINT] = 0, ival[IT_BANNER_DARKEN] = 0;
     for (int i = 0; i < IT_COUNT && argv[3][i]; i++)
-        ival[i] = argv[3][i] - '0';
+        if (argv[3][i] >= '0' && argv[3][i] <= '9')
+            ival[i] = argv[3][i] - '0';
     md_theme th = md_theme_default();
     th.col[MD_ACCENT] = ival[IT_ACCENT], th.col[MD_NAV] = ival[IT_NAV];
     th.col[MD_SEL_L] = ival[IT_SEL_L], th.col[MD_SEL_R] = ival[IT_SEL_R];
@@ -264,6 +295,12 @@ int main(int argc, char **argv)
     th.layout.header_h = (float)ival[IT_LAY_HEAD_H] / MD_LAY_DIV;
     th.layout.strip_h = (float)ival[IT_LAY_STRIP_H] / MD_LAY_DIV;
     th.layout.pad = (float)ival[IT_LAY_PAD] / MD_LAY_DIV;
+    th.banner_title_align = ival[IT_BANNER_TITLE_ALIGN];
+    th.banner_sub_align = ival[IT_BANNER_SUB_ALIGN];
+    th.banner_subtitle = ival[IT_BANNER_SUB] == 0;
+    th.banner_glow = ival[IT_BANNER_GLOW];
+    th.banner_tint = ival[IT_BANNER_TINT];
+    th.banner_darken = ival[IT_BANNER_DARKEN];
     th.style = argc > 9 ? atoi(argv[9]) : 0;
     v.theme = th;
     {
@@ -275,6 +312,7 @@ int main(int argc, char **argv)
     theme_samples(v.theme.style == 1);
     layout_samples();
     theme_manage_samples();
+    banner_samples();
     page_samples(ival, v.hdr, argc > 7 ? atoi(argv[7]) : -1, argc > 8 ? atoi(argv[8]) : 0);
     int count = 0;
     (void)md_page_items(v.page, &count);

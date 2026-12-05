@@ -45,6 +45,9 @@ static const mt_key MT_KEYS[] = {
     {"lay_anchor", IT_LAY_ANCHOR}, {"lay_x", IT_LAY_X}, {"lay_y", IT_LAY_Y}, {"lay_w", IT_LAY_W},
     {"lay_size", IT_LAY_SIZE}, {"lay_rows", IT_LAY_ROWS}, {"lay_row_h", IT_LAY_ROW_H}, {"lay_head_h", IT_LAY_HEAD_H},
     {"lay_strip_h", IT_LAY_STRIP_H}, {"lay_pad", IT_LAY_PAD},
+    {"banner_title_align", IT_BANNER_TITLE_ALIGN}, {"banner_sub_align", IT_BANNER_SUB_ALIGN},
+    {"banner_sub", IT_BANNER_SUB}, {"banner_glow", IT_BANNER_GLOW}, {"banner_tint", IT_BANNER_TINT},
+    {"banner_darken", IT_BANNER_DARKEN},
 };
 #define MT_NIDS ((int)(sizeof(MT_KEYS) / sizeof(MT_KEYS[0])))
 static bool mt_color_id(int id)
@@ -87,6 +90,12 @@ static void mt_defaults(int16_t *v)
     v[IT_LAY_HEAD_H] = MD_LAY_DEF_HEAD_H;
     v[IT_LAY_STRIP_H] = MD_LAY_DEF_STRIP_H;
     v[IT_LAY_PAD] = MD_LAY_DEF_PAD;
+    v[IT_BANNER_TITLE_ALIGN] = 1; /* CENTER */
+    v[IT_BANNER_SUB_ALIGN] = 1;   /* CENTER */
+    v[IT_BANNER_SUB] = 0;         /* ON */
+    v[IT_BANNER_GLOW] = 0;
+    v[IT_BANNER_TINT] = 0;        /* OFF */
+    v[IT_BANNER_DARKEN] = 0;
 }
 static void mt_set_name(char *dst, size_t cap, const char *src, size_t len)
 {
@@ -237,6 +246,26 @@ static void mt_parse(const char *buf, int16_t *v, char *name, size_t ncap, int *
             else if (id == IT_LAY_PAD)
                 lo = 5, hi = 100;
             if (x < lo || x > hi)
+                continue;
+        }
+        else if (id == IT_BANNER_TITLE_ALIGN || id == IT_BANNER_SUB_ALIGN)
+        {
+            if (x < 0 || x > 2)
+                continue;
+        }
+        else if (id == IT_BANNER_SUB)
+        {
+            if (x < 0 || x > 1)
+                continue;
+        }
+        else if (id == IT_BANNER_GLOW || id == IT_BANNER_DARKEN)
+        {
+            if (x < 0 || x > 100)
+                continue;
+        }
+        else if (id == IT_BANNER_TINT)
+        {
+            if (x < 0 || x > MD_COLOR_COUNT)
                 continue;
         }
         else if (x < 0 || x > 3)
@@ -518,6 +547,12 @@ static md_theme mt_theme(void)
     t.layout.header_h = (float)g_ival[IT_LAY_HEAD_H] / MD_LAY_DIV;
     t.layout.strip_h = (float)g_ival[IT_LAY_STRIP_H] / MD_LAY_DIV;
     t.layout.pad = (float)g_ival[IT_LAY_PAD] / MD_LAY_DIV;
+    t.banner_title_align = g_ival[IT_BANNER_TITLE_ALIGN];
+    t.banner_sub_align = g_ival[IT_BANNER_SUB_ALIGN];
+    t.banner_subtitle = g_ival[IT_BANNER_SUB] == 0;
+    t.banner_glow = g_ival[IT_BANNER_GLOW];
+    t.banner_tint = g_ival[IT_BANNER_TINT];
+    t.banner_darken = g_ival[IT_BANNER_DARKEN];
     return t;
 }
 static void mt_apply(int idx)
@@ -566,6 +601,17 @@ static void mt_layout_reset_sizes(void)
     g_ival[IT_LAY_HEAD_H] = MD_LAY_DEF_HEAD_H;
     g_ival[IT_LAY_STRIP_H] = MD_LAY_DEF_STRIP_H;
     g_ival[IT_LAY_PAD] = MD_LAY_DEF_PAD;
+    mt_mark_custom();
+}
+static void mt_banner_reset(void)
+{
+    g_ival[IT_HEADER] = 0;
+    g_ival[IT_BANNER_TITLE_ALIGN] = 1;
+    g_ival[IT_BANNER_SUB_ALIGN] = 1;
+    g_ival[IT_BANNER_SUB] = 0;
+    g_ival[IT_BANNER_GLOW] = 0;
+    g_ival[IT_BANNER_TINT] = 0;
+    g_ival[IT_BANNER_DARKEN] = 0;
     mt_mark_custom();
 }
 static const char *mt_help(void)
@@ -627,7 +673,7 @@ static void mt_build_pages(void)
     else
     {
         row(5, r++, IT_ICONS, 2, MD_IT[IT_ICONS].vals, MD_IT[IT_ICONS].help);
-        row(5, r++, IT_HEADER, 2, MD_IT[IT_HEADER].vals, MD_IT[IT_HEADER].help);
+        row(5, r++, IT_BANNER_SETTINGS, 0, nullptr, MD_IT[IT_BANNER_SETTINGS].help);
         row(5, r++, IT_GRADIENT, 2, MD_IT[IT_GRADIENT].vals, MD_IT[IT_GRADIENT].help);
         row(5, r++, IT_COLOURS, 0, nullptr, MD_IT[IT_COLOURS].help);
         row(5, r++, IT_FONT_SIZE, 0, nullptr, MD_IT[IT_FONT_SIZE].help);
@@ -691,5 +737,22 @@ static void mt_build_pages(void)
         g_md_rows[9][2].info = true;
     }
     g_md_rcount[9] = 3;
+
+    /* page 10: the banner's own look */
+    static const char *const ALIGN[3] = {"LEFT", "CENTER", "RIGHT"};
+    static const char *const ONOFF[2] = {"ON", "OFF"};
+    const char *tint_names[MD_MAX_VALS] = {};
+    tint_names[0] = "OFF";
+    for (int k = 0; k < MD_COLOR_COUNT && k + 1 < MD_MAX_VALS; k++)
+        tint_names[k + 1] = MD_COLORS[k].name;
+    row(10, 0, IT_HEADER, 2, MD_IT[IT_HEADER].vals, MD_IT[IT_HEADER].help);
+    row(10, 1, IT_BANNER_TITLE_ALIGN, 3, ALIGN, MD_IT[IT_BANNER_TITLE_ALIGN].help);
+    row(10, 2, IT_BANNER_SUB_ALIGN, 3, ALIGN, MD_IT[IT_BANNER_SUB_ALIGN].help);
+    row(10, 3, IT_BANNER_SUB, 2, ONOFF, MD_IT[IT_BANNER_SUB].help);
+    row(10, 4, IT_BANNER_GLOW, 0, nullptr, MD_IT[IT_BANNER_GLOW].help);
+    row(10, 5, IT_BANNER_TINT, MD_COLOR_COUNT + 1, tint_names, MD_IT[IT_BANNER_TINT].help);
+    row(10, 6, IT_BANNER_DARKEN, 0, nullptr, MD_IT[IT_BANNER_DARKEN].help);
+    row(10, 7, IT_BANNER_RESET, 0, nullptr, MD_IT[IT_BANNER_RESET].help);
+    g_md_rcount[10] = 8;
 }
 

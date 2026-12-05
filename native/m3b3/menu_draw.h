@@ -138,6 +138,14 @@ enum
     IT_LAY_PAD,
     IT_LAY_RESET_POS,
     IT_LAY_RESET_SIZE,
+    IT_BANNER_SETTINGS,
+    IT_BANNER_TITLE_ALIGN,
+    IT_BANNER_SUB_ALIGN,
+    IT_BANNER_SUB,
+    IT_BANNER_GLOW,
+    IT_BANNER_TINT,
+    IT_BANNER_DARKEN,
+    IT_BANNER_RESET,
     IT_COUNT
 };
 /* the rows' values (a row's last name, past the ones a press steps through, is shown only: switches set by hand that
@@ -222,7 +230,7 @@ static const char *const MD_UPS_STUCK_HELP =
     "OFF at the next launch: the render could not go back\nwhile the game runs. Restart the game to apply.";
 static const char *const MD_RENDER_OFF_HELP =
     "Upscaler OFF: the game renders as it launched. Pick\nGAME TAA above to change the render resolution.";
-#define MD_PAGES 10    /* 0 main, 1 tuning, 2 patches, 3 XML, 4 upscaling, 5 settings, 6 colours, 7 font, 8 layout, 9 themes */
+#define MD_PAGES 11    /* 0 main, 1 tuning, 2 patches, 3 XML, 4 upscaling, 5 settings, 6 colours, 7 font, 8 layout, 9 themes, 10 banner */
 #define MD_MAX_ITEMS 20 /* rows a page can hold; the layout page is the longest */
 #define MD_MAX_VALS 20
 
@@ -358,6 +366,14 @@ static const md_item MD_IT[IT_COUNT] = {
     {"▤", "Horizontal padding", 0, {}, "The panel's inner left and right margin.", false, true, 5, 100, 1, MD_LAY_DIV},
     {"↻", "Reset all positions", 0, {}, "Puts the panel back on the right, where it starts."},
     {"↻", "Reset all sizes", 0, {}, "Restores the panel's width, rows and heights."},
+    {"▦", "Banner", 0, {}, "The header image, its text alignment, glow, tint and darkness."},
+    {"◈", "Title align", 3, {"LEFT", "CENTER", "RIGHT"}, "Where FRAME GEN sits in the banner."},
+    {"◈", "Subtitle align", 3, {"LEFT", "CENTER", "RIGHT"}, "Where PS5-MVFG sits in the banner."},
+    {"▤", "Subtitle", 2, {"ON", "OFF"}, "Show PS5-MVFG under the title."},
+    {"☀", "Text glow", 0, {}, "A soft accent-coloured halo around the banner text.", false, true, 0, 100, 1, 1},
+    {"☀", "Tint", 0, {}, "Blends a palette colour over the banner image."},
+    {"▤", "Darken", 0, {}, "Darkens the banner image behind the text.", false, true, 0, 100, 1, 1},
+    {"↻", "Reset banner", 0, {}, "Restores the banner's default look."},
 };
 /* the Render resolution row's values, the highest first: the row starts at the one the game launched with */
 static const char *const MD_RENDER_VALS[3] = {"1440P", "1080P", "720P"};
@@ -596,6 +612,8 @@ struct md_theme
     int body_alpha, desc_alpha;
     float opt_scale, foot_scale, head_scale, desc_scale;
     md_layout layout;
+    int banner_title_align, banner_sub_align, banner_subtitle;
+    int banner_glow, banner_tint, banner_darken;
 };
 static inline md_theme md_theme_default()
 {
@@ -618,6 +636,9 @@ static inline md_theme md_theme_default()
     t.body_alpha = 180, t.desc_alpha = 220;
     t.opt_scale = t.foot_scale = t.head_scale = t.desc_scale = 1.f;
     t.layout = md_layout_default();
+    t.banner_title_align = t.banner_sub_align = 1;
+    t.banner_subtitle = 1;
+    t.banner_glow = t.banner_tint = t.banner_darken = 0;
     return t;
 }
 static const float MD_TEXT_SCALES[4] = {1.f, 0.9f, 1.16f, 1.30f};
@@ -1152,6 +1173,32 @@ static float md_text_shadow(uint16_t *cv, int font, float x, float y, const char
     g_md_text_a = 1.f;
     return md_text(cv, font, x, y, s, k, sp);
 }
+static float md_text_glow(uint16_t *cv, int font, float x, float y, const char *s, md_rgb k, md_rgb glow_col,
+                          float sp, float glow)
+{
+    if (glow > 0.f)
+    {
+        const float save = g_md_text_a;
+        const float r = 2.6f * g_md_scale;
+        const float d = r * 0.7071f;
+        const float off[8][2] = {{-r, 0.f}, {r, 0.f}, {0.f, -r}, {0.f, r},
+                                 {-d, -d}, {d, -d}, {-d, d}, {d, d}};
+        g_md_text_a = 0.14f * glow;
+        for (int i = 0; i < 8; i++)
+            md_text(cv, font, x + off[i][0], y + off[i][1], s, glow_col, sp);
+        g_md_text_a = save;
+    }
+    return md_text_shadow(cv, font, x, y, s, k, sp);
+}
+static float md_banner_text_x(float x0, float panel_w, float pad, float tw, int align)
+{
+    if (align == 0)
+        return x0 + pad;
+    if (align == 2)
+        return x0 + panel_w - pad - tw;
+    return x0 + (panel_w - tw) * 0.5f;
+}
+
 static void md_checkbox(uint16_t *cv, float x, float y, bool on, md_rgb k, float s = 1.f)
 {
     md_outline_rect(cv, x, y, 30.f * s, 30.f * s, 2.f * s, k, 1.f);
@@ -1428,21 +1475,34 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
 
     /* the banner, with the title and subtitle drawn over it */
     g_md_scale = 1.f;
-    if (th.header)
+    const bool banner_image = th.header != 0;
+    if (banner_image)
         md_banner(cv, x0, top, panel_w, header_h);
     else
         md_fill_hgrad(cv, x0, top, panel_w, header_h, accent, nav);
+    if (banner_image && th.banner_tint > 0 && th.banner_tint <= MD_COLOR_COUNT)
+        md_fill_rect(cv, x0, top, panel_w, header_h, MD_COLORS[th.banner_tint - 1].rgb, 0.32f);
+    if (banner_image && th.banner_darken > 0)
+        md_fill_rect(cv, x0, top, panel_w, header_h, md_rgb{0, 0, 0}, 0.78f * (float)th.banner_darken / 100.f);
     md_fill_rect(cv, x0, top + header_h - 2.f, panel_w, 2.f, accent, 1.f);
     g_md_scale = menu_scale;
     {
+        const int ta = th.banner_title_align < 0 ? 0 : th.banner_title_align > 2 ? 2 : th.banner_title_align;
+        const int sa = th.banner_sub_align < 0 ? 0 : th.banner_sub_align > 2 ? 2 : th.banner_sub_align;
+        const float glow = (float)th.banner_glow / 100.f;
         const char *title = "FRAME GEN";
         const float tw = md_text_w(MF_TITLE, title, 0.f);
         const float ty = top + header_h * (72.f / (float)AC_HDR_H);
-        md_text_shadow(cv, MF_TITLE, x0 + (panel_w - tw) * 0.5f, md_vcenter(MF_TITLE, ty), title, text, 0.f);
-        const char *sub = "PS5-MVFG";
-        const float sw = md_text_w(MF_SUB, sub, 4.f);
-        const float sy = top + header_h * (150.f / (float)AC_HDR_H);
-        md_text_shadow(cv, MF_SUB, x0 + (panel_w - sw) * 0.5f, md_vcenter(MF_SUB, sy), sub, text, 4.f);
+        md_text_glow(cv, MF_TITLE, md_banner_text_x(x0, panel_w, pad, tw, ta), md_vcenter(MF_TITLE, ty), title, text,
+                     accent, 0.f, glow);
+        if (th.banner_subtitle)
+        {
+            const char *sub = "PS5-MVFG";
+            const float sw = md_text_w(MF_SUB, sub, 4.f);
+            const float sy = top + header_h * (150.f / (float)AC_HDR_H);
+            md_text_glow(cv, MF_SUB, md_banner_text_x(x0, panel_w, pad, sw, sa), md_vcenter(MF_SUB, sy), sub, text,
+                         accent, 4.f, glow);
+        }
     }
     g_md_scale = 1.f;
 
@@ -1451,7 +1511,8 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
     md_fill_rect(cv, x0, ny, panel_w, nav_h, nav, 235.f / 255.f);
     g_md_scale = th.head_scale * menu_scale;
     {
-        const char *name = v.page == 9   ? "MANAGE THEMES"
+        const char *name = v.page == 10  ? "BANNER"
+                           : v.page == 9   ? "MANAGE THEMES"
                            : v.page == 8 ? "LAYOUT AND SIZE"
                            : v.page == 7 ? "FONT SIZE"
                            : v.page == 6 ? "COLOURS"
