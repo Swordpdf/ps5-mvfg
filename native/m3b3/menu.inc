@@ -1981,6 +1981,7 @@ static void *menu_thread(void *arg)
     int drawn_hdr = -1, s_drawn_hdr = -1;
     uint64_t s_drawn_t = 0;
     uint64_t anim_t0 = 0, drawn_anim = 0;
+    bool drawn_swap = false;
     for (;;)
     {
         /* the status banner: what to say now */
@@ -2048,12 +2049,16 @@ static void *menu_thread(void *arg)
         const uint32_t st = g_mstat_seq;
         const uint64_t now = tsc();
         if (!open)
-            anim_t0 = drawn_anim = 0;
+            anim_t0 = drawn_anim = 0, drawn_swap = false;
         else if (!anim_t0)
             anim_t0 = now;
         const int anim_title = g_ival[IT_BANNER_ANIM_TITLE], anim_sub = g_ival[IT_BANNER_ANIM_SUB];
-        const bool anim_on = open && g_mt_style == 0 && (md_anim_moving(anim_title) || md_anim_moving(anim_sub));
-        const bool anim_due = anim_on && (drawn_anim == 0 || TSC_NS(drawn_anim, now) >= MENU_ANIM_NS);
+        const bool aera = open && g_mt_style == 0;
+        const bool anim_moving = aera && (md_anim_moving(anim_title) || md_anim_moving(anim_sub));
+        const bool anim_swap = aera && (md_anim_swapping(anim_title) || md_anim_swapping(anim_sub));
+        const float anim_s = anim_t0 ? (float)((double)TSC_NS(anim_t0, now) / 1e9) : 0.f;
+        const bool anim_due = anim_moving ? (drawn_anim == 0 || TSC_NS(drawn_anim, now) >= MENU_ANIM_NS)
+                                          : (anim_swap && md_anim_swap_on(anim_s) != drawn_swap);
         /* the status banner: only when its text changes (it has no numbers of its own to refresh) */
         if (note && (__atomic_load_n(&g_bpic.front, __ATOMIC_SEQ_CST) < 0 || g_note_seq != b_drawn_seq ||
                      (int)hdr != b_drawn_hdr))
@@ -2096,7 +2101,7 @@ static void *menu_thread(void *arg)
             }
             v.real_fps = g_mstat_real, v.gen_fps = g_mstat_gen;
             v.hdr = hdr;
-            v.anim = anim_t0 ? (float)((double)TSC_NS(anim_t0, now) / 1e9) : 0.f;
+            v.anim = anim_s;
             v.theme = mt_theme();
             const uint64_t t0 = tsc();
             md_render(g_mpic.cv, v);
@@ -2108,8 +2113,10 @@ static void *menu_thread(void *arg)
             pic_publish(g_mpic, back, hdr);
             const uint64_t t2 = tsc();
             drawn_change = ch, drawn_stat = st, drawn_hdr = hdr;
-            if (anim_on)
+            if (anim_moving)
                 drawn_anim = now;
+            if (anim_swap)
+                drawn_swap = md_anim_swap_on(anim_s);
             if (g_mrenders++ < 3)
                 flog("/data/ps5-framegen-logs/ps5-worker.txt", "menu: picture %llu (%s): render %llu ms, convert %llu ms\n",
                      (unsigned long long)g_mrenders, hdr ? "HDR" : "SDR",

@@ -288,6 +288,15 @@ static inline bool md_anim_moving(int a)
 {
     return a == MD_ANIM_WAVE || a == MD_ANIM_PULSE || a == MD_ANIM_RAINBOW;
 }
+static inline bool md_anim_swapping(int a)
+{
+    return a == MD_ANIM_TWO_TONE;
+}
+/* TWO TONE swaps white and the Glow colour every second */
+static inline bool md_anim_swap_on(float t)
+{
+    return ((int)t & 1) != 0;
+}
 static const md_item MD_IT[IT_COUNT] = {
     {"★", "Preset", 0, {}, ""}, /* values and help from md_state: the built-in presets and the players' own */
     {"⚡", "Mode", 5, {"40→120", "60→120", "30→60", "UNLOCKED", "OFF", "OTHER"}, ""}, /* help: MD_MODE_HELP */
@@ -389,9 +398,9 @@ static const md_item MD_IT[IT_COUNT] = {
     {"☀", "Text glow", 0, {}, "How strong the halo around the banner text is.\n0 turns it off; Glow colour sets its colour.", false, true, 0, 100, 1, 1},
     {"☀", "Glow colour", 0, {}, "The halo's colour. ACCENT follows the theme accent."},
     {"≋", "Title animation", 5, {"OFF", "WAVE", "PULSE", "RAINBOW", "TWO TONE"},
-     "FRAME GEN: WAVE, PULSE, RAINBOW or TWO TONE.\nTWO TONE alternates with Glow colour."},
+     "FRAME GEN: WAVE, PULSE, RAINBOW or TWO TONE.\nTWO TONE swaps white and Glow colour."},
     {"≋", "Subtitle animation", 5, {"OFF", "WAVE", "PULSE", "RAINBOW", "TWO TONE"},
-     "PS5-MVFG: WAVE, PULSE, RAINBOW or TWO TONE.\nTWO TONE alternates with Glow colour."},
+     "PS5-MVFG: WAVE, PULSE, RAINBOW or TWO TONE.\nTWO TONE swaps white and Glow colour."},
     {"☀", "Tint", 0, {}, "Blends a palette colour over the banner image."},
     {"▤", "Darken", 0, {}, "Darkens the banner image behind the text.", false, true, 0, 100, 1, 1},
     {"↻", "Reset banner", 0, {}, "Restores the banner's default look."},
@@ -1283,8 +1292,11 @@ static float md_text_anim(uint16_t *cv, int font, float x, float y, const char *
             c = md_rainbow01(t * 0.13f + (float)idx * 0.06f);
             gc = c;
         }
-        else if (anim == MD_ANIM_TWO_TONE && (tone & 1))
-            c = glow_col;
+        else if (anim == MD_ANIM_TWO_TONE)
+        {
+            const bool odd = (tone & 1) != 0;
+            c = (odd ^ md_anim_swap_on(t)) ? glow_col : k;
+        }
         const float gy = y + dy;
         g_md_text_a = 0.55f;
         md_glyph_blit(cv, g, (int)(pen + 2.5f), (int)(gy + 2.5f), md_rgb{0, 0, 0}, MD_PLAIN);
