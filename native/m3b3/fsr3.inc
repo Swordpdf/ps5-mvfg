@@ -39,7 +39,8 @@ enum
     FSR3_P_MV_DOWN4 = 14,
     FSR3_P_FI_RESOLVE_HW = 15,
     FSR3_P_FI_RESOLVE_SW = 16,
-    FSR3_PASSES = 17
+    FSR3_P_MV_PREP_SNAP = 17, /* pass 11 reading MOTION's early snapshot (PSSR): fi_mv_prep.comp -DFROM_SNAP=1 */
+    FSR3_PASSES = 18
 };
 
 struct fsr3_push
@@ -54,6 +55,7 @@ struct fsr3_push
     uint32_t w;
     uint32_t h;
     uint32_t seq;
+    uint32_t rw, rh; /* the render size (fi_mv_prep.comp): from the motion texture's descriptor */
 };
 
 static bool g_fsr3_ready = false;
@@ -63,6 +65,17 @@ static volatile bool g_fsr3_on = false;
 static volatile bool g_fsr3_noof = false;        /* live diagnostic /data/ps5-fg-fsr3-noof: skip OF passes */
 static volatile bool g_fsr3_allbarriers = false; /* live diagnostic /data/ps5-fg-fsr3-allbarriers: barrier every dispatch */
 static volatile bool g_fsr3_dbg = false;         /* live diagnostic /data/ps5-fg-fsr3-dbg: fi_resolve tints each pixel by branch */
+/* live A/B /data/ps5-fg-fsr3-shadowmove (2026-12-03): fi_resolve bit 17 - where a screen-stationary shadow lies on
+ * moving ground (the player's car's), the ground's texture is warped and the shadow kept at its screen place, in place
+ * of holding the pixel at the real frame (the road behind and under the car at 30 fps). Compiled out of the
+ * console's resolve (fi_resolve.comp FSR3_SHADOW_MOVE, #182 review): the switch changes nothing there; the PC replay
+ * has it */
+static volatile bool g_fsr3_shmove = false;
+/* live A/B /data/ps5-fg-fsr3-fillfix (2026-12-03): fi_resolve bit 18 - (1) holes (content only frame A shows: off the
+ * screen or hidden in B) warped by A's own vectors, solved for the A pixel that lands here, in place of the filled-in
+ * vector (seams at the screen edges, objects doubled across them); (2) a sample whose own motion is not the motion used
+ * is another object's - thrown out (a second exhaust, a sign pasted on the background beside it) */
+static volatile bool g_fsr3_fillfix = false;
 static uint64_t g_fsr3_last_seq = ~0ull;
 static uint64_t g_fsr3_blocks = 0, g_fsr3_gen_blocks = 0, g_fsr3_switches = 0;
 
@@ -102,14 +115,25 @@ static VkDescriptorSet g_fsr3_set_of_clear = VK_NULL_HANDLE;
 static VkDescriptorSet g_fsr3_set_of_scatter[2] = {};
 static VkDescriptorSet g_fsr3_set_of_resolve = VK_NULL_HANDLE;
 static VkDescriptorSet g_fsr3_set_mv_prep[3] = {};
+/* with PSSR the game's motion + depth images are reused by PSSR and the frames after it long before this block runs:
+ * pass 17 reads them from MOTION's early snapshot (mvfg.inc es_record, in the game's stream before PSSR) instead.
+ * g_fsr3_snap_ok = its pipeline + sets exist; without them pass 11 reads the live images as before */
+static VkDescriptorSet g_fsr3_set_mv_prep_snap[3] = {};
+static bool g_fsr3_snap_ok = false;
+static uint64_t g_fsr3_snap_blocks = 0, g_fsr3_live_blocks = 0;
 static VkDescriptorSet g_fsr3_set_mv_skeys[3] = {};
 static VkDescriptorSet g_fsr3_set_mv_swrite[3] = {};
+/* UI motion's tile passes on this ring's vectors (mvfg.comp PASS 12, mvfg's layout): [s] reads dm[s] */
+static VkDescriptorSet g_fsr3_set_uimo[3] = {};
 static VkDescriptorSet g_fsr3_set_mv_down4[2][2] = {};    /* [gen 0..1][stage 0: l1->2..5, stage 1: l5->6..9] */
 static VkDescriptorSet g_fsr3_set_fi_resolve[3][3][2][2] = {}; /* [frame r 0..2][dm_slot 0..2][gen 0..1][target 0..1] */
 /* the same with the sharpened real frames in place of the ring's (post_rcas.inc, "sharpened once") */
 static VkDescriptorSet g_fsr3_set_fi_resolve_post[3][3][2][2] = {};
 static bool g_fsr3_post_sets = false; /* they exist */
 static bool g_fsr3_post_pre = false;  /* this block's resolves read them */
+/* lsfg_hdr.inc: with hardware 10-bit, the two pictures the resolve reads carry the 2_10_10_10 words in place of the
+ * ring's (false: nothing installed - resolve in software) */
+static bool fsr3_post_hw_views(uint32_t r, uint32_t gens, uint32_t target);
 static inline VkDescriptorSet fsr3_fi_set(uint32_t r, uint32_t dms, uint32_t g, uint32_t t)
 {
     return g_fsr3_post_pre ? g_fsr3_set_fi_resolve_post[r][dms][g][t] : g_fsr3_set_fi_resolve[r][dms][g][t];
@@ -204,13 +228,13 @@ static bool fsr3_pass(VkDevice device, int pass, const VkDescriptorType *types, 
     ci.layout = g_fsr3_playout[pass];
     const VkResult rc = vkCreateComputePipelines(device, VK_NULL_HANDLE, 1, &ci, nullptr, &g_fsr3_pipe[pass]);
     if (rc != VK_SUCCESS)
-        flog("/data/ps5-worker.txt", "fsr3: pipeline pass %d FAILED (rc %d)\n", pass, (int)rc);
+        flog("/data/ps5-framegen-logs/ps5-worker.txt", "fsr3: pipeline pass %d FAILED (rc %d)\n", pass, (int)rc);
     return rc == VK_SUCCESS;
 }
 
 static void fsr3_init(VkDevice device, VmaAllocator allocator)
 {
-    const char *const L = "/data/ps5-worker.txt";
+    const char *const L = "/data/ps5-framegen-logs/ps5-worker.txt";
     if (!g_backend)
     {
         flog(L, "fsr3: needs g_backend\n");
@@ -230,10 +254,11 @@ static void fsr3_init(VkDevice device, VmaAllocator allocator)
     const VkDescriptorType t_of_scatter[] = {SI, SI, SI, SB, ST};
     const VkDescriptorType t_of_resolve[] = {SI, SB, ST, ST};
     const VkDescriptorType t_mv_prep[] = {SI, SI, ST, ST, ST, SB, SB};
+    const VkDescriptorType t_mv_prep_snap[] = {SB, SI, ST, ST, ST, SB, SB}; /* 0: MOTION's snapshot buffer; 1: unread */
     const VkDescriptorType t_mv_skeys[] = {SI, SB};
     const VkDescriptorType t_mv_swrite[] = {SI, SB, ST, ST};
     const VkDescriptorType t_mv_down4[] = {SI, ST, ST, ST, ST};
-    const VkDescriptorType t_fi_resolve[] = {CS, CS, CS, SI, SI, SI, SB, ST};
+    const VkDescriptorType t_fi_resolve[] = {CS, CS, CS, SI, SI, SI, SB, ST, SB}; /* 8: the UI masks (mvfg.inc) */
 
     const uint64_t c0 = tsc();
     const bool ok_of =
@@ -253,8 +278,10 @@ static void fsr3_init(VkDevice device, VmaAllocator allocator)
         fsr3_pass(device, FSR3_P_MV_SKEYS, t_mv_skeys, 2) &&
         fsr3_pass(device, FSR3_P_MV_SWRITE, t_mv_swrite, 4) &&
         fsr3_pass(device, FSR3_P_MV_DOWN4, t_mv_down4, 5) &&
-        fsr3_pass(device, FSR3_P_FI_RESOLVE_HW, t_fi_resolve, 8) &&
-        fsr3_pass(device, FSR3_P_FI_RESOLVE_SW, t_fi_resolve, 8);
+        fsr3_pass(device, FSR3_P_FI_RESOLVE_HW, t_fi_resolve, 9) &&
+        fsr3_pass(device, FSR3_P_FI_RESOLVE_SW, t_fi_resolve, 9);
+    /* not part of ok_fi: without it FSR3 reads the live images, as before */
+    g_fsr3_snap_ok = ok_fi && fsr3_pass(device, FSR3_P_MV_PREP_SNAP, t_mv_prep_snap, 7);
     flog(L, "fsr3: %d FSR 3.1 (OF + Fast Tiled FI HW/SW) pipelines -> OF %s, FI %s (%llu ms)\n",
          FSR3_PASSES, ok_of ? "ok" : "FAILED", ok_fi ? "ok" : "FAILED",
          (unsigned long long)(TSC_NS(c0, tsc()) / 1000000ull));
@@ -326,9 +353,10 @@ static void fsr3_init(VkDevice device, VmaAllocator allocator)
         return;
 
     {
-        VkDescriptorPoolSize ps[4] = {{SI, 384}, {SB, 256}, {ST, 256}, {CS, 256}};
+        /* + UI motion's 3 sets, + the 3 early-snapshot vector sets (1 SI, 2 SB, 3 ST each) */
+        VkDescriptorPoolSize ps[4] = {{SI, 390}, {SB, 268}, {ST, 265}, {CS, 256}};
         VkDescriptorPoolCreateInfo ci = {VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
-        ci.maxSets = 256;
+        ci.maxSets = 262;
         ci.poolSizeCount = 4;
         ci.pPoolSizes = ps;
         if (vkCreateDescriptorPool(device, &ci, nullptr, &g_fsr3_pool) != VK_SUCCESS)
@@ -535,8 +563,29 @@ static void fsr3_init(VkDevice device, VmaAllocator allocator)
             w.image(ST, g_fg_lvl[0][1]);
             w.image(ST, g_fg_lvl[1][1]);
             w.buffer(g_fg_keys, keys720_bytes);
-            w.buffer(g_fg_tags, 64u);
+            w.buffer(g_fg_tags, FG_TAGS_BYTES);
             w.commit(device);
+
+            if (g_fsr3_snap_ok && g_fg_snap)
+            {
+                g_fsr3_set_mv_prep_snap[s] = alloc_set(FSR3_P_MV_PREP_SNAP);
+                if (g_fsr3_set_mv_prep_snap[s])
+                {
+                    w.begin(g_fsr3_set_mv_prep_snap[s]);
+                    w.buffer(g_fg_snap, (VkDeviceSize)FG_RW * FG_RH * 8u * 3u); /* mvfg.inc: 3 slots of uvec2 */
+                    w.image(SI, g_mv_views[1]);
+                    w.image(ST, g_fsr3_dm[s]);
+                    w.image(ST, g_fg_lvl[0][1]);
+                    w.image(ST, g_fg_lvl[1][1]);
+                    w.buffer(g_fg_keys, keys720_bytes);
+                    w.buffer(g_fg_tags, FG_TAGS_BYTES);
+                    w.commit(device);
+                }
+                else
+                    g_fsr3_snap_ok = false;
+            }
+            else
+                g_fsr3_snap_ok = false;
 
             w.begin(g_fsr3_set_mv_skeys[s]);
             w.image(SI, g_fsr3_dm[s]);
@@ -549,6 +598,23 @@ static void fsr3_init(VkDevice device, VmaAllocator allocator)
             w.image(ST, g_fg_lvl[0][1]);
             w.image(ST, g_fg_lvl[1][1]);
             w.commit(device);
+
+            /* UI motion (FSR3 does not need it: without it the UI is held, as before) */
+            VkDescriptorSetAllocateInfo ai = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+            ai.descriptorPool = g_fsr3_pool;
+            ai.descriptorSetCount = 1;
+            ai.pSetLayouts = &g_fg_dsl[13]; /* #163's 12 */
+            g_fsr3_set_uimo[s] = VK_NULL_HANDLE;
+            if (g_fg_dsl[13] && g_fg_masks && vkAllocateDescriptorSets(device, &ai, &g_fsr3_set_uimo[s]) == VK_SUCCESS)
+            {
+                w.begin(g_fsr3_set_uimo[s]);
+                w.buffer(g_fg_masks, FG_MASK_BYTES);
+                w.image(SI, g_fsr3_dm[s]);
+                w.buffer(g_fg_tags, FG_TAGS_BYTES);
+                w.commit(device);
+            }
+            else
+                g_fsr3_set_uimo[s] = VK_NULL_HANDLE;
         }
 
         for (int h = 0; h < 2; h++)
@@ -596,14 +662,18 @@ static void fsr3_init(VkDevice device, VmaAllocator allocator)
                         w.image(SI, g_fg_lvl[g][1]);
                         w.image(SI, g_fsr3_dm[(dms + 2) % 3]);
                         w.image(SI, g_fsr3_dm[dms]);
-                        w.buffer(g_fg_tags, 64u);
+                        w.buffer(g_fg_tags, FG_TAGS_BYTES); /* the UI masks' tags are 16.. */
                         w.image(ST, out);
+                        w.buffer(g_fg_masks, FG_MASK_BYTES);
                         w.commit(device);
                     }
     }
 
     g_fsr3_ready = sets;
     g_fsr3_fi_ready = fi_sets;
+    if (fi_sets)
+        flog(L, "fsr3: UI motion sets -> %s\n",
+             g_fsr3_set_uimo[0] && g_fsr3_set_uimo[1] && g_fsr3_set_uimo[2] ? "ok" : "FAILED (UI is held, not moved)");
     flog(L, "fsr3: descriptor sets -> OF %s, FI %s; %s (/data/ps5-fg-fsr3 or menu Generator -> FSR3)\n",
          sets ? "ok" : "FAILED", fi_sets ? "ok" : "fallback-OF",
          fi_sets ? "READY (Phase 2 Fast Tiled FI+OF, barrier-batched)" : (sets ? "READY (Phase 1 OF-only)" : "not available"));
@@ -643,8 +713,9 @@ static bool fsr3_post_sets(VkDevice device, VkDescriptorPool pool, const VkImage
                     w.image(SI, g_fg_lvl[g][1]);
                     w.image(SI, g_fsr3_dm[(dms + 2) % 3]);
                     w.image(SI, g_fsr3_dm[dms]);
-                    w.buffer(g_fg_tags, 64u);
+                    w.buffer(g_fg_tags, FG_TAGS_BYTES); /* the UI masks' tags are 16.. (was 64 bytes: out of range) */
                     w.image(ST, out);
+                    w.buffer(g_fg_masks, FG_MASK_BYTES); /* binding 8, as the unsharpened sets (was left unwritten) */
                     w.commit(device);
                 }
     g_fsr3_post_sets = ok;
@@ -675,13 +746,13 @@ static void fsr3_poll(void)
     if (flag && !g_fsr3_tried && g_fsr3_dev != VK_NULL_HANDLE)
     {
         g_fsr3_tried = true;
-        flog("/data/ps5-worker.txt", "fsr3: selected - building it now (once a session; frame generation pauses "
+        flog("/data/ps5-framegen-logs/ps5-worker.txt", "fsr3: selected - building it now (once a session; frame generation pauses "
                                      "meanwhile)\n");
         lsfg_heap_scope(1); /* the compiler's small blocks from our own arena, not the game's heap (heap.cpp) */
         fsr3_init(g_fsr3_dev, g_fsr3_alloc);
         lsfg_heap_scope(-1);
         if (!g_fsr3_ready)
-            flog("/data/ps5-worker.txt", "fsr3: could not be built - MOTION stays on (see the fsr3: lines above)\n");
+            flog("/data/ps5-framegen-logs/ps5-worker.txt", "fsr3: could not be built - MOTION stays on (see the fsr3: lines above)\n");
     }
     /* the diagnostic switches only while FSR3 can run: three stat() calls less per poll for everyone else */
     if (g_fsr3_ready && flag)
@@ -690,22 +761,37 @@ static void fsr3_poll(void)
         if (noof != g_fsr3_noof)
         {
             g_fsr3_noof = noof;
-            flog("/data/ps5-worker.txt", "live: FSR3 Optical Flow passes %s (/data/ps5-fg-fsr3-noof)\n",
+            g_fsr3_last_seq = ~0ull; /* the OF pyramid was not kept up while it was off: restart the history */
+            flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: FSR3 Optical Flow passes %s (/data/ps5-fg-fsr3-noof)\n",
                  noof ? "OFF (FI resolve only)" : "ON");
         }
         const bool allb = sw_on("/data/ps5-fg-fsr3-allbarriers");
         if (allb != g_fsr3_allbarriers)
         {
             g_fsr3_allbarriers = allb;
-            flog("/data/ps5-worker.txt", "live: FSR3 barrier batching %s (/data/ps5-fg-fsr3-allbarriers)\n",
+            flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: FSR3 barrier batching %s (/data/ps5-fg-fsr3-allbarriers)\n",
                  allb ? "OFF (barrier after every dispatch)" : "ON (grouped dispatches)");
         }
         const bool dbg = sw_on("/data/ps5-fg-fsr3-dbg");
         if (dbg != g_fsr3_dbg)
         {
             g_fsr3_dbg = dbg;
-            flog("/data/ps5-worker.txt", "live: FSR3 debug view %s (/data/ps5-fg-fsr3-dbg)\n",
+            flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: FSR3 debug view %s (/data/ps5-fg-fsr3-dbg)\n",
                  dbg ? "ON (generated pixels tinted by resolve branch)" : "off");
+        }
+        const bool fillfix = sw_on("/data/ps5-fg-fsr3-fillfix");
+        if (fillfix != g_fsr3_fillfix)
+        {
+            g_fsr3_fillfix = fillfix;
+            flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: FSR3 hole fill + motion check %s (/data/ps5-fg-fsr3-fillfix)\n",
+                 fillfix ? "NEW (holes from A's own vectors, other objects' samples thrown out)" : "old");
+        }
+        const bool shmove = sw_on("/data/ps5-fg-fsr3-shadowmove");
+        if (shmove != g_fsr3_shmove)
+        {
+            g_fsr3_shmove = shmove;
+            flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: FSR3 shadow on moving ground %s (/data/ps5-fg-fsr3-shadowmove)\n",
+                 shmove ? "on - but compiled out of this build (fi_resolve.comp FSR3_SHADOW_MOVE=0)" : "off");
         }
     }
     const bool want = g_fsr3_ready && flag;
@@ -716,7 +802,7 @@ static void fsr3_poll(void)
     g_fsr3_last_seq = ~0ull;
     if (!want && g_backend)
         g_backend->Reset();
-    flog("/data/ps5-worker.txt", "live: FSR3 %s\n",
+    flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: FSR3 %s\n",
          want ? (g_fsr3_fi_ready
                      ? "ON (Phase 2: AMD FidelityFX FSR 3.1 Fast Tiled FI + OF, barrier-batched)"
                      : "ON (Phase 1: AMD FidelityFX Optical Flow v5, HDR+SDR)")
@@ -756,10 +842,27 @@ static void fsr3_fg_dispatch(VkCommandBuffer cmd, int pass, VkDescriptorSet set,
         ps5vk_ps5_set_flags(g_vkdevice, g_driver_flags);
 }
 
+/* the resolve's pass for this block. Sharpened once with hardware 10-bit (post_rcas.inc): every view the passes before
+ * it read is the ring's, so only now, after them, do the two pictures it reads take the ring's 2_10_10_10 words
+ * (lsfg_hdr.inc); if they cannot, nothing of ours is installed and it resolves in software (bit 0, pass 16). */
+static int fsr3_post_res_pass(int res_pass, uint32_t r, uint32_t gens, uint32_t target, uint32_t *flags)
+{
+    if (!g_fsr3_post_pre || !g_fsr3_hw_hdr || fsr3_post_hw_views(r, gens, target))
+        return res_pass;
+    *flags |= 1u;
+    return FSR3_P_FI_RESOLVE_SW;
+}
+
 static bool fsr3_record(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, uint32_t target)
 {
-    /* the hybrid (mvfg.inc): LSFG's Record already moved the count on for this frame - use the one it used */
-    const uint64_t count = g_hybrid_noadv ? g_backend->Count() - 1u : g_backend->Advance();
+    /* an HDR switch changes how every frame is encoded: the history's frames are the other encoding */
+    static bool s_hdr = false;
+    if (g_fg_hdr != s_hdr)
+    {
+        s_hdr = g_fg_hdr;
+        g_fsr3_last_seq = ~0ull;
+    }
+    const uint64_t count = g_backend->Advance();
     const uint32_t r = (uint32_t)(count % 3ull);
     const uint32_t cur = (uint32_t)(count & 1ull);
     if (gens < 1u || gens > 2u)
@@ -799,7 +902,16 @@ static bool fsr3_record(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, uint32
 
         ps5vk_ps5_set_raw_view(g_mv_views[0], words[0]);
         ps5vk_ps5_set_raw_view(g_mv_views[1], words[1]);
+        uint32_t rw = 0, rh = 0;
+        if (!fg_render_size(words, &rw, &rh)) /* mvfg.inc: outside 256x144..2560x1440 -> real frames */
+        {
+            g_fsr3_last_seq = ~0ull;
+            return false;
+        }
+        fg_bad_count(1, "fsr3");
 
+        /* (review of #158) one primed block, as before: every dmPrev read in fi_resolve.comp checks the slot's frame tag
+         * and falls back to B's depth when it is old, and a second primed block costs a generated frame per restart */
         const bool first = (g_fsr3_last_seq != seq - 1ull) || (count < 1ull);
         g_fsr3_last_seq = seq;
         g_fsr3_blocks++;
@@ -822,16 +934,60 @@ static bool fsr3_record(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, uint32
         const float t1 = 2.0f / 3.0f;
 
         fsr3_push pc = {};
+        pc.rw = rw;
+        pc.rh = rh;
         pc.num_levels = FSR3_LEVELS;
         pc.seq = (uint32_t)seq;
         pc.flags = (sw_hdr ? 1u : 0u) | (g_fg_hud_mask ? 4u : 0u) | (first ? 16u : 0u) |
                    (g_fg_hud_extra ? 32u : 0u) | (g_fg_hud_always ? 64u : 0u) | (g_fg_hdr ? 128u : 0u) |
                    (!run_of ? 256u : 0u) | (active ? 512u : 0u) | ((stale || cut) ? 8u : 0u) | (cut ? 1024u : 0u) |
                    (g_fsr3_dbg ? 2048u : 0u);
+        /* the exact UI masks (mvfg.inc phase 2): bit 12 = use them (the shader still checks both slots' tags),
+         * bit 13 = the debug tint. The mask pass and its self-check run only in an active block. */
+        const bool uim = mvfg_uimask_can();
+        if (uim && g_fg_uimask_on)
+            pc.flags |= 4096u;
+        if (uim && g_fg_uimask_debug)
+            pc.flags |= 8192u;
+        if (g_fsr3_shmove)
+            pc.flags |= 131072u; /* bit 17: fi_resolve's shadow_move() */
+        if (g_fsr3_fillfix)
+            pc.flags |= 262144u; /* bit 18: fi_resolve's fill_fix() */
 
         const uint32_t next_slot = (uint32_t)((seq + 1ull) % 3ull);
         const uint32_t curr_slot = (uint32_t)(seq % 3ull);
         const uint32_t mv_gx = (FSR3_MW + 7u) / 8u, mv_gy = (FSR3_MH + 7u) / 8u;
+
+        /* frame seq+1's motion + depth (owner's Pro, PSSR on, 2026-12-04: FSR3 ghosted around the character and did not
+         * feel like 120; TAA mode was fine). With PSSR the live images this block would read have long been reused by
+         * PSSR and the frames after it, so pass 17 reads MOTION's early snapshot of frame seq+1 instead - copied in the
+         * game's own stream before PSSR (mvfg.inc es_record), the same copy MOTION reads - at the size kept with it.
+         * The Pro's TAA mode has an early snapshot too (es_fallback_insert, after the upscaler's apply), so FSR3 reads it
+         * there as well. Without one for that frame (base PS5, a Pro with PSSR off and no TAA mode, /data/ps5-fg-
+         * noearlysnap) pass 11 reads the live images as before. */
+        const bool from_snap = g_fsr3_snap_ok && g_fsr3_set_mv_prep_snap[next_slot] != VK_NULL_HANDLE && es_early(seq) &&
+                               g_fg_slot_seq[next_slot] == seq + 1ull && g_fg_slot_w[next_slot] != 0u &&
+                               g_fg_slot_h[next_slot] != 0u;
+        const int mv_pass = from_snap ? FSR3_P_MV_PREP_SNAP : FSR3_P_MV_PREP;
+        const VkDescriptorSet mv_set = from_snap ? g_fsr3_set_mv_prep_snap[next_slot] : g_fsr3_set_mv_prep[next_slot];
+        if (from_snap)
+        {
+            pc.rw = g_fg_slot_w[next_slot];
+            pc.rh = g_fg_slot_h[next_slot];
+            g_fsr3_snap_blocks++;
+        }
+        else
+            g_fsr3_live_blocks++;
+        static int said_src = -1, said_n = 0;
+        if (said_src != (int)from_snap && said_n < 16)
+        {
+            said_src = (int)from_snap;
+            said_n++;
+            flog("/data/ps5-framegen-logs/ps5-worker.txt", "fsr3: frame %llu: motion + depth %s\n",
+                 (unsigned long long)seq,
+                 from_snap ? "from the early snapshot (the copy MOTION reads, made in the game's stream)"
+                           : "from the game's live images (no early snapshot for this frame)");
+        }
 
         /* First block after startup / generator switch / missed frame: prime dm[next_slot] + cur luma pyramid
          * and return false so only the real frame is presented (no stale frameA flash or extra VideoOut flips!). */
@@ -840,7 +996,7 @@ static bool fsr3_record(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, uint32
             pc.dir = gens;
             pc.w = FSR3_MW;
             pc.h = FSR3_MH;
-            fsr3_dispatch_ex(cmd, FSR3_P_MV_PREP, g_fsr3_set_mv_prep[next_slot], pc, mv_gx, mv_gy, 1u, !run_of);
+            fsr3_dispatch_ex(cmd, mv_pass, mv_set, pc, mv_gx, mv_gy, 1u, !run_of);
             if (run_of)
             {
                 pc.level = 0u;
@@ -867,7 +1023,7 @@ static bool fsr3_record(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, uint32
             pc.dir = gens;
             pc.w = FSR3_MW;
             pc.h = FSR3_MH;
-            fsr3_dispatch_ex(cmd, FSR3_P_MV_PREP, g_fsr3_set_mv_prep[next_slot], pc, mv_gx, mv_gy, 1u, !prime_luma);
+            fsr3_dispatch_ex(cmd, mv_pass, mv_set, pc, mv_gx, mv_gy, 1u, !prime_luma);
             if (prime_luma)
             {
                 pc.level = 0u;
@@ -884,11 +1040,12 @@ static bool fsr3_record(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, uint32
             }
             pc.w = FSR3_OW;
             pc.h = FSR3_OH;
+            const int rp = fsr3_post_res_pass(res_pass, r, gens, target, &pc.flags);
             for (uint32_t g = 0; g < gens; g++)
             {
                 pc.t = (g == 0u) ? t0 : t1;
                 pc.dir = g;
-                fsr3_dispatch_ex(cmd, res_pass, fsr3_fi_set((uint32_t)r, (uint32_t)curr_slot, g, target & 1u), pc,
+                fsr3_dispatch_ex(cmd, rp, fsr3_fi_set((uint32_t)r, (uint32_t)curr_slot, g, target & 1u), pc,
                                  (FSR3_OW + 7u) / 8u, (FSR3_OH + 7u) / 8u, 1u, g + 1u == gens);
             }
             g_fsr3_gen_blocks++;
@@ -901,7 +1058,8 @@ static bool fsr3_record(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, uint32
         fpc.t0 = t0;
         fpc.t1 = t1;
         fpc.hud_mask = (g_fg_hud_mask ? 1u : 0u) | (sw_hdr ? 2u : 0u) |
-                       (g_fg_hud_extra ? 4u : 0u) | (g_fg_hud_always ? 16u : 0u);
+                       (g_fg_hud_extra ? 4u : 0u) | (g_fg_hud_always ? 16u : 0u) |
+                       (g_fg_hdr ? 2048u : 0u) | 32768u; /* bit 15: #153's HUD rules in pass 7 (mvfg.comp ARC_HUD) */
         const bool has_hud = (fpc.hud_mask & 1u) != 0u;
         const uint32_t of_gx = (g_fsr3_fw[0] + 7u) / 8u, of_gy = (g_fsr3_fh[0] + 7u) / 8u;
 
@@ -909,7 +1067,7 @@ static bool fsr3_record(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, uint32
         pc.dir = gens;
         pc.w = FSR3_MW;
         pc.h = FSR3_MH;
-        fsr3_dispatch_ex(cmd, FSR3_P_MV_PREP, g_fsr3_set_mv_prep[next_slot], pc, mv_gx, mv_gy, 1u, !run_of && !has_hud);
+        fsr3_dispatch_ex(cmd, mv_pass, mv_set, pc, mv_gx, mv_gy, 1u, !run_of && !has_hud);
         if (run_of)
         {
             pc.level = 0u;
@@ -994,6 +1152,8 @@ static bool fsr3_record(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, uint32
         {
             const int l = 8 - step;
             const bool has_of_step = run_of && (step < 5);
+            fpc.rw = g_fg_lvl_w[l]; /* mvfg.comp pass 5: the level's size (FSR3 fills the whole 1280x720 level 1) */
+            fpc.rh = g_fg_lvl_h[l];
             fsr3_fg_dispatch(cmd, 5, g_fg_set_up[0][l], fpc, g_fg_lvl_w[l], g_fg_lvl_h[l], gens == 1u && !has_of_step);
             if (gens > 1u)
                 fsr3_fg_dispatch(cmd, 5, g_fg_set_up[1][l], fpc, g_fg_lvl_w[l], g_fg_lvl_h[l], !has_of_step);
@@ -1042,16 +1202,29 @@ static bool fsr3_record(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, uint32
             }
         }
 
+        /* UI motion (mvfg.comp PASS 12 on frame seq's vectors, dm[curr_slot]): with the exact masks on, UI that moves
+         * with the world (prompts, markers over their objects) is moved, not held - fi_resolve bit 14 */
+        if ((pc.flags & 4096u) && g_fg_uimo_on && g_fsr3_set_uimo[curr_slot])
+        {
+            mvfg_uimo_tiles(cmd, 13, g_fsr3_set_uimo[curr_slot], fpc); /* #163's 12 */
+            pc.flags |= 16384u;
+        }
+
         /* Group 14: Parallel 4K FSR 3.1 Resolve (g = 0 and g = 1 run back-to-back sharing hot L1/L2 caches!) */
+        if (uim)
+            mvfg_uimask_check(cmd, seq, g_fg_set_resolve[r][0][target & 1u], sw_hdr, g_fg_hdr);
         pc.w = FSR3_OW;
         pc.h = FSR3_OH;
+        const int rp = fsr3_post_res_pass(res_pass, r, gens, target, &pc.flags);
         for (uint32_t g = 0; g < gens; g++)
         {
             pc.t = (g == 0u) ? t0 : t1;
             pc.dir = g;
-            fsr3_dispatch_ex(cmd, res_pass, fsr3_fi_set((uint32_t)r, (uint32_t)curr_slot, g, target & 1u), pc,
+            fsr3_dispatch_ex(cmd, rp, fsr3_fi_set((uint32_t)r, (uint32_t)curr_slot, g, target & 1u), pc,
                              (FSR3_OW + 7u) / 8u, (FSR3_OH + 7u) / 8u, 1u, g + 1u == gens);
         }
+        if (uim)
+            mvfg_uimask_pass(cmd, seq); /* last: the game's UI for frame seq+1 is complete by now */
         g_fsr3_gen_blocks++;
         return true;
     }

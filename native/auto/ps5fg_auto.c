@@ -10,10 +10,11 @@
  *      payload sees the flag and waits for the launch with no time limit (m2inj), hooks it, and loads the module once
  *      the game is in the world;
  *   3. while the game runs: when the payload reports the module loaded, GUARD is created; when the module's run log
- *      (/data/ps5-lsfg-run.txt, rewritten by both the 120 and the 30 -> 60 module) shows HEALTHY_GEN generated
+ *      (/data/ps5-framegen-logs/ps5-lsfg-run.txt, rewritten by both the 120 and the 30 -> 60 module) shows HEALTHY_GEN generated
  *      frames, GUARD is removed again;
  *   4. when the game closes, the next cycle starts.
  * One launcher at a time (AUTO_LOCK); one armed payload at a time (the payload's own lock, ps5fg.c ARMED_LOCK). */
+#include <sys/stat.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
@@ -37,15 +38,16 @@
 
 #define TITLE_ID "PPSA38500"
 #define AUTHID_DEBUGGER UINT64_C(0x4800000000010003)
-#define LOG_PATH "/data/ps5-fg-auto.txt"
+#define LOG_PATH "/data/ps5-framegen-logs/ps5-fg-auto.txt"
 #define AUTO_LOCK "/data/ps5-fg-auto.pid"
 #define AUTOARM_FLAG "/data/ps5-fg-autoarm"   /* read and removed by the payload (ps5fg.c) */
-#define LOADER_LOG "/data/ps5-fg-loader.txt"  /* the payload's report */
-#define LOADER_PREV "/data/ps5-fg-loader-prev.txt" /* the last session's report, kept when the launcher arms again */
-#define RUN_LOG "/data/ps5-lsfg-run.txt"      /* the module's counters: "flips=N gen=N ..." on the first line */
+#define LOADER_LOG "/data/ps5-framegen-logs/ps5-fg-loader.txt"  /* the payload's report */
+#define LOADER_PREV "/data/ps5-framegen-logs/ps5-fg-loader-prev.txt" /* the last session's report, kept when the launcher arms again */
+#define RUN_LOG "/data/ps5-framegen-logs/ps5-lsfg-run.txt"      /* the module's counters: "flips=N gen=N ..." on the first line */
 #define GUARD "/data/ps5-fg-guard"            /* frame generation loaded, not yet seen running properly */
 #define AUTO_STOP "/data/ps5-fg-auto-stop"     /* a newer launcher asks this one to exit */
 #define ARMED_LOCK "/data/ps5-fg-armed.pid"   /* the payload that waits for the launch (ps5fg.c) */
+#define NOAUTO "/data/ps5-fg-noauto"         /* the menu's Auto-launch OFF: launches run without frame generation */
 #define HEALTHY_GEN 300                       /* generated frames that count as "running properly" (5-10 s) */
 
 /* the payload, embedded at build time (build.sh copies it to a path without spaces) */
@@ -300,11 +302,17 @@ static void *sensors_thread(void *arg) {
 }
 
 int main(void) {
+    (void)mkdir("/data/ps5-framegen-logs", 0777); /* every log goes here */
     proc_set_name(AUTO_PROC_NAME); /* listed (and endable) in a payload manager; how a newer launcher finds this one */
     signal(SIGPIPE, SIG_IGN); /* the sender of this payload may disconnect at any time */
     raise_rights();
     (void)unlink(LOG_PATH);
     take_auto_lock();
+    /* Auto-launch OFF lasts until the launcher is started again (sent, or the console's autoload): with frame generation
+     * off the menu that switches it back is not reachable, so a new start is the way back */
+    const int was_off = rmdir(NOAUTO) == 0 || unlink(NOAUTO) == 0; /* the menu writes a folder; a file works too */
+    if (was_off)
+        logf_("Auto-launch was OFF (the menu): on again with this start\n");
     {
         pthread_t th;
         if (pthread_create(&th, NULL, sensors_thread, NULL) == 0) /* the stats overlay's readings */
@@ -314,7 +322,9 @@ int main(void) {
     printf("ps5-fg-auto: resident. Launch the game whenever you like; frame generation comes on by itself.\n"
            "Log: %s\n", LOG_PATH);
     fflush(stdout);
-    notify("Frame generation: automatic mode on.\nLaunch the game whenever you like.");
+    notify(was_off ? "Frame generation: automatic mode on (Auto-launch was OFF - on again).\nLaunch the game whenever "
+                     "you like."
+                   : "Frame generation: automatic mode on.\nLaunch the game whenever you like.");
     for (unsigned cycle = 1;; cycle++) {
         if (find_game() > 0) {
             logf_("cycle %u: the game is running - waiting for it to close (frame generation arms with the game closed)\n",
@@ -322,6 +332,17 @@ int main(void) {
             while (find_game() > 0)
                 nap(2);
             nap(2);
+        }
+        if (exists(NOAUTO)) {
+            logf_("cycle %u: Auto-launch is OFF (the menu) - this launch runs without frame generation; start the "
+                  "launcher again to turn it back on\n", cycle);
+            pid_t pid = 0;
+            while ((pid = find_game()) <= 0)
+                nap(2);
+            notify("Frame generation: Auto-launch is OFF (menu).\nSend the auto-launcher again to turn it back on.");
+            while (find_game() == pid)
+                nap(2);
+            continue;
         }
         if (exists(GUARD)) {
             (void)unlink(GUARD);
@@ -369,7 +390,7 @@ int main(void) {
             if (!reported && file_has(LOADER_LOG, "ps5-fg: done")) {
                 reported = 1;
                 logf_("cycle %u: the payload stopped before the launch - see %s\n", cycle, LOADER_LOG);
-                notify("Frame generation could not arm.\nSee /data/ps5-fg-loader.txt.");
+                notify("Frame generation could not arm.\nSee /data/ps5-framegen-logs/ps5-fg-loader.txt.");
             }
             nap(1);
         }

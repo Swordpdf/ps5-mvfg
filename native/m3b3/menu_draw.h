@@ -54,15 +54,15 @@ static const mf_atlas *g_mf_atlas = &g_atlas_aera;
 #define MD_SCREEN_H 2160
 #define MD_BUF_H 2176 /* the display buffer, including its hidden bottom 16 lines */
 #ifndef MD_VERSION
-#define MD_VERSION "V8.0B"
+#define MD_VERSION "V0.9"
 #endif
 #ifndef G6_FSR3
 #define G6_FSR3 1 /* PC menu_preview.cpp builds without g6_build_config.h */
 #endif
 
-/* ---- the items: each one maps to /data/ps5-fg-* switches (menu.inc). Three pages of them - the main page, Tuning and
- * Game patches, each showing only the rows that apply now (md_build_pages) - and a fourth with the players' own XML
- * patches (built at run time, menu.inc). Circle goes back a page, or closes the menu on the main page. ---- */
+/* ---- the items: each one maps to /data/ps5-fg-* switches (menu.inc). Four pages of them - the main page, Tuning,
+ * Game patches and Upscaling, each showing only the rows that apply now (md_build_pages) - and one with the players'
+ * own XML patches (built at run time, menu.inc). Circle goes back a page, or closes the menu on the main page. ---- */
 enum
 {
     IT_PRESET, /* the main page */
@@ -73,6 +73,7 @@ enum
     IT_TUNING,  /* -> the tuning page */
     IT_PATCHES, /* -> the game patches page */
     IT_HUD,     /* tuning */
+    IT_UIMASK,  /* the exact UI masks (mvfg.inc): /data/ps5-fg-nouimask, /data/ps5-fg-uimaskdebug */
     IT_SCENE,
     IT_GUARD,
     IT_FLOW,
@@ -81,7 +82,19 @@ enum
     IT_OVERLAY, /* game patches */
     IT_BLUR,
     IT_SKIPINTRO,
-    IT_XML, /* -> the players' own XML patches */
+    IT_WEATHER, /* "Dynamic weather" (HSgod's weather_fix, next launch) */
+    IT_RES,     /* the game's launch render resolution: no row since 2026-12-04 (RENDER RESOLUTION, live) */
+    IT_AUTO,    /* the auto-launcher arms the launches (native/auto, #124) */
+    IT_XML,     /* -> the players' own XML patches */
+    IT_OUTPUT,  /* upscaling: the output resolution (live, GAME TAA) */
+    IT_RENDER,  /* upscaling: the render resolution, live */
+    IT_UPSCALE, /* the main page: -> the upscaling page */
+    IT_UPSCALER, /* upscaling: the upscaler the game uses (MD_UPS_*) */
+    IT_ANTILAG,  /* tuning: Anti-Lag 2-style pre-input pacer (/data/ps5-fg-antilag) */
+    IT_TAAMODE,  /* game patches: PS5 Pro, PSSR at 35 % or the game's TAA (/data/ps5-fg-patch-ps5-preset-taa, next launch) */
+    IT_ULKEEP,   /* upscaling: the Upscaling picks kept across launches (/data/ps5-fg-upscale-keep, upscale_live.inc) */
+    IT_LODBIAS,  /* upscaling: the game's texture LOD bias (lod_bias.inc, /data/ps5-fg-lodbias-auto) */
+    IT_FOV,      /* game patches: Field of view (/data/ps5-fg-patch-fov-110 .. -140, next launch) */
     IT_SETTINGS, /* -> the menu settings page */
     IT_THEME,
     IT_ICONS,
@@ -142,8 +155,7 @@ enum
 {
     GEN_MOTION,
     GEN_LSFG,
-    GEN_FSR3,
-    GEN_HYBRID
+    GEN_FSR3
 };
 enum
 {
@@ -151,6 +163,12 @@ enum
     HUD_ALWAYS,
     HUD_SOFT,
     HUD_OTHER
+};
+enum
+{
+    UIM_ON,
+    UIM_OFF,
+    UIM_SHOW
 };
 enum
 {
@@ -175,7 +193,36 @@ enum
     OVL_GAME,  /* bit 1: the game's own FPS counter (next launch) */
     OVL_BOTH
 };
-#define MD_PAGES 9     /* 0 main, 1 tuning, 2 patches, 3 XML, 4 settings, 5 colours, 6 font size, 7 layout, 8 presets */
+enum
+{
+    OUT_1440,
+    OUT_4K
+};
+/* the Upscaler row: the upscalers it can show. The first MD_UPS_PICK are the ones a press steps through (each with its
+ * switches in menu.inc); the rest are shown only, when the game runs them. */
+enum
+{
+    UPS_OFF,  /* the game's upscaler as shipped: no hook in it (the default) */
+    UPS_TAA,  /* the game's own TAA upscaler, with the live render resolution (/data/ps5-fg-upscaler-taa) */
+    UPS_PSSR, /* PSSR, kept on a PS5 Pro (/data/ps5-fg-keep-pssr): shown only */
+    UPS_COUNT
+};
+#define MD_UPS_PICK 2
+static const char *const MD_UPS_NAMES[UPS_COUNT] = {"OFF", "GAME TAA", "PSSR"};
+static const char *const MD_UPS_HELP[UPS_COUNT] = {
+    "The game’s upscaler as shipped, nothing changed in it.\nEach launch starts here unless Keep after restart is ON.",
+    "The game’s own TAA upscales from the render resolution\nbelow, until the game closes. OFF: native at once.",
+    "PSSR, kept on this PS5 Pro (/data/ps5-fg-keep-pssr).\nShown only: it cannot be changed here."};
+static const char *const MD_UPS_PRO_NEXT_HELP[2] = {
+    "PSSR 35% at the next launch: restart the game to apply.\nGAME TAA runs until then.",
+    "GAME TAA at the next launch: restart the game to apply.\nPSSR 35% runs until then."};
+static const char *const MD_RENDER_PSSR_PRO_HELP =
+    "PSSR 35% renders at its own 1344x756. Pick GAME TAA\nabove (next launch) to change the render resolution.";
+static const char *const MD_UPS_STUCK_HELP =
+    "OFF at the next launch: the render could not go back\nwhile the game runs. Restart the game to apply.";
+static const char *const MD_RENDER_OFF_HELP =
+    "Upscaler OFF: the game renders as it launched. Pick\nGAME TAA above to change the render resolution.";
+#define MD_PAGES 10    /* 0 main, 1 tuning, 2 patches, 3 XML, 4 upscaling, 5 settings, 6 colours, 7 font, 8 layout, 9 themes */
 #define MD_MAX_ITEMS 20 /* rows a page can hold; the layout page is the longest */
 #define MD_MAX_VALS 20
 
@@ -205,7 +252,6 @@ enum
 #define MD_LAY_DEF_HEAD_H 178 /* 205 px of 1152 */
 #define MD_LAY_DEF_STRIP_H 49 /* 56 px of 1152 */
 #define MD_LAY_DEF_PAD 25      /* 26 px of 1024 */
-
 struct md_item
 {
     const char *icon, *label;
@@ -215,34 +261,58 @@ struct md_item
     bool info = false;             /* an action row that only tells something: no chevron */
     bool number = false;           /* a numeric row (vals[] unused) */
     int nmin = 0, nmax = 0, nstep = 1, ndiv = 1;
+    bool greyed = false;           /* shown, not changeable now (help says why) */
 };
-static const char *const MD_GEN_NAMES[4] = {"MOTION", "LSFG", "FSR3", "HYBRID"};
+static const char *const MD_GEN_NAMES[3] = {"MOTION", "LSFG", "FSR3"};
 static const md_item MD_IT[IT_COUNT] = {
     {"★", "Preset", 0, {}, ""}, /* values and help from md_state: the built-in presets and the players' own */
     {"⚡", "Mode", 5, {"40→120", "60→120", "30→60", "UNLOCKED", "OFF", "OTHER"}, ""}, /* help: MD_MODE_HELP */
-    {"✦", "Generator", G6_FSR3 ? 4 : 2, {"MOTION", "LSFG", "FSR3", "HYBRID"}, ""},  /* help: MD_GEN_HELP */
+    {"✦", "Generator", G6_FSR3 ? 3 : 2, {"MOTION", "LSFG", "FSR3"}, ""},  /* help: MD_GEN_HELP */
     {"◈", "Sharpness", 4, {"OFF", "LOW", "MED", "HIGH"},
      "FidelityFX RCAS sharpening on real & generated frames.\nSkips HUD elements. Applies at once (SDR + HDR)."},
     {"☀", "Color & contrast", 4, {"OFF", "SUBTLE", "VIVID", "CINEMA"},
      "Vibrance & highlight-safe contrast in the RCAS pass.\nApplies at once (SDR + HDR; free when RCAS is on)."},
-    {"☰", "Tuning", 0, {}, "The HUD, scene changes, the character guard, LSFG’s\nsettings - and saving your own preset."},
-    {"⚙", "Game patches", 0, {}, "The stats overlay, motion blur, skip intro and your own\nXML patches: no PS Patch System needed."},
+    {"☰", "Tuning", 0, {}, "The HUD, Anti-Lag, scene changes, character guard, LSFG\nsettings - and saving your own preset."},
+    {"⚙", "Game patches", 0, {}, "Overlay, blur, intro, weather, view, auto-launch and\nyour own XML patches: no PS Patch System needed."},
     {"▣", "HUD", 3, {"DETECT", "ALWAYS", "SOFT", "OTHER"}, ""}, /* help: MD_HUD_HELP */
+    {"▦", "UI masks", 3, {"ON", "OFF", "SHOW"},
+     "ON: the game’s own UI layer keeps all HUD and subtitles\nsharp. OFF: the HUD setting above. SHOW tints it."},
     {"✂", "Scene changes", 2, {"REAL", "BLEND", "MIXED"},
      "Menus, pauses and camera cuts: REAL shows the real\nframe, BLEND generates frames across them anyway."},
     {"◉", "Character guard", 2, {"ON", "OFF"},
-     "The player from the real frame inside their outline:\nno ghosting around them. SDR, MOTION and LSFG."},
+     "The player from the real frame inside their outline:\nno ghosting around them. MOTION (SDR) and LSFG."},
     {"≋", "LSFG flow scale", 4, {"AUTO", "50%", "75%", "100%"},
      "LSFG’s optical-flow resolution: lower is faster.\nApplies at the next launch."},
     {"☀", "LSFG in HDR", 2, {"OFF", "ON"}, "Lets LSFG run with HDR output.\nExperimental: tested on a base PS5 only."},
     {"✚", "Save as preset", 0, {}, ""}, /* help from md_state */
     {"▤", "Overlay", 4, {"OFF", "STATS", "GAME FPS", "BOTH"},
-     "STATS: real & total fps, temperatures, clocks (at once).\nGAME FPS: the game’s own counter (next launch)."},
+     "STATS: fps, temperatures, clocks, fan, APU watts (at once).\nGAME FPS: the game’s own counter (next launch)."},
     {"≈", "Motion blur", 2, {"ON", "OFF"}, "OFF: no blur smearing the generated frames.\nApplies at the next launch."},
     {"⇥", "Skip intro logos", 2, {"OFF", "ON"},
      "Skips the logo movie at startup (ZiZc3’s patch).\nApplies at the next launch."},
+    {"☀", "Dynamic weather", 2, {"OFF", "ON"},
+     "Rain, clouds & storms instead of always sunny.\nHSgod’s fix (experimental). At the next launch."},
+    {"▦", "Launch res.", 4, {"QUALITY 1440P", "BALANCED 1260P", "FAST 1188P", "PERF 1116P"},
+     "The game’s launch render resolution, upscaled to 4K:\nlower is faster (GPU headroom). At the next launch."},
+    {"⚡", "Auto-launch", 2, {"ON", "OFF"},
+     "With the auto-launcher ELF. OFF: launches run without\nframe generation until it is started again."},
     {"◈", "Your XML patches", 0, {},
      "Your own patches in the PS Patch System's XML format,\nfrom /data/ps5-fg-patches/ or its xml_prospero folder."},
+    {"▦", "Output", 2, {"1440P", "4K"}, ""}, /* help: MD_OUT_HELP */
+    {"◷", "Render resolution", 3, {"1440P", "1080P", "720P"}, /* from the launch render down (md_page_set) */
+     "Below the output, the game’s TAA upscales: more fps, a\nsofter picture. Applies at once (a short hitch)."},
+    {"▦", "Upscaling", 0, {}, "The game’s upscaler, its output (1440p / 4K) and the\nresolution it renders at."},
+    {"✦", "Upscaler", MD_UPS_PICK, {}, ""}, /* values and help: MD_UPS_NAMES / MD_UPS_HELP (md_page_set) */
+    {"⚡", "Anti-Lag", 2, {"OFF", "ON"},
+     "Paces controller input just before GPU/frame deadlines\n(-11 to -20 ms latency, no FPS drop). Applies at once."},
+    {"✦", "Upscaler", 2, {"PSSR 35%", "GAME TAA"}, /* a Pro's Upscaler row (md_build_pages) */
+     "PSSR 35%: sharpest; small dots can flicker on foliage\nagainst bright sky. GAME TAA: none, softer. Next launch."},
+    {"↻", "Keep after restart", 2, {"OFF", "ON"},
+     "ON: these picks come back each launch (one short hitch\nonce loaded)."},
+    {"◈", "Texture detail", 2, {"OFF", "AUTO"},
+     "The game’s own texture LOD bias. AUTO: textures as\nsharp as the render size allows. Applies at once."},
+    {"◉", "Field of view", 5, {"OFF", "110 %", "120 %", "130 %", "140 %"},
+     "Wider third-person view (ZiZc3’s VI-Patch FOV);\nfirst person as shipped. Applies at the next launch."},
     {"▦", "Menu settings", 0, {}, "The menu's theme, layout, colours, icons, header and saved themes."},
     {"✦", "Theme", 0, {}, ""}, /* values and help from the theme list */
     {"◈", "Icons", 2, {"ON", "OFF"}, "Show the icon column on the left of each row."},
@@ -289,24 +359,41 @@ static const md_item MD_IT[IT_COUNT] = {
     {"↻", "Reset all positions", 0, {}, "Puts the panel back on the right, where it starts."},
     {"↻", "Reset all sizes", 0, {}, "Restores the panel's width, rows and heights."},
 };
+/* the Render resolution row's values, the highest first: the row starts at the one the game launched with */
+static const char *const MD_RENDER_VALS[3] = {"1440P", "1080P", "720P"};
 /* the help of the rows whose values differ most: one a value */
 static const char *const MD_MODE_HELP[6] = {
-    "40 real fps, 2 generated after each: 120 Hz output.\nA 120 Hz screen. The frame rate: at the next launch.",
-    "60 real fps, 1 generated after each: 120 Hz output. A\n120 Hz screen; dips in busy places. Rate: next launch.",
-    "The game’s own 30 fps, 1 generated after each: 60 Hz.\nAny screen. The frame rate: at the next launch.",
-    "No 30 fps cap and no frame generation: real frames\nonly, as fast as the game runs. At the next launch.",
+    "40 real fps, 2 generated after each: 120 Hz output.\nA 120 Hz screen. Applies at once.",
+    "60 real fps, 1 generated after each: 120 Hz output. A\n120 Hz screen; dips in busy places. Applies at once.",
+    "30 real fps, 1 generated after each: 60 on screen.\nAt once on a 120 Hz output; else at the next launch.",
+    "No 30 fps cap and no frame generation: real frames\nonly, as fast as the game runs. Applies at once.",
     "No frame generation: the game’s own 30 fps, real\nframes only. The frame rate: at the next launch.",
     "Your /data switches make a mix no mode stands for.\nLeft / right picks a mode."};
-static const char *const MD_GEN_HELP[4] = {
+static const char *const MD_GEN_HELP[3] = {
     "The game’s own motion vectors: the sharpest picture.\nThe character guard (Tuning) keeps the player clean.",
     "Lossless Scaling’s frame generation: the cleanest HUD\nand menus. Its flow scale (Tuning) sets its cost.",
-    "AMD FidelityFX FSR 3.1 frame generation: sharp, and\nnative in HDR.",
-    "FSR3’s picture with LSFG’s HUD and menus on top.\nSDR only: in HDR it runs as FSR3."};
+    "AMD FidelityFX FSR 3.1 frame generation: sharp, and\nnative in HDR."};
 static const char *const MD_HUD_HELP[4] = {
     "The minimap and HUD from the real frame while they\nare seen, their rectangles kept sharp.",
     "The minimap and HUD boxes always from the real frame.\nBest in HDR, where seeing them is harder.",
     "As DETECT, but the HUD rectangles are generated with\nthe rest instead of taken from the real frame.",
     "ALWAYS with generated HUD rectangles (set in /data).\nLeft / right picks one of the three."};
+
+/* the Output row's help: [the value][the output the game runs at now: as chosen, or the other one]; live, through the
+ * game's reset (upscale_live.inc) */
+static const char *const MD_OUT_HELP[2][2] = {
+    {"The game’s own 2560x1440, at the render size below.\nApplies at once (the game resets: a short hitch).",
+     "Back to 1440p at the game’s next reset (a moment).\nStays at 4K if the game cannot reset now."},
+    {"The game’s TAA upscales to 3840x2160 from 1080p or\n720p below. Applies at once. Costs GPU time.",
+     "4K at the game’s next reset (a moment). The render\ngoes to 1080p. Costs GPU time."}};
+/* the Output row greyed: Upscaler OFF */
+static const char *const MD_OUT_OFF_HELP =
+    "The game’s own 1440p, no upscaling.\nPick GAME TAA for 4K.";
+/* ... the game did not launch at its own 1440p (a launch size set by hand), or its upscaler is not hooked */
+static const char *const MD_OUT_NOLIVE_HELP =
+    "4K output needs the game’s own 1440p launch:\nrestart the game (the menu set it back to 1440p).";
+/* ... PSSR runs */
+static const char *const MD_OUT_PSSR_HELP = "PSSR upscales to the game’s own output.\nShown only.";
 
 /* what the pages are built from */
 struct md_state
@@ -316,8 +403,19 @@ struct md_state
     int npresets;                          /* the presets a press steps through */
     const char *preset_names[MD_MAX_VALS]; /* [npresets]: the shown-only name (CUSTOM / STOCK) */
     const char *preset_help, *save_help;
+    int out_now; /* the output the game runs at (OUT_*), -1: not known */
+    int render_top; /* the Render resolution row: its first value (MD_RENDER_VALS), the launch render; -1 no row */
+    bool render_off; /* the Render resolution row greyed: Upscaler OFF */
+    bool out_off;    /* the Output row greyed: Upscaler OFF, or no live output */
+    bool ups_stuck;  /* Upscaler OFF picked, but the hook stays in until the next launch (upscale_live.inc) */
+    bool ups_greyed; /* the Upscaler row can change nothing (no live upscaler, or another launch render) */
+    bool pro;        /* a PS5 Pro: its Upscaler row is PSSR 35% / GAME TAA (next launch) while one of them runs */
+    bool pro_taa;    /* this launch runs the Pro's TAA mode: live control of the game's TAA is on by itself */
+    /* when set (menu.inc, with what runs now): the Upscaler and Render rows' help, the greyed Output row's help */
+    const char *ups_help = nullptr, *render_help = nullptr, *out_off_help = nullptr;
 };
-/* pages 0-2: the rows that apply now (md_build_pages), with the item each one is; pages 4-5 are built by menu.inc */
+/* pages 0-2 and 4: the rows that apply now (md_build_pages), with the item each one is; page 3 is built in menu.inc,
+ * pages 5-9 (Menu settings, colours, font size, layout, themes) by menu_theme.inc */
 static md_item g_md_rows[MD_PAGES][MD_MAX_ITEMS];
 static int g_md_rowid[MD_PAGES][MD_MAX_ITEMS];
 static volatile int g_md_rcount[MD_PAGES] = {};
@@ -343,36 +441,95 @@ static void md_page_set(int page, const int *ids, int n, const md_state &s)
         else if (id == IT_MODE)
             it.help = MD_MODE_HELP[v >= 0 && v <= MODE_OTHER ? v : 0];
         else if (id == IT_GEN)
-            it.help = MD_GEN_HELP[v >= 0 && v <= GEN_HYBRID ? v : 0];
+            it.help = MD_GEN_HELP[v >= 0 && v <= GEN_FSR3 ? v : 0];
         else if (id == IT_HUD)
             it.help = MD_HUD_HELP[v >= 0 && v <= HUD_OTHER ? v : 0];
         else if (id == IT_SAVE)
             it.help = s.save_help ? s.save_help : "";
+        else if (id == IT_OUTPUT)
+        {
+            const int o = v == OUT_4K ? OUT_4K : OUT_1440;
+            it.help = MD_OUT_HELP[o][s.out_now >= 0 && s.out_now != o];
+            if (s.out_off)
+                it.greyed = true, it.help = s.out_off_help ? s.out_off_help : MD_OUT_OFF_HELP;
+        }
+        else if (id == IT_RENDER)
+        {
+            const int top = s.render_top > 0 && s.render_top < 3 ? s.render_top : 0;
+            it.nvals = 3 - top;
+            for (int j = 0; j < MD_MAX_VALS; j++)
+                it.vals[j] = j < it.nvals ? MD_RENDER_VALS[top + j] : nullptr;
+            if (s.render_off)
+                it.greyed = true, it.help = s.pro && s.v[IT_UPSCALER] == UPS_PSSR ? MD_RENDER_PSSR_PRO_HELP : MD_RENDER_OFF_HELP;
+            else if (s.render_help)
+                it.help = s.render_help;
+        }
+        else if (id == IT_UPSCALER) /* the ones past MD_UPS_PICK: shown only */
+        {
+            for (int j = 0; j < MD_MAX_VALS; j++)
+                it.vals[j] = j < UPS_COUNT ? MD_UPS_NAMES[j] : nullptr;
+            it.help = s.ups_help                  ? s.ups_help
+                      : v == UPS_OFF && s.ups_stuck ? MD_UPS_STUCK_HELP
+                                                    : MD_UPS_HELP[v >= 0 && v < UPS_COUNT ? v : UPS_OFF];
+            if (s.ups_greyed)
+                it.greyed = true;
+            if (v == UPS_PSSR) /* PSSR kept by hand: shown, not changeable here */
+                it.greyed = true;
+        }
+        else if (id == IT_TAAMODE) /* a Pro's Upscaler row: what runs now, or what the next launch runs */
+        {
+            const int now = s.pro_taa ? 1 : 0, pick = v == 1 ? 1 : 0;
+            if (pick != now)
+                it.help = MD_UPS_PRO_NEXT_HELP[pick];
+            else if (pick == 1 && s.ups_help)
+                it.help = s.ups_help; /* GAME TAA: the sizes it runs at now */
+        }
         g_md_rows[page][i] = it;
         g_md_rowid[page][i] = id;
     }
     g_md_rcount[page] = n < MD_MAX_ITEMS ? n : MD_MAX_ITEMS;
 }
-/* the three pages from the values: rows that do not apply now are left out (the character guard runs with MOTION and
+/* the four pages from the values: rows that do not apply now are left out (the character guard runs with MOTION and
  * LSFG in SDR, LSFG's rows show with LSFG, "LSFG in HDR" in HDR only) */
 static void md_build_pages(const md_state &s)
 {
-    static const int MAIN[] = {IT_PRESET, IT_MODE, IT_GEN, IT_RCAS, IT_COLOR, IT_TUNING, IT_SETTINGS, IT_PATCHES};
-    static const int PATCHES[] = {IT_OVERLAY, IT_BLUR, IT_SKIPINTRO, IT_XML};
+    static const int MAIN[] = {IT_PRESET, IT_MODE, IT_GEN, IT_RCAS, IT_COLOR, IT_TUNING, IT_SETTINGS, IT_UPSCALE,
+                               IT_PATCHES};
+    /* no Launch resolution row (2026-12-04): the game launches at its own size and RENDER RESOLUTION (Upscaling)
+     * picks the render live - live changes only go down from the launch size, so a lower launch only took sizes
+     * away. /data/ps5-fg-profile-balanced / -fast / -perf set by hand still work (patches.inc); the menu clears them
+     * when it writes the settings. */
+    static const int PATCHES[] = {IT_OVERLAY, IT_BLUR, IT_SKIPINTRO, IT_WEATHER, IT_FOV, IT_AUTO, IT_XML};
+    const int npatches = (int)(sizeof(PATCHES) / sizeof(PATCHES[0]));
     const int gen = s.v[IT_GEN];
     int tuning[MD_MAX_ITEMS], n = 0;
     tuning[n++] = IT_HUD;
+    if (gen != GEN_LSFG || s.hdr) /* MOTION, FSR3 and LSFG in HDR read the exact UI masks */
+        tuning[n++] = IT_UIMASK;
     tuning[n++] = IT_SCENE;
-    if ((gen == GEN_MOTION || gen == GEN_LSFG) && !s.hdr)
+    if (gen == GEN_LSFG || (gen == GEN_MOTION && !s.hdr))
         tuning[n++] = IT_GUARD;
-    if (gen == GEN_LSFG || gen == GEN_HYBRID)
+    if (gen == GEN_LSFG)
         tuning[n++] = IT_FLOW;
     if (gen == GEN_LSFG && s.hdr)
         tuning[n++] = IT_LSFGHDR;
+    tuning[n++] = IT_ANTILAG;
     tuning[n++] = IT_SAVE;
     md_page_set(0, MAIN, (int)(sizeof(MAIN) / sizeof(MAIN[0])), s);
     md_page_set(1, tuning, n, s);
-    md_page_set(2, PATCHES, (int)(sizeof(PATCHES) / sizeof(PATCHES[0])), s);
+    md_page_set(2, PATCHES, npatches, s);
+    /* no Render resolution row without the live render resolution in this session (another upscaler, or the hook
+     * could not go in) */
+    /* the Upscaling page: one Upscaler row. A Pro running PSSR 35% or the TAA mode: PSSR 35% / GAME TAA, next launch
+     * (IT_TAAMODE); otherwise the main's OFF / GAME TAA, live. Every row is shown; one that cannot change now is
+     * greyed with the reason (md_page_set) */
+    int up[6], m = 0;
+    up[m++] = s.pro && (s.pro_taa || s.v[IT_UPSCALER] == UPS_PSSR) ? IT_TAAMODE : IT_UPSCALER;
+    up[m++] = IT_OUTPUT;
+    if (s.render_top >= 0)
+        up[m++] = IT_RENDER, up[m++] = IT_LODBIAS; /* #195: texture detail, with the live render only */
+    up[m++] = IT_ULKEEP;
+    md_page_set(4, up, m, s);
 }
 /* the row an item is on (-1: not on that page now) */
 static inline int md_row_of(int page, int id)
@@ -469,7 +626,7 @@ static const float MD_DESC_SCALES[4] = {1.16f, 1.f, 1.30f, 1.42f};
 static const float MD_MENU_SCALES[3] = {0.85f, 1.f, 1.30f};
 struct md_view
 {
-    int page; /* 0 main, 1 tuning, 2 game patches, 3 your XML patches, 4 menu settings, 5 colours, 6 font size, 7 layout */
+    int page; /* 0 main, 1 tuning, 2 patches, 3 XML, 4 upscaling, 5 settings, 6 colours, 7 font, 8 layout, 9 themes */
     int sel, scroll;        /* the selected row, and the first row on screen */
     int vals[MD_MAX_ITEMS]; /* the page's values, a row each */
     int real_fps, gen_fps;  /* < 0: still measuring */
@@ -655,6 +812,17 @@ static const char *md_fit(int font, const char *s, float w, char *out, size_t ca
             return out;
     }
     return "...";
+}
+/* a row's label in capitals, as the values and titles are (2026-12-03: every text of the menu but the two help lines
+ * is in capitals). ASCII letters only: the bytes of a longer UTF-8 character are left as they are. Rows built at run
+ * time (presets, the players' XML patches) come through here too. */
+static const char *md_caps(const char *s, char *out, size_t cap)
+{
+    size_t i = 0;
+    for (; s[i] && i + 1 < cap; i++)
+        out[i] = s[i] >= 'a' && s[i] <= 'z' ? (char)(s[i] - 32) : s[i];
+    out[i] = 0;
+    return out;
 }
 enum
 {
@@ -1283,11 +1451,12 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
     md_fill_rect(cv, x0, ny, panel_w, nav_h, nav, 235.f / 255.f);
     g_md_scale = th.head_scale * menu_scale;
     {
-        const char *name = v.page == 8   ? "MANAGE THEMES"
-                           : v.page == 7 ? "LAYOUT AND SIZE"
-                           : v.page == 6 ? "FONT SIZE"
-                           : v.page == 5 ? "COLOURS"
-                           : v.page == 4 ? "MENU SETTINGS"
+        const char *name = v.page == 9   ? "MANAGE THEMES"
+                           : v.page == 8 ? "LAYOUT AND SIZE"
+                           : v.page == 7 ? "FONT SIZE"
+                           : v.page == 6 ? "COLOURS"
+                           : v.page == 5 ? "MENU SETTINGS"
+                           : v.page == 4 ? "UPSCALING"
                            : v.page == 3 ? "XML PATCHES"
                            : v.page == 2 ? "GAME PATCHES"
                            : v.page == 1 ? "TUNING"
@@ -1323,7 +1492,7 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
             else
                 md_fill_rect(cv, x0, y, panel_w, row_h, sel_l, 1.f);
         }
-        const md_rgb fg = text;
+        const md_rgb fg = it.greyed ? md_rgb{140, 146, 168} : text;
 
         if (th.icons && it.icon && *it.icon)
         {
@@ -1393,7 +1562,7 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
             const float vw = md_text_w(MF_ROW, vtxt, 0.f);
             const float vx = right - vw - (selected ? 44.f * row_scale : 0.f);
             md_text(cv, MF_ROW, vx, md_vcenter(MF_ROW, rc), vtxt, fg, 0.f);
-            if (selected)
+            if (selected && !it.greyed)
             {
                 md_tri_lr(cv, vx - 20.f * row_scale, rc, 6.f * row_scale, 6.f * row_scale, false, fg, 1.f);
                 md_tri_lr(cv, right - 8.f * row_scale, rc, 6.f * row_scale, 6.f * row_scale, true, fg, 1.f);
@@ -1447,14 +1616,16 @@ static void md_render(uint16_t *cv, const md_view &v)
 }
 
 /* ---- the stats overlay (top left): small text only - real and total fps, CPU temperature and use, GPU temperature
- * and clock, fan. The sensors are read the way PrefBar (X1NONs/PrefBar, GPL-3.0) reads them (menu.inc); the fps are
- * our own counts: real = the game's frames shown, total = everything shown (real + generated). ---- */
+ * and clock, fan, APU power. The sensors are read the way PrefBar (X1NONs/PrefBar, GPL-3.0) reads them (menu.inc);
+ * the fps are our own counts: real = the game's frames shown, total = everything shown (real + generated). ---- */
 #define MS_W 384
 #define MS_H 256
 #define MS_TX0 0u /* the region's first tile: the top-left corner */
 #define MS_TY0 0u
 #define MS_TW (MS_W / 128u)
 #define MS_TH (MS_H / 128u)
+#define MS_BTX0 (MD_BUF_TPR - MS_TW) /* the status banner's first tile: the top-right corner (owner, 2026-12-04: where
+                                       * the console's own notifications show) */
 struct md_stats_view
 {
     int real_fps, total_fps; /* < 0: measuring */
@@ -1462,7 +1633,12 @@ struct md_stats_view
     int cpu_pct;             /* CPU use over all 8 cores; < 0: not available */
     int gpu_mhz;             /* GPU clock; < 0: not available */
     int fan_pct;             /* fan duty; < 0: not available */
-    int power_w;             /* SoC power; < 0: not available (not shown) */
+    int power_w;             /* APU (SoC) power, watts; < 0: not available */
+    /* the status banner (2026-12-03): one or two lines above the readings, in capitals (MF_STAT has no small
+     * letters) - "FRAME GEN STARTING", "APPLYING RESOLUTION"... nullptr: none. rows: the readings are drawn too. */
+    const char *note1 = nullptr, *note2 = nullptr;
+    bool rows = true;
+    bool right = false; /* the banner's lines against the picture's right edge (the banner alone, top right) */
 };
 /* white, amber when warm, red when hot */
 static md_rgb md_level_col(int v, int warn, int hot)
@@ -1494,6 +1670,21 @@ static void md_render_stats(uint16_t *cv, const md_stats_view &v)
     const float x0 = 24.f, gap = 9.f, line = 34.f; /* a small margin from the screen's corner */
     char s[32];
     float y = 18.f;
+    /* a banner line's pen: the margin from the left, or as far from the right edge (its shadow inside the picture) */
+    const auto bx = [&](const char *s) { return v.right ? (float)MS_W - x0 - 2.f - md_text_w(MF_STAT, s, 1.f) : x0; };
+    if (v.note1 && v.note1[0]) /* the status banner: pink like the menu's title line, its second line in the label grey */
+    {
+        md_stext(cv, bx(v.note1), y, v.note1, md_rgb{255, 120, 230});
+        y += line;
+        if (v.note2 && v.note2[0])
+        {
+            md_stext(cv, bx(v.note2), y, v.note2, LABEL);
+            y += line;
+        }
+        y += 6.f;
+    }
+    if (!v.rows)
+        return;
     /* 40 REAL   120 TOTAL */
     md_num(s, sizeof(s), v.real_fps, "");
     float x = md_stext(cv, x0, y, s, VAL) + gap;
@@ -1522,6 +1713,12 @@ static void md_render_stats(uint16_t *cv, const md_stats_view &v)
     md_stext(cv, x0, y, "FAN", LABEL);
     md_num(s, sizeof(s), v.fan_pct, "%");
     md_stext(cv, c1, y, s, v.fan_pct < 0 ? LABEL : md_level_col(v.fan_pct, 70, 90));
+    /* APU 212 W (sceKernelGetSocPowerConsumption: its 8 lanes in mW, summed as PrefBar does, which calls it the SoC /
+     * APU power) */
+    y += line;
+    md_stext(cv, x0, y, "APU", LABEL);
+    md_num(s, sizeof(s), v.power_w, " W");
+    md_stext(cv, c1, y, s, v.power_w < 0 ? LABEL : VAL);
 }
 
 /* ---- the display layout ---- */

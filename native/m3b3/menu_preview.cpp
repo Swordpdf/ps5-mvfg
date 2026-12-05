@@ -1,10 +1,12 @@
 /* menu_preview.cpp - run the in-game menu's console code (menu_draw.h) on a PC: one frame in the display buffers'
  * layout (3840 x 2176, 64KB_R_X tiles) through md_render + md_convert + md_copy_frame, as show() does on the console.
  * menu_preview.py builds and drives it (PNG in, PNG out, SDR and HDR).
- *   menu_preview <sel> <hdr 0|1> <values, one digit an item in IT_* order> <frame-in.raw> <frame-out.raw> [page 0-8]
- * Pages: 0 main, 1 tuning, 2 game patches, 3 your XML patches with sample entries (the console builds it from the
- * payload's list, menu.inc), 4 Menu settings, 5 Colours, 6 Font size, 7 Layout and Size with sample rows. Page 3 is
- * shown empty by `xml_samples` unless the samples are filled. The Preset row lists the four built-in presets and
+ *   menu_preview <sel> <hdr 0|1> <values, one digit an item in IT_* order> <frame-in.raw> <frame-out.raw> [page 0-9]
+ *                [output the game runs at: 0 1440p, 1 4K; default: the Output row's value]
+ *                [the render the game launched with: 0 1440p, 1 1080p, -1 no Render resolution row; default 0]
+ *                [style: 0 Aera, 1 Retro]
+ * Pages: 0 main, 1 tuning, 2 game patches, 3 your XML patches, 4 upscaling, 5 Menu settings, 6 Colours,
+ * 7 Font size, 8 Layout and Size, 9 Manage themes. The Preset row lists the built-in presets and
  * a sample of the players' own; its digit past them shows CUSTOM.
  * The raw frames are linear (row-major) 3840 x 2176 texels of 4 bytes, in the display format. */
 #include <chrono>
@@ -51,26 +53,50 @@ static void xml_samples(bool empty)
     g_md_xcount = r;
 }
 /* pages 0-2 as menu.inc's menu_refresh builds them, with sample presets */
-static void page_samples(const int *v, bool hdr)
+static void page_samples(const int *v, bool hdr, int out_now, int render_top)
 {
     md_state s = {};
     for (int id = 0; id < IT_COUNT; id++)
         s.v[id] = v[id];
     s.hdr = hdr;
-    static const char *const NAMES[] = {"AUTO", "SHARP", "CLEAN UI", "LIGHT", "NIGHT DRIVE", "CUSTOM"};
-    s.npresets = 5;
-    for (int k = 0; k < 6; k++)
+    static const char *const NAMES[] = {"AUTO", "QUALITY", "PERFORMANCE", "NIGHT DRIVE", "CUSTOM"};
+    s.npresets = 4;
+    for (int k = 0; k < 5; k++)
         s.preset_names[k] = NAMES[k];
     static const char *const HELP[] = {
         "Recommended for this PS5 Pro and its 120 Hz screen:\nSets 40→120 · MOTION · sharp LOW · blur OFF",
-        "The sharpest picture (FSR3 on a Pro, MOTION on a base):\nSets 40→120 · FSR3 · sharp MED · color SUBTLE · blur OFF",
-        "The cleanest HUD and menus: LSFG’s, over FSR3’s picture:\nSets 40→120 · HYBRID · sharp LOW · blur OFF",
-        "The lightest on the GPU: LSFG at half flow, no sharpening:\nSets 40→120 · LSFG · sharp OFF · flow 50% · blur OFF",
+        "The best picture: MOTION, sharper, the cinema grade:\nSets 40→120 · MOTION · sharp MED · color CINEMA · blur OFF",
+        "The most GPU headroom: FSR3, no sharpening:\nSets 40→120 · FSR3 · sharp OFF · blur OFF",
         "Yours, from /data/ps5-fg-presets/night-drive.txt:\nSets FSR3 · sharp MED · color CINEMA",
         "Your own mix. Left / right picks a preset (presets\nleave the overlay, skip intro and XML patches alone)."};
-    const int p = v[IT_PRESET] >= 0 && v[IT_PRESET] <= 5 ? v[IT_PRESET] : 5;
+    const int p = v[IT_PRESET] >= 0 && v[IT_PRESET] <= 4 ? v[IT_PRESET] : 4;
     s.preset_help = HELP[p];
     s.save_help = "Saves these settings as a .txt file in /data/ps5-fg-\npresets/: it joins the Preset row. Share it with others.";
+    s.out_now = out_now >= 0 ? out_now : v[IT_OUTPUT];
+    s.render_top = render_top;
+    s.pro = getenv("MD_PRO") != nullptr;         /* MD_PRO=1: a PS5 Pro (the Upscaling page's first row) */
+    s.pro_taa = getenv("MD_PRO_TAA") != nullptr; /* MD_PRO_TAA=1: launched in the Pro's TAA mode */
+    s.render_off = v[IT_UPSCALER] != UPS_TAA; /* the Render resolution row greyed while the Upscaler is OFF */
+    s.out_off = v[IT_UPSCALER] != UPS_TAA; /* the Output row greyed while the Upscaler is OFF */
+    s.ups_stuck = false;
+    /* the Upscaling rows' live help (menu.inc menu_ups_helps builds it from the sizes running now): samples */
+    if (v[IT_UPSCALER] == UPS_TAA)
+    {
+        /* "Now:" follows the Render and Output rows' values */
+        static const char *const RENDER[3] = {"2560x1440", "1920x1080", "1280x720"};
+        static char ups[128], ren[128];
+        const char *r = RENDER[v[IT_RENDER] >= 0 && v[IT_RENDER] <= 2 ? v[IT_RENDER] : 1];
+        const char *o = v[IT_OUTPUT] == 1 ? "3840x2160" : "2560x1440";
+        snprintf(ups, sizeof(ups), "The game’s own TAA upscales from the render below.\nNow: %s → %s.", r, o);
+        snprintf(ren, sizeof(ren), "Below the output: more fps, a softer picture.\nNow: %s → %s.", r, o);
+        s.ups_help = ups;
+        s.render_help = ren;
+    }
+    else if (v[IT_UPSCALER] == UPS_OFF)
+    {
+        s.ups_help = "The game’s upscaler as shipped, nothing changed in it.\nNow: 2560x1440, no upscaling.";
+        s.render_help = "Below the output: more fps, a softer picture.\nNow: 2560x1440, no upscaling.";
+    }
     md_build_pages(s);
 }
 
@@ -88,28 +114,28 @@ static void theme_samples(bool retro)
         g_md_rowid[page][i] = id;
     };
     static const char *const THEMES[] = {"LUXURY", "NIGHT DRIVE", "CUSTOM"};
-    row(4, 0, IT_THEME, 3, THEMES, "LUXURY: the blue palm look, Priceup title and blue gradient selection.");
+    row(5, 0, IT_THEME, 3, THEMES, "LUXURY: the blue palm look, Priceup title and blue gradient selection.");
     if (retro)
     {
-        row(4, 1, IT_COLOURS, 0, nullptr, MD_IT[IT_COLOURS].help);
-        row(4, 2, IT_FONT_SIZE, 0, nullptr, MD_IT[IT_FONT_SIZE].help);
-        row(4, 3, IT_THEME_SETTINGS, 0, nullptr, MD_IT[IT_THEME_SETTINGS].help);
-        row(4, 4, IT_RESET_THEME, 0, nullptr, "Restore the built-in Retro look.");
-        g_md_rows[4][4].label = "Reset to Retro";
-        g_md_rcount[4] = 5;
+        row(5, 1, IT_COLOURS, 0, nullptr, MD_IT[IT_COLOURS].help);
+        row(5, 2, IT_FONT_SIZE, 0, nullptr, MD_IT[IT_FONT_SIZE].help);
+        row(5, 3, IT_THEME_SETTINGS, 0, nullptr, MD_IT[IT_THEME_SETTINGS].help);
+        row(5, 4, IT_RESET_THEME, 0, nullptr, "Restore the built-in Retro look.");
+        g_md_rows[5][4].label = "Reset to Retro";
+        g_md_rcount[5] = 5;
     }
     else
     {
-        row(4, 1, IT_LAYOUT, 0, nullptr, MD_IT[IT_LAYOUT].help);
-        row(4, 2, IT_ICONS, 2, MD_IT[IT_ICONS].vals, MD_IT[IT_ICONS].help);
-        row(4, 3, IT_HEADER, 2, MD_IT[IT_HEADER].vals, MD_IT[IT_HEADER].help);
-        row(4, 4, IT_GRADIENT, 2, MD_IT[IT_GRADIENT].vals, MD_IT[IT_GRADIENT].help);
-        row(4, 5, IT_COLOURS, 0, nullptr, MD_IT[IT_COLOURS].help);
-        row(4, 6, IT_FONT_SIZE, 0, nullptr, MD_IT[IT_FONT_SIZE].help);
-        row(4, 7, IT_THEME_SETTINGS, 0, nullptr, MD_IT[IT_THEME_SETTINGS].help);
-        row(4, 8, IT_RESET_THEME, 0, nullptr, "Restore the built-in Luxury look.");
-        g_md_rows[4][8].label = "Reset to Luxury";
-        g_md_rcount[4] = 9;
+        row(5, 1, IT_LAYOUT, 0, nullptr, MD_IT[IT_LAYOUT].help);
+        row(5, 2, IT_ICONS, 2, MD_IT[IT_ICONS].vals, MD_IT[IT_ICONS].help);
+        row(5, 3, IT_HEADER, 2, MD_IT[IT_HEADER].vals, MD_IT[IT_HEADER].help);
+        row(5, 4, IT_GRADIENT, 2, MD_IT[IT_GRADIENT].vals, MD_IT[IT_GRADIENT].help);
+        row(5, 5, IT_COLOURS, 0, nullptr, MD_IT[IT_COLOURS].help);
+        row(5, 6, IT_FONT_SIZE, 0, nullptr, MD_IT[IT_FONT_SIZE].help);
+        row(5, 7, IT_THEME_SETTINGS, 0, nullptr, MD_IT[IT_THEME_SETTINGS].help);
+        row(5, 8, IT_RESET_THEME, 0, nullptr, "Restore the built-in Luxury look.");
+        g_md_rows[5][8].label = "Reset to Luxury";
+        g_md_rcount[5] = 9;
     }
 
     static const char *CN[MD_MAX_VALS] = {};
@@ -120,21 +146,21 @@ static void theme_samples(bool retro)
                                 IT_R_BODY1, IT_R_GLOW, IT_R_TEXT};
     const int *cols = retro ? RCOLS : ACOLS;
     for (int i = 0; i < 7; i++)
-        row(5, i, cols[i], MD_COLOR_COUNT, CN, MD_IT[cols[i]].help);
-    g_md_rcount[5] = 7;
+        row(6, i, cols[i], MD_COLOR_COUNT, CN, MD_IT[cols[i]].help);
+    g_md_rcount[6] = 7;
 
     static const char *const SIZES[4] = {"DEFAULT", "SMALL", "MEDIUM", "LARGE"};
     static const char *const SIZES5[5] = {"DEFAULT", "SMALL", "MEDIUM", "LARGE", "CUSTOM"};
-    row(6, 0, IT_SIZE_PRESET, 4, SIZES5, MD_IT[IT_SIZE_PRESET].help);
-    g_md_rows[6][0].vals[4] = "CUSTOM";
-    row(6, 1, IT_OPT_SIZE, 4, SIZES, MD_IT[IT_OPT_SIZE].help);
-    row(6, 2, IT_FOOT_SIZE, 4, SIZES, MD_IT[IT_FOOT_SIZE].help);
-    row(6, 3, IT_HEAD_SIZE, 4, SIZES, MD_IT[IT_HEAD_SIZE].help);
-    row(6, 4, IT_DESC_SIZE, 4, SIZES, MD_IT[IT_DESC_SIZE].help);
-    g_md_rcount[6] = 5;
+    row(7, 0, IT_SIZE_PRESET, 4, SIZES5, MD_IT[IT_SIZE_PRESET].help);
+    g_md_rows[7][0].vals[4] = "CUSTOM";
+    row(7, 1, IT_OPT_SIZE, 4, SIZES, MD_IT[IT_OPT_SIZE].help);
+    row(7, 2, IT_FOOT_SIZE, 4, SIZES, MD_IT[IT_FOOT_SIZE].help);
+    row(7, 3, IT_HEAD_SIZE, 4, SIZES, MD_IT[IT_HEAD_SIZE].help);
+    row(7, 4, IT_DESC_SIZE, 4, SIZES, MD_IT[IT_DESC_SIZE].help);
+    g_md_rcount[7] = 5;
 }
 
-/* page 7: sample Layout and Size rows */
+/* page 8: sample Layout and Size rows */
 static void layout_samples()
 {
     auto row = [](int i, int id, int n, const char *const *vals) {
@@ -142,26 +168,27 @@ static void layout_samples()
         it.nvals = n;
         for (int j = 0; j < MD_MAX_VALS; j++)
             it.vals[j] = vals && j < n ? vals[j] : "";
-        g_md_rows[7][i] = it;
-        g_md_rowid[7][i] = id;
+        g_md_rows[8][i] = it;
+        g_md_rowid[8][i] = id;
     };
     static const char *const ANCHORS[3] = {"LEFT", "CENTER", "RIGHT"};
     static const char *const SIZES[3] = {"SMALL", "MEDIUM", "LARGE"};
     row(0, IT_LAY_ANCHOR, 3, ANCHORS);
     row(4, IT_LAY_SIZE, 3, SIZES);
-    static const int IDS[9] = {IT_LAY_X,       IT_LAY_Y,        IT_LAY_W,       IT_LAY_ROWS,  IT_LAY_ROW_H,
-                               IT_LAY_HEAD_H, IT_LAY_STRIP_H,  IT_LAY_PAD,     IT_LAY_RESET_POS};
+    static const int IDS[10] = {IT_LAY_X,       IT_LAY_Y,        IT_LAY_W,       IT_LAY_ROWS,  IT_LAY_ROW_H,
+                                IT_LAY_HEAD_H, IT_LAY_STRIP_H,  IT_LAY_PAD,     IT_LAY_RESET_POS,
+                                IT_LAY_RESET_SIZE};
     for (int i = 1; i < 12; i++)
     {
         if (i == 4)
             continue;
         const int k = i < 4 ? i - 1 : i - 2;
-        row(i, k < 9 ? IDS[k] : IT_LAY_RESET_SIZE, 0, nullptr);
+        row(i, IDS[k], 0, nullptr);
     }
-    g_md_rcount[7] = 12;
+    g_md_rcount[8] = 12;
 }
 
-/* page 8: sample Manage themes rows */
+/* page 9: sample Manage themes rows */
 static void theme_manage_samples()
 {
     auto row = [](int i, int id, int n, const char *const *vals, const char *help) {
@@ -170,15 +197,15 @@ static void theme_manage_samples()
         for (int j = 0; j < MD_MAX_VALS; j++)
             it.vals[j] = vals && j < n ? vals[j] : "";
         it.help = help ? help : "";
-        g_md_rows[8][i] = it;
-        g_md_rowid[8][i] = id;
+        g_md_rows[9][i] = it;
+        g_md_rowid[9][i] = id;
     };
     static const char *const NAMES[3] = {"LUXURY", "RETRO", "MY THEME 1"};
     row(0, IT_THEME, 3, NAMES, "Yours, from /data/ps5-fg-menu-themes/: MY THEME 1.");
     row(1, IT_SAVE_THEME, 0, nullptr, "Writes these settings as MY THEME N in /data/ps5-fg-menu-themes/.");
     row(2, IT_DELETE_THEME, 0, nullptr, "Deletes MY THEME 1 from /data/ps5-fg-menu-themes/.");
-    g_md_rows[8][1].label = "Save current as theme";
-    g_md_rcount[8] = 3;
+    g_md_rows[9][1].label = "Save current as theme";
+    g_md_rcount[9] = 3;
 }
 
 static double ms_since(std::chrono::steady_clock::time_point t0)
@@ -237,8 +264,7 @@ int main(int argc, char **argv)
     th.layout.header_h = (float)ival[IT_LAY_HEAD_H] / MD_LAY_DIV;
     th.layout.strip_h = (float)ival[IT_LAY_STRIP_H] / MD_LAY_DIV;
     th.layout.pad = (float)ival[IT_LAY_PAD] / MD_LAY_DIV;
-    if (argc > 7)
-        th.style = atoi(argv[7]);
+    th.style = argc > 9 ? atoi(argv[9]) : 0;
     v.theme = th;
     {
         int vis = th.layout.rows < MD_LAY_ROWS_MIN ? MD_LAY_ROWS_MIN
@@ -249,7 +275,7 @@ int main(int argc, char **argv)
     theme_samples(v.theme.style == 1);
     layout_samples();
     theme_manage_samples();
-    page_samples(ival, v.hdr);
+    page_samples(ival, v.hdr, argc > 7 ? atoi(argv[7]) : -1, argc > 8 ? atoi(argv[8]) : 0);
     int count = 0;
     (void)md_page_items(v.page, &count);
     for (int i = 0; i < count; i++)
@@ -274,8 +300,17 @@ int main(int argc, char **argv)
     for (int i = 0; i < 6; i++)
         check("mode", i, MD_MODE_HELP[i]);
     for (int i = 0; i < 4; i++)
-        check("generator", i, MD_GEN_HELP[i]), check("hud", i, MD_HUD_HELP[i]);
-    for (int page = 0; page < 4; page++)
+    {
+        if (i < 3) /* MOTION / LSFG / FSR3 (the hybrid is gone) */
+            check("generator", i, MD_GEN_HELP[i]);
+        check("hud", i, MD_HUD_HELP[i]), check("output", i, MD_OUT_HELP[i / 2][i % 2]);
+    }
+    for (int i = 0; i < UPS_COUNT; i++)
+        check("upscaler", i, MD_UPS_HELP[i]);
+    check("upscaler stuck", 0, MD_UPS_STUCK_HELP);
+    check("render off", 0, MD_RENDER_OFF_HELP);
+    check("output off", 0, MD_OUT_OFF_HELP);
+    for (int page = 0; page < MD_PAGES; page++)
     {
         int n = 0;
         const md_item *items = md_page_items(page, &n);
