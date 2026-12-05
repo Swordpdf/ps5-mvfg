@@ -78,6 +78,7 @@ enum
     IT_WSTORY,   /* game patches: Story Mode Weather Fix (VI-Patch's Weather fix 3.3: the season follows the story
                   * chapter; /data/ps5-fg-patch-weather-story, next launch; one weather patch at a time with
                   * IT_WEATHER) */
+    IT_TIMING,   /* tuning: each block right after its own frame, or a frame later (early.inc, /data/ps5-fg-late) */
     IT_COUNT
 };
 /* the rows' values (a row's last name, past the ones a press steps through, is shown only: switches set by hand that
@@ -230,6 +231,8 @@ static const md_item MD_IT[IT_COUNT] = {
      "Wider third-person view (ZiZc3’s VI-Patch FOV);\nfirst person as shipped. Applies at the next launch."},
     {"☀", "Story Mode Weather Fix", 2, {"OFF", "ON"},
      "The season follows the story chapter, not winter all\ngame (VI-Patch’s fix). Next launch; Dynamic weather off."},
+    {"◷", "Frame timing", 2, {"EARLY", "LATE"},
+     "EARLY: one frame less lag. LATE: a frame of buffer that\nsmooths dips. MOTION and FSR3. Applies at once."},
 };
 /* the Render resolution row's values, the highest first: the row starts at the one the game launched with */
 static const char *const MD_RENDER_VALS[3] = {"1440P", "1080P", "720P"};
@@ -383,6 +386,8 @@ static void md_build_pages(const md_state &s)
         tuning[n++] = IT_FLOW;
     if (gen == GEN_LSFG && s.hdr)
         tuning[n++] = IT_LSFGHDR;
+    if (gen != GEN_LSFG) /* LSFG always runs a frame later */
+        tuning[n++] = IT_TIMING;
     tuning[n++] = IT_ANTILAG;
     tuning[n++] = IT_SAVE;
     md_page_set(0, MAIN, (int)(sizeof(MAIN) / sizeof(MAIN[0])), s);
@@ -907,6 +912,8 @@ struct md_stats_view
     int gpu_mhz;             /* GPU clock; < 0: not available */
     int fan_pct;             /* fan duty; < 0: not available */
     int power_w;             /* APU (SoC) power, watts; < 0: not available */
+    int lag_ms = -1;         /* a real frame done on the GPU -> its flip into VideoOut, the last second's average */
+    int shown_ms = -1;       /* ... -> it shown (VideoOut's flip status); < 0: not known */
     /* the status banner (2026-12-03): one or two lines above the readings, in capitals (MF_STAT has no small
      * letters) - "FRAME GEN STARTING", "APPLYING RESOLUTION"... nullptr: none. rows: the readings are drawn too. */
     const char *note1 = nullptr, *note2 = nullptr;
@@ -990,6 +997,17 @@ static void md_render_stats(uint16_t *cv, const md_stats_view &v)
     md_stext(cv, x0, y, "APU", LABEL);
     md_num(s, sizeof(s), v.power_w, " W");
     md_stext(cv, c1, y, s, v.power_w < 0 ? LABEL : VAL);
+    /* LAG 8 MS   DISP 20 MS: our part of the delay - a real frame done -> its flip queued, and -> it on screen */
+    y += line;
+    if (y + line <= (float)MS_H)
+    {
+        md_stext(cv, x0, y, "LAG", LABEL);
+        md_num(s, sizeof(s), v.lag_ms, " MS");
+        md_stext(cv, c1, y, s, v.lag_ms < 0 ? LABEL : VAL);
+        const float xs = md_stext(cv, c2, y, "DISP", LABEL) + gap;
+        md_num(s, sizeof(s), v.shown_ms, " MS");
+        md_stext(cv, xs, y, s, v.shown_ms < 0 ? LABEL : VAL);
+    }
 }
 
 /* ---- the display layout ---- */
@@ -1148,10 +1166,11 @@ __attribute__((target("avx2"))) static void md_copy_tile(uint8_t *dst, const uin
 }
 /* a whole frame (bytes: whole tiles, 30 to a row) into a display buffer, each layer blended into its tiles on the way
  * (layers do not overlap) */
-static void md_copy_frame(void *dst, const void *src, size_t bytes, const md_layer *ly, int nly)
+/* tiles [t0, t1) of md_copy_frame (the copy pool's parts); the tail past the last whole tile with the last part */
+static void md_copy_tiles(void *dst, const void *src, size_t bytes, const md_layer *ly, int nly, size_t t0, size_t t1)
 {
     const size_t tiles = bytes / 65536u;
-    for (size_t t = 0; t < tiles; t++)
+    for (size_t t = t0; t < t1; t++)
     {
         uint8_t *d = (uint8_t *)dst + t * 65536u;
         const uint8_t *s = (const uint8_t *)src + t * 65536u;
@@ -1172,7 +1191,11 @@ static void md_copy_frame(void *dst, const void *src, size_t bytes, const md_lay
         else
             md_copy_tile(d, s);
     }
-    if (tiles * 65536u < bytes)
+    if (t1 >= tiles && tiles * 65536u < bytes)
         memcpy((uint8_t *)dst + tiles * 65536u, (const uint8_t *)src + tiles * 65536u, bytes - tiles * 65536u);
     _mm_sfence();
+}
+static void md_copy_frame(void *dst, const void *src, size_t bytes, const md_layer *ly, int nly)
+{
+    md_copy_tiles(dst, src, bytes, ly, nly, 0, bytes / 65536u);
 }
