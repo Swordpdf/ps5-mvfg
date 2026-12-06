@@ -202,6 +202,14 @@ static volatile uint32_t g_fg_prof = 0;
 static volatile bool g_es_on = true; /* the early snapshot (below); /data/ps5-fg-noearlysnap turns it off */
 static volatile bool g_fg_blend2 = false; /* /data/ps5-fg-blend2: both-visible pixels blended from the two real frames (bit 5) */
 static volatile bool g_fg_no_uiover = false; /* /data/ps5-fg-nouiover: without the UI-over-the-generated-world rule (mvfg.comp, bit 9) */
+/* the player's car's shadow: four switches, each off unless its folder exists (live), mvfg.comp (bit 14 is the LSFG
+ * Guard's head fix in its own pass; bit 15 is #153's ARC_HUD, FSR3's pass 7 only):
+ * bit 19 /data/ps5-fg-exitfill - the band along the edge the world leaves the screen by takes B's motion continued
+ *   past the edge (pass 10) instead of the pyramid's slower fill; bit 16 /data/ps5-fg-stilllight - where the lighting
+ *   stays put on the screen while the road moves under it, the warped road is shown at the place's own lighting;
+ *   bit 17 /data/ps5-fg-stillhold - with bits 16 and 19: three more rules of the exit band at speed;
+ *   bit 18 /data/ps5-fg-sldebug - tint: which rule made each pixel of the near ground (mvfg.comp has the colours) */
+static volatile uint32_t g_fg_shadow_bits = 0;
 static uint64_t g_fg_size_skips = 0; /* blocks not generated: the game's render size is not this build's */
 /* cost switches (2026-12-02: r18 left 0.1 ms of a 25 ms frame spare where the creator's main left 5.8): each of our
  * additions can be left out live, to measure what it costs. /data/ps5-fg-test-nop8: no pass 8 (the hole motion
@@ -1430,6 +1438,14 @@ static void mvfg_poll(void)
             if (es != g_es_on)
                 flog("/data/ps5-framegen-logs/ps5-worker.txt", "live: early snapshot %s\n", es ? "on" : "OFF (/data/ps5-fg-noearlysnap)");
             g_es_on = es;
+            /* the player's car's shadow (mvfg.comp bits 16..19) */
+            const uint32_t sh = (sw_on("/data/ps5-fg-exitfill") ? 524288u : 0u) | (sw_on("/data/ps5-fg-stilllight") ? 65536u : 0u) |
+                                (sw_on("/data/ps5-fg-stillhold") ? 131072u : 0u) | (sw_on("/data/ps5-fg-sldebug") ? 262144u : 0u);
+            if (sh != g_fg_shadow_bits)
+                flog("/data/ps5-framegen-logs/ps5-worker.txt",
+                     "live: car shadow - exit band's own motion %s, screen-still lighting %s, exit band at speed %s, debug tint %s\n",
+                     sh & 524288u ? "ON" : "off", sh & 65536u ? "ON" : "off", sh & 131072u ? "ON" : "off", sh & 262144u ? "ON" : "off");
+            g_fg_shadow_bits = sh;
         }
     }
     if (want == g_fg_on)
@@ -1918,7 +1934,8 @@ static bool mvfg_record(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, uint32
     const bool boxes = g_fg_hud_extra && (g_fg_hdr || g_fg_no_uiover);
     pc.hud_mask = (g_fg_hud_mask ? 1u : 0u) | (g_fg_hdr ? 2u : 0u) | (boxes ? 4u : 0u) | (g_fg_hud_always ? 16u : 0u) |
                   (g_fg_test_nofill ? 64u : 0u) | (g_fg_test_lite ? 128u : 0u) | (g_fg_test_novis ? 256u : 0u) |
-                  (g_fg_no_uiover ? 8192u : 0u) /* bit 13 (#164 had 9; #138 uses 9 for its masks) */ | (g_fg_blend2 ? 32u : 0u);
+                  (g_fg_no_uiover ? 8192u : 0u) /* bit 13 (#164 had 9; #138 uses 9 for its masks) */ | (g_fg_blend2 ? 32u : 0u) |
+                  g_fg_shadow_bits /* bits 16..19: the car's shadow */;
     /* did the game run its upscaler (new motion) since the last block? */
     const uint64_t calls = g_mv_calls;
     const uint64_t new_calls = calls - g_fg_calls_seen;

@@ -396,6 +396,47 @@ void main()
         return; /* no depth for A, or a frame the resolve does not warp */
     const uint base = slot_of(prev) * RN;
     const vec4 v = imageLoad(lvl0, o);
+    /* bit 19 (/data/ps5-fg-exitfill; seen on a PS5 Pro 13.60, driving fast): the band along the edge the
+     * world leaves the screen by. Nothing of B lands there - the texel that would is past B's edge - so the whole band
+     * is holes, and the pyramid hands them the farthest neighbour's motion: the road further up, which moves slower.
+     * A is then read at the wrong rows: a seam along the line where B's sample leaves the screen (y ~2000 of 2160 at
+     * 300 px a frame), a lane mark drawn twice across it, streaks below.
+     * The motion that belongs there is B's own, continued past the edge: m = F(o - (1 - t) m), with F the game's motion
+     * for frame j, read at the edge texel and carried on at the slope of its last 16 texels (on a road F grows
+     * steadily towards the edge; A's own motion for the point is no substitute - the point is nearer the camera a
+     * frame later and moves up to half again as fast). Kept only when it settles and A has the place on screen; the
+     * depth becomes A's there, so the resolve's tests ask the one thing left: does A show something that moves like
+     * this (the road), or the car's bumper. w = 2 marks it (the resolve does not read w; bit 18 tints it). */
+    if ((pc.hud_mask & 524288u) != 0u && v.w > 0.5)
+    {
+        const uint baseB = slot_of(pc.seq) * RN;
+        const vec2 hi = vec2(pc.rw - 1u, pc.rh - 1u);
+        vec2 m = v.xy, was = v.xy;
+        bool edge = false; /* B's texel for this place is past the screen's edge, or within two texels of it */
+        for (int k = 0; k < 4; ++k)
+        {
+            const vec2 b = vec2(o) - (1.0 - pc.t) * m;
+            const vec2 bc = clamp(b, vec2(0.0), hi);
+            const vec2 d = b - bc;
+            edge = any(lessThan(b, vec2(2.0))) || any(greaterThan(b, hi - 2.0));
+            const ivec2 i0 = ivec2(bc + 0.5);
+            const ivec2 i1 = clamp(i0 - ivec2(sign(d)) * 16, ivec2(0), ivec2(hi));
+            const vec2 f = unpackHalf2x16(snap.px[baseB + uint(i0.y) * RW + uint(i0.x)].x);
+            const vec2 g = unpackHalf2x16(snap.px[baseB + uint(i1.y) * RW + uint(i1.x)].x);
+            /* the slope only between two texels of one surface, and never more than 0.6 of the motion itself */
+            const vec2 e = distance(f, g) < 0.5 * length(f) ? (f - g) * (max(abs(d.x), abs(d.y)) / 16.0) : vec2(0.0);
+            was = m;
+            m = f + e * min(1.0, 0.6 * length(f) / max(length(e), 1e-3));
+        }
+        const vec2 a = vec2(o) + 0.5 + pc.t * m;
+        if (edge && dot(m, m) < float(pc.rw) * float(pc.rw) && distance(m, was) < max(1.0, 0.1 * length(m)) &&
+            all(greaterThanEqual(a, vec2(0.0))) && all(lessThan(a, hi + 1.0)))
+        {
+            const ivec2 ra = ivec2(a);
+            imageStore(lvl0, o, vec4(m, uintBitsToFloat(snap.px[base + uint(ra.y) * RW + uint(ra.x)].y), 2.0));
+            return;
+        }
+    }
     if (v.w < 0.5 || a_shows(o, v, base))
         return;
     vec4 best = vec4(0.0);
@@ -433,6 +474,9 @@ float metres(float d) { return d > 0.0 ? NEAR / d : 1e5; }
  * dozens of times and has to stay within what the console's shader compiler takes */
 float mx3(vec3 v) { return max(v.r, max(v.g, v.b)); }
 vec3 ad3(vec4 a, vec4 b) { return abs(a.rgb - b.rgb); }
+/* how many times farther than the point (depth dp) the thing with depth dk is, within 0.5 .. 3; 1 in a hole,
+ * whose depth is a neighbour's */
+float zrel(float dp, float dk, bool hole) { return hole ? 1.0 : clamp(dp / max(dk, 1e-9), 0.5, 3.0); }
 /* a frame's depth (its ring slot) at a render texel */
 float depth_at(uint frame, ivec2 r)
 {
@@ -980,6 +1024,33 @@ void main()
     tags.tag[3] = (pc.seq << HUD_SHIFT) | bits;
 }
 #else
+/* bit 16 (/data/ps5-fg-stilllight): the lighting around q in s - the brightness of five
+ * filtered reads, q and 10.5 px away on the diagonals (a 23 x 23 px patch: the road's grain averages out, an edge of
+ * light keeps its place within ~20 px). 8-bit buffers only (a filtered read of packed 10-bit words is garbage). */
+float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+float lum5(sampler2D s, vec2 q, vec2 fsz)
+{
+    vec3 a = textureLod(s, q / fsz, 0.0).rgb;
+    for (int k = 0; k < 4; ++k)
+        a += textureLod(s, (q + vec2((k & 1) == 0 ? 10.5 : -10.5, k < 2 ? 10.5 : -10.5)) / fsz, 0.0).rgb;
+    return luma(a) * 51.0;
+}
+/* 1: the two are the same lighting; 0: clearly not. In 8-bit levels with a floor, not a ratio alone: in the deep
+ * shadow under the car two patches of the same dark road, 12 and 16, are a third apart and counted as different
+ * (on the console the rule stood back exactly there) */
+float lit_same(float a, float b)
+{
+    const float m = max(a, b);
+    return 1.0 - smoothstep(6.0 + 0.05 * m, 14.0 + 0.12 * m, abs(a - b));
+}
+/* 1: the light differs by x levels, clearly more than the place's own light changed between A and B (e0) */
+float lit_off(float x, float e0) { return smoothstep(10.0 + 1.5 * e0, 20.0 + 2.5 * e0, x); }
+/* 1: a is lit at over 2.6 times b or under 1 / 2.6 of it - more than the road's grain does to one pixel; 0: within 2 */
+float lit_far(float a, float b)
+{
+    const float r = (a + 8.0) / (b + 8.0);
+    return smoothstep(2.0, 2.6, max(r, 1.0 / r));
+}
 void main()
 {
     /* pass 7's answer for this block (another block's, or none: no boxes). Bit 4 (the default): the minimap and
@@ -1066,6 +1137,28 @@ void main()
      * HUD pixels came out wrong - automatic pan test, 11.60, 152-200 px/frame, three sets each: 1009-2523 wrong still
      * pixels at the minimap with the rules, 50-76 without; and a vehicle is not up there. */
     const bool nearhud = p.y < 300 || (p.x < 850 && p.y > 1600);
+    /* bit 16 (/data/ps5-fg-stilllight): where the screen-still lighting rule below looks - the moving ground near the
+     * camera in the lower three fifths of the screen (the road around and under the player's car), 8-bit buffers */
+    /* (a hole's depth is its farthest neighbour's, the pyramid's fill: not asked of it - holes under the car that
+     * took a far depth were left out, lit pixels dotted through the shadow) */
+    const bool sl = (pc.hud_mask & 65536u) != 0u && !hdr() && p.y > int(OH) * 2 / 5 && length(m) > 6.0 &&
+              (hole || metres(v.z) < 40.0) && !nearhud;
+    /* bit 17 (/data/ps5-fg-stillhold, with bits 16 and 19): the three rules of the exit band at speed, marked
+     * "bit 17" below */
+    /* (only where the world leaves by the bottom edge - the road under the camera - or, in the lowest fifth of the
+     * screen, by a side: the lower corners at speed, a bar of real frame ~250 px wide there. By a side
+     * only the ground: what A shows at the sample gets farther up the screen, 1.2 to 60 % over 32 texels. A sign
+     * passing close by the right edge is upright, as deep all the way up, and grows too fast for A's sample to
+     * stand in for it - it came out smeared, where the real frame showed it whole; higher up the side
+     * the bonnet of a car being passed lies flat like ground and came out as smeared.) */
+    bool r13 = (pc.hud_mask & 131072u) != 0u && v.w > 1.5 && qB.y >= lim.y && qB.x >= 0.0 && qB.x < lim.x;
+    if ((pc.hud_mask & 131072u) != 0u && v.w > 1.5 && !inB && !r13 && qB.y >= 0.0 && p.y > int(OH) * 4 / 5 &&
+        (tags.tag[slot_of(pc.seq - 1u)] & ~CUT) == pc.seq - 1u)
+    {
+        const ivec2 rg = clamp(ivec2(qA / pc.s), ivec2(0), ivec2(pc.rw - 1u, pc.rh - 1u));
+        const float zs = metres(depth_at(pc.seq - 1u, rg)), zu = metres(depth_at(pc.seq - 1u, max(rg - ivec2(0, 32), ivec2(0))));
+        r13 = zu > 1.012 * zs && zu < 1.6 * zs;
+    }
     /* cost switches (mvfg.inc). Bit 7, "floor": the two warped samples blended and nothing else - what the pass costs
      * at the least. Bit 8: no depth / motion visibility test on A. */
     const uint stage = pc.hud_mask & 384u; /* 128: stop here; 256: after the weights; 384: before the HUD boxes */
@@ -1076,6 +1169,56 @@ void main()
     }
     bool visA = inA;
     const uint prev = pc.seq - 1u;
+    /* bit 16, the wake of something that does not move with the ground - the player's car above all. This piece of
+     * road was under it or just behind it in A (wakeA), or will be under it or just before it in B (wakeB: the
+     * camera turned to the car's front). That frame's sample cannot be used: it is the car's underside, and the
+     * parts there that write no motion of their own (spring brackets, reflectors, the tow ball, a hanging bumper)
+     * pass the motion test as road - copies of them stood 100-150 px from the car, with the bumper's edge as a line
+     * across the road (behind the car, and before it seen from the front).
+     * Four points along the road's motion, towards A and towards B, out to a frame's travel and at least 96 px (the
+     * parts hang up to ~60 px under the body: one frame's travel only is 10-30 px at low speed, and the copies
+     * stayed there: on the console the fault behind the car was gone from medium speed up and stayed at low speed,
+     * and before the car it showed only at high speed). The body's own motion there, unlike the point's, marks the wake.
+     * Behind the car A's sample is dropped (B's is the one shown at t = 0.5 anyway; in a hole nothing is left and
+     * the real frame is shown). Before the car B's is kept - at low speed nothing was wrong there - and the wake
+     * only takes the real frame at speed, further down. */
+    /* Only while the ground runs up or down the screen (driving, seen from behind or from the front), not across
+     * it: in every direction, on foot with the camera turning around the player, the ground within 96 px of him
+     * took the other frame's sample or the real frame - a shimmering ring around him on the console. There the
+     * hole beside his outline is plain uncovered background, and A has it. */
+    /* The body is told by standing still on the screen - its motion, times how much farther than the point it is,
+     * under 0.3 of the point's own - and not by moving unlike the ground (over 0.45 of the ground's motion apart was
+     * tried first). Along a frame's travel the scene's own motion changes that much by perspective alone: what is
+     * nearer runs faster, what is farther slower. So that rule fired on things that do not move at all - a guard rail
+     * beside the camera, front view (all of it took the real frame; held in part it tore, its reflector twice), the
+     * plain ground behind the player on foot, the camera bobbing (a trapezoid of real frame behind him, shimmering
+     * there), the road under a car being passed at 300 px a frame (0.90 down to 0.61 of the point's motion along
+     * the path, the depth growing as much). The player's own car reads 0.05 there. */
+    bool wakeA = false, wakeB = false;
+    if (sl && abs(m.y) > 1.5 * abs(m.x))
+    {
+        const vec2 st = m * (0.25 * max(length(m), 96.0) / length(m));
+        const float still = 0.3 * length(v.xy);
+        const bool hasA = (tags.tag[slot_of(prev)] & ~CUT) == prev;
+        for (int k = 1; k <= 4; ++k)
+        {
+            const ivec2 hi_ = ivec2(pc.rw - 1u, pc.rh - 1u);
+            const ivec2 na = clamp(ivec2((c + float(k) * st) / pc.s), ivec2(0), hi_);
+            const ivec2 nb = clamp(ivec2((c - float(k) * st) / pc.s), ivec2(0), hi_);
+            const uvec2 ta = snap.px[slot_of(prev) * RN + uint(na.y) * RW + uint(na.x)].xy;
+            const uvec2 tb = snap.px[slot_of(pc.seq) * RN + uint(nb.y) * RW + uint(nb.x)].xy;
+            /* and it stands still there in the other frame too: the player's car does, in A and in B. Something that
+             * stood still in A and moves in B (the player on foot starting to move up the screen) is not a body the
+             * road passes under - all of him was held as the real frame for that one frame. */
+            const uvec2 ta2 = snap.px[slot_of(pc.seq) * RN + uint(na.y) * RW + uint(na.x)].xy;
+            const uvec2 tb2 = snap.px[slot_of(prev) * RN + uint(nb.y) * RW + uint(nb.x)].xy;
+            wakeA = wakeA || (hasA && length(unpackHalf2x16(ta.x)) * zrel(v.z, uintBitsToFloat(ta.y), hole) < still &&
+                              length(unpackHalf2x16(ta2.x)) * zrel(v.z, uintBitsToFloat(ta2.y), hole) < still);
+            wakeB = wakeB || (length(unpackHalf2x16(tb.x)) * zrel(v.z, uintBitsToFloat(tb.y), hole) < still &&
+                              (!hasA || length(unpackHalf2x16(tb2.x)) * zrel(v.z, uintBitsToFloat(tb2.y), hole) < still));
+        }
+        visA = visA && !wakeA;
+    }
     if (visA && (tags.tag[slot_of(prev)] & ~CUT) == prev)
     {
         /* is the point hidden in A by something nearer? (frame j-1's depth, snapshotted two blocks ago) */
@@ -1109,7 +1252,15 @@ void main()
         {
             const ivec2 rc = clamp(ra, ivec2(0), ivec2(pc.rw - 1u, pc.rh - 1u));
             const vec2 mA = unpackHalf2x16(snap.px[slot_of(prev) * RN + uint(rc.y) * RW + uint(rc.x)].x);
-            visA = distance(mA, v.xy) <= max(4.0, 0.45 * length(v.xy));
+            /* bit 17: in the exit band (w = 2: B's own motion continued past the edge, bit 19) the point is nearer
+             * the camera than it was in A and moves faster than A's motion there says - on a road, at the bottom
+             * row, 0.55 to 0.45 times at 280-340 px a frame. The test then threw A out over the last ~110 px, and
+             * with no B there the real frame was shown: a lane mark cut 80 px above the band and drawn again in it,
+             * a dotted line along its top (in the replay, and on the console under the car's shadow). There A's
+             * motion may be as little as 0.3 of the point's, along it; the player's car (no
+             * motion on the screen) still fails. */
+            const float rho = r13 ? clamp(dot(mA, v.xy) / max(dot(v.xy, v.xy), 1e-6), 0.3, 1.0) : 1.0;
+            visA = distance(mA, rho * v.xy) <= rho * max(4.0, 0.45 * length(v.xy));
         }
 #endif
     }
@@ -1334,14 +1485,43 @@ void main()
     /* all(bvec) and not a chain of &&: each && costs the pass about twenty words in branches, and it is at the size
      * the console's shader compiler takes. (A's depth is read without asking whether its snapshot is this block's:
      * after a camera cut that is one frame of the old rule.) */
-    const bool passing = all(bvec3(!hole, v.z > 1.25 * depth_at(pc.seq, r), v.z > 1.25 * depth_at(prev, r)));
-    if (du < 3.0 && length(m) > 2.0 && !passing)
+    const float dA0 = depth_at(prev, r), dB0 = depth_at(pc.seq, r);
+    const bool passing = all(bvec3(!hole, v.z > 1.25 * dB0, v.z > 1.25 * dA0));
+    /* what is at this place stays at this place - the same depth here in A and in B, and the point's own
+     * (a hole's depth is a neighbour's: not asked of it). The ground under the camera does; where something passes
+     * (a guard rail's reflector over the dark road behind it) two different things are seen here, and
+     * their like brightness is not a light that stays put. */
+    const float dlo = min(dA0, dB0), dhi = max(dA0, dB0);
+    const bool stay = dhi < 1.25 * dlo && (hole || (v.z < 1.25 * dlo && dhi < 1.25 * v.z));
+    /* and the patch the lighting is read from (lum5: this place and four points 10.5 px around it) lies
+     * on one surface - the four points as deep as the place, in A and in B (25 %). Beside the player on foot the
+     * patch reaches onto his arm, dark and still on the screen while the scene pans behind him: the rule took the
+     * background uncovered beside him for ground under a light that stays put and darkened it - a grey second
+     * outline along his body (main clean there). Under and around
+     * the car the patch is road, or road and a body 7 % nearer: unchanged. */
+    bool flat5 = stay;
+    for (int k = 0; k < 4 && flat5; ++k)
+    {
+        const ivec2 rk = ivec2((c + vec2((k & 1) == 0 ? 10.5 : -10.5, k < 2 ? 10.5 : -10.5)) / pc.s);
+        const float ka = depth_at(prev, rk), kb = depth_at(pc.seq, rk);
+        flat5 = max(ka, dA0) < 1.25 * min(ka, dA0) && max(kb, dB0) < 1.25 * min(kb, dB0);
+    }
+    /* (bit 16, with the exact UI masks: neither per-pixel rule on the near ground. The UI is the masks' there, and what
+     * the two rules did to the road was a speckle: in a dark shadow one pixel in a few is "the same in A and B" by
+     * chance and was shown in place - dark dots over a lane mark as it passed through the car's shadow - and at the
+     * shadow's edge they chose pixel by pixel between the warp and the place.
+     * The rule further down decides there on the lighting of a patch, smoothly.) */
+    /* (only from 48 px a frame: below, the shadow is carried a few pixels and main's two rules put it back well -
+     * with them off, the bit 18 view showed nothing at all acting on the shadow beside the car at low speed, and
+     * its edge came out ragged and doubled on the console) */
+    const bool slx = sl && exact && length(m) > 48.0;
+    if (du < 3.0 && length(m) > 2.0 && !passing && !slx)
         o = (a0 + b0) * 0.5;
     /* overlays the game's vectors do not describe (the minimap's moving map, owner 2026-11-28; HUD markers): where
      * both warped samples are valid but clearly disagree while the same place barely changed, the same place wins.
      * Strict on purpose: offline (mvfg_proto.py --consistency 2) it fires on 2-3.5 % of world pixels and lowers the
      * error slightly; the loose version (14-21 %) raised it. */
-    else if (visA && visB)
+    else if (visA && visB && !slx)
     {
         const vec3 dwv = ad3(cA, cB);
         const float dw = mx3(dwv);
@@ -1367,6 +1547,207 @@ void main()
     {
         imageStore(outImg, p, o / 255.0);
         return;
+    }
+    /* bit 16 (/data/ps5-fg-stilllight; seen on a PS5 Pro 13.60, SDR, driving): lighting that stays put on
+     * the screen while the ground moves under it - the player's car's own shadow. The warp carries the road, and
+     * the road's lighting with it: at 300 px a frame the generated frame showed the shadow 150 px from where the two
+     * real frames have it, from B above the line where B's sample leaves the screen and from A below it - a step in
+     * the shadow's outline along that line, the shadow jumping between real and generated frames (seen
+     * doubled on the console).
+     * Told from the world by what stays put: the lighting of a patch (lum5) is the same in A and B at this place AND
+     * at the place each sample was read. Then the ground there is one surface under a light that does not move with
+     * it, and a difference between the sample's patch and this place's is light, not the road - a lane mark, a tree's
+     * shadow or a joint moves, so its patch differs between A and B where it is or where it was, and it is left alone.
+     * What is shown: of the two samples the one read under this place's lighting (in the shadow, the one that was
+     * in the shadow), scaled by what difference is left - B's edge band has only A's. Every weight comes
+     * from patches; the one per-pixel pick, further down, is for the last pixels of the carried shadow's edge. */
+    float slk = 0.0;
+    uint dbg = 0u; /* bit 18's view: which of the rules below made this pixel (the last one that weighed over 1/4) */
+    /* The rule just below, only for a point that moves like the ground around it - two of four texels of the motion image
+     * 48 away (72 px) move as it does, within 45 %. Under and behind the car the point is the road and they are the
+     * road. A foot stepping forward is a point of its own, as deep as the ground and nothing like it in motion:
+     * main takes the farther of the two samples there, this rule showed the real frame, which has the foot where
+     * it is in B - a second sandal beside the first (main, and bit 16 off: one foot). */
+    bool gl = false;
+    if (sl && !hudBoth && !visA && !visB)
+    {
+        int n = 0;
+        for (int k = 0; k < 4; ++k)
+        {
+            const ivec2 rn = clamp(r + ivec2(k < 2 ? (k == 0 ? 48 : -48) : 0, k < 2 ? 0 : (k == 2 ? 48 : -48)), ivec2(0),
+                                   ivec2(pc.rw - 1u, pc.rh - 1u));
+            n += distance(imageLoad(lvl0, rn).xy, v.xy) <= max(3.0, 0.45 * length(v.xy)) ? 1 : 0;
+        }
+        gl = n >= 2;
+    }
+    if (gl)
+    {
+        /* neither frame has a sample to use, on the near ground (in the wake with the other frame's sample off the
+         * screen or hidden; or the pick between two samples that both show something else, which drew bright and
+         * dark bars under the car): the nearer real frame */
+        o = nr;
+        slk = 1.0;
+        dbg = 4u;
+    }
+    else if (sl && flat5 && !hudBoth)
+    {
+        const float sA0 = lum5(frameA, c, fsz), sB0 = lum5(frameB, c, fsz);
+        /* the place's own change of light between A and B: every test below is against it, so a shadow whose edge
+         * shifts a few pixels with the chase camera still counts as staying put (asking for the same light
+         * within 10 % stood back along the shadow's edge at speed) */
+        const float L0 = mix(sA0, sB0, pc.t), e0 = abs(sA0 - sB0);
+        const float sA = visA ? lum5(frameA, qA, fsz) : L0, sB = visB ? lum5(frameB, qB, fsz) : L0;
+        /* the place itself: its own pixel's light (the two real frames' mean), and whether its light stays put */
+        /* (stays put: by the patch. Pixel against pixel, the road's own grain is over 2x apart in one pixel in
+         * a few, and the rule skipped exactly those - the carried shadow's edge came out as a dotted line) */
+        const float p0 = luma(mix(a0.rgb, b0.rgb, pc.t)), same0 = lit_same(sA0, sB0);
+        /* bit 17: the exit band's one sample was read a frame's travel up the road, where the road is seen at a
+         * flatter angle and is a little lighter (asphalt, 340 px a frame: 7 % - the band stood out as a lighter
+         * patch). Brought to the place's own light while the two are within ~10 % of each other; past
+         * 20 % it is a lane mark or a shadow, which the rules below deal with. */
+        if (r13 && visA && !visB)
+        {
+            const float tr = (L0 + 8.0) / (sA + 8.0);
+            o.rgb *= 1.0 + (tr - 1.0) * (1.0 - smoothstep(0.10, 0.20, abs(tr - 1.0)));
+        }
+        float pick = visA ? 1.0 : 0.0;
+        if (visA && visB)
+            pick = smoothstep(-0.05, 0.05, (abs(sB - L0) - abs(sA - L0)) / (L0 + 16.0));
+        /* what the warp shows is lit differently from the place - by its patch, or, with one sample only, by the
+         * pixel itself far from the place's patch (a line of deep shadow thinner than a patch) */
+        float k = lit_off(abs(mix(sB, sA, wA) - L0), e0);
+        float nd = 0.0; /* bit 17: the one sample was read beside a patch lit far from the place - a shadow's edge */
+        if (visA && visB)
+            /* two samples of one point of the road: lit differently, one of them was read across an edge of light
+             * that does not move with the road. Lit alike, the difference from the place is the road's own (a lane
+             * mark arriving): left alone. */
+            k *= lit_off(abs(sA - sB), 0.5 * e0);
+        else
+        {
+            /* (against the place's own pixel, not its patch: on the shadow's true edge the patch is half light,
+             * half dark, and every dark pixel was "far" from it - light dots along the edge on the console) */
+            k = max(k, lit_far(luma(o.rgb), p0) * same0);
+            /* one sample: the light at the place it was read must stay put there too (a lane mark does not) */
+            /* (bit 17, in the exit band only - w = 2: within the few pixels a shadow's edge shifts with the chase camera between A and B - the
+             * nearest of five patches, 12 px apart. Asked at the very place, the carried shadow's edge failed it in
+             * the exit band, where there is no second sample for the per-pixel rule below: a dotted dark line
+             * 100-150 px outside the shadow's edge at speed. A lane mark is a frame's travel away.) */
+            if (k > 0.0)
+            {
+                float st = 0.0, st0 = 0.0;
+                for (int j = 0; j < (r13 ? 5 : 1); ++j)
+                {
+                    const vec2 dj = j == 0 ? vec2(0.0) : vec2(j < 3 ? (j == 1 ? 12.0 : -12.0) : 0.0, j < 3 ? 0.0 : (j == 3 ? 12.0 : -12.0));
+                    const float pj = visA ? lum5(frameB, qA + dj, fsz) : lum5(frameA, qB + dj, fsz);
+                    /* or it changed there by under a third of what separates the sample from the place. The
+                     * test above asks for the same light within 9-22 %: the road's own patches (worn asphalt, stains)
+                     * differ by that much from one frame's travel to the next, and inside the car's shadow at speed
+                     * one pixel in five to ten kept the sunlit sample - light specks through the shadow's corner,
+                     * (sample 140, place 40). A lane mark arriving on bare asphalt changes by the whole
+                     * difference there (the other frame shows asphalt where it was read): still left alone. */
+                    const float sf = visA ? sA : sB;
+                    const float sj = max(lit_same(sf, pj), 1.0 - smoothstep(0.35, 0.65, abs(pj - sf) / max(abs(sf - L0), 1.0)));
+                    if (j == 0)
+                        st0 = sj;
+                    st = max(st, sj);
+                    /* (and only beside a shadow: one of the five patches lit 1.3-1.6x apart from the place. On grass
+                     * and sand the ground's own grain passed the two bit 17 rules here and there - real pixels
+                     * dotted through the band at 100-140 px a frame.) */
+                    const float rj = (pj + 8.0) / (L0 + 8.0);
+                    nd = r13 ? max(nd, smoothstep(1.3, 1.6, max(rj, 1.0 / rj))) : 0.0;
+                }
+                k *= mix(st0, st, nd);
+            }
+        }
+        if (k > 0.0)
+        {
+            /* the sample read under the place's lighting, re-lit by what difference is left - while that is under
+             * ~1.8x and leaves the pixel near the place's patch; past it (sunlit road from the deep shadow under the
+             * car: 6x and more, and its noise with it) the nearer real frame. */
+            const float rr = (L0 + 8.0) / (mix(sB, sA, pick) + 8.0);
+            const vec3 cand = mix(cB.rgb, cA.rgb, pick) * rr;
+            /* (bit 17, in the exit band only - elsewhere, seen from the front, the whole road has one sample and
+             * a stone on it was drawn twice: with one sample only, the real frame from 1.12-1.3x already. A patch on the carried
+             * shadow's edge is half lit, the factor it gives is wrong for every pixel of it - a pale line outside
+             * the shadow and a light rim inside it - and there is no second sample to pick from.) */
+            const float rq = max(rr, 1.0 / rr);
+            const float hold = max(max(smoothstep(1.6, 2.2, rq), nd * smoothstep(1.12, 1.3, rq)),
+                                   lit_far(luma(cand), p0) * same0);
+            o.rgb = mix(o.rgb, mix(cand, nr.rgb, hold), k);
+            slk = k;
+            if (k > 0.25)
+                dbg = hold > 0.5 ? 2u : 1u;
+        }
+        /* and pixel by pixel what a patch cannot see: the last few pixels of the shadow the warp carried along.
+         * A patch on that edge is half sunlit road, so the rule above fades out before the shadow does, and a thin
+         * dark line was left where the carried shadow ended - a second outline of the shadow 20-80 px from the true
+         * one, dotted (on the console: behind the car, before it, under the mirror).
+         * Where the two samples of this point of road are lit over 2x apart and the place's own pixel is not, the
+         * sample lit like the place is the one to show. A lane mark is lit alike in both samples: untouched. */
+        if (visA && visB)
+        {
+            const float pa = luma(cA.rgb), pb = luma(cB.rgb), kp = lit_far(pa, pb) * same0;
+            if (kp > 0.0)
+            {
+                /* and where even that one is lit far from the place (both samples are something else -
+                 * a body's dark paint on one side, a lane mark on the other, beside a car being passed):
+                 * the nearer real frame, which shows the place */
+                const vec3 ch = abs(pa - p0) < abs(pb - p0) ? cA.rgb : cB.rgb;
+                const float rc = (luma(ch) + 8.0) / (p0 + 8.0);
+                o.rgb = mix(o.rgb, mix(ch, nr.rgb, smoothstep(1.4, 1.8, max(rc, 1.0 / rc))), kp);
+                slk = max(slk, kp);
+                if (kp > 0.25)
+                    dbg = 3u;
+            }
+        }
+    }
+    /* in the wake at speed, the nearer real frame whatever the rule above made of the one sample left: that sample
+     * is the sunlit road beyond the car's shadow, lane paint and all, and the paint's own change of light keeps
+     * the rule off it (yellow paint at full sunlight inside the shadow). Eased in from 12 to 24 px a frame (with
+     * 32 to 64, in between, the pixel was part warp, part real frame - a faint second set of the underside's parts
+     * and a dotted patch in the shadow behind the bumper at town speeds; the bit 18 view shows the whole strip in
+     * that half-way state there). */
+    if (sl && !hudBoth && (wakeA || wakeB))
+    {
+        const float hw = smoothstep(12.0, 24.0, length(m));
+        o.rgb = mix(o.rgb, nr.rgb, hw);
+        slk = max(slk, hw);
+        if (hw > 0.25)
+            dbg = 5u;
+    }
+    /* bit 18 (/data/ps5-fg-sldebug): where each pixel of the near ground came from, a colour a rule.
+     *   green    the patch rule, the sample re-lit            yellow   the patch rule, the nearer real frame
+     *   magenta  the pixel's pick between the two samples     white    neither frame had a sample: the real frame
+     *   cyan     the wake at speed: the real frame            grey     the real frame by main's own rules (hudBoth)
+     * and where no rule of bit 16 acted:
+     *   blue     a hole of the exit band (pass 10, bit 19)    violet   another hole (A's sample, the pyramid's motion)
+     *   orange   one sample only (the other hidden, off the screen or dropped by the wake); both samples: no tint
+     * and outside the rule's ground, while it moves: red in the HUD's corner, brown past 40 m. */
+    if ((pc.hud_mask & 262144u) != 0u && !hdr() && length(m) > 6.0 && p.y > int(OH) * 2 / 5)
+    {
+        vec3 tint = vec3(-1.0);
+        if (!sl)
+            tint = nearhud ? vec3(255.0, 0.0, 0.0) : vec3(150.0, 75.0, 0.0);
+        else if (dbg == 1u)
+            tint = vec3(0.0, 255.0, 0.0);
+        else if (dbg == 2u)
+            tint = vec3(255.0, 255.0, 0.0);
+        else if (dbg == 3u)
+            tint = vec3(255.0, 0.0, 255.0);
+        else if (dbg == 4u)
+            tint = vec3(255.0);
+        else if (dbg == 5u)
+            tint = vec3(0.0, 255.0, 255.0);
+        else if (hudBoth)
+            tint = vec3(128.0);
+        else if (v.w > 1.5)
+            tint = vec3(0.0, 96.0, 255.0);
+        else if (hole)
+            tint = vec3(128.0, 0.0, 255.0);
+        else if (visA != visB)
+            tint = vec3(255.0, 128.0, 0.0);
+        if (tint.r >= 0.0)
+            o.rgb = mix(o.rgb, tint, 0.5);
     }
     /* the HUD's fixed overlays, never interpolated while they are up (owner 2026-11-28: the minimap still ghosted
      * looking left/right - its map moves, so no per-pixel rule can tell it from the world): the nearer real frame, so
