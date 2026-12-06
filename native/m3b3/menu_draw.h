@@ -1870,7 +1870,7 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
         if (toggle)
             widget_w = 30.f * row_scale;
         else if (has_value)
-            widget_w = md_text_w(MF_ROW, vtxt, 0.f) + (selected ? 72.f * row_scale : 0.f);
+            widget_w = md_text_w(MF_ROW, vtxt, 0.f) + (selected ? 56.f * row_scale : 0.f);
         else if (chevron)
             widget_w = 22.f * row_scale;
 
@@ -1881,7 +1881,7 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
         if (it.number)
         {
             const float end = right - 80.f * row_scale -
-                              (selected ? 44.f * row_scale + 30.f * row_scale : 12.f * row_scale);
+                              (selected ? 28.f * row_scale + 30.f * row_scale : 12.f * row_scale);
             const float room = end - lx - 80.f * row_scale - 14.f * row_scale;
             float sw = 240.f * row_scale;
             if (sw > room)
@@ -1914,7 +1914,7 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
         else if (has_value)
         {
             const float vw = md_text_w(MF_ROW, vtxt, 0.f);
-            const float vx = right - vw - (selected ? 44.f * row_scale : 0.f);
+            const float vx = right - vw - (selected ? 28.f * row_scale : 0.f);
             md_text(cv, MF_ROW, vx, md_vcenter(MF_ROW, rc), vtxt, fg, 0.f);
             if (selected && !it.greyed)
             {
