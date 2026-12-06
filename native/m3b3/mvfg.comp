@@ -1207,8 +1207,15 @@ void main()
             const ivec2 nb = clamp(ivec2((c - float(k) * st) / pc.s), ivec2(0), hi_);
             const uvec2 ta = snap.px[slot_of(prev) * RN + uint(na.y) * RW + uint(na.x)].xy;
             const uvec2 tb = snap.px[slot_of(pc.seq) * RN + uint(nb.y) * RW + uint(nb.x)].xy;
-            wakeA = wakeA || (hasA && length(unpackHalf2x16(ta.x)) * zrel(v.z, uintBitsToFloat(ta.y), hole) < still);
-            wakeB = wakeB || length(unpackHalf2x16(tb.x)) * zrel(v.z, uintBitsToFloat(tb.y), hole) < still;
+            /* and it stands still there in the other frame too: the player's car does, in A and in B. Something that
+             * stood still in A and moves in B (the player on foot starting to move up the screen) is not a body the
+             * road passes under - all of him was held as the real frame for that one frame. */
+            const uvec2 ta2 = snap.px[slot_of(pc.seq) * RN + uint(na.y) * RW + uint(na.x)].xy;
+            const uvec2 tb2 = snap.px[slot_of(prev) * RN + uint(nb.y) * RW + uint(nb.x)].xy;
+            wakeA = wakeA || (hasA && length(unpackHalf2x16(ta.x)) * zrel(v.z, uintBitsToFloat(ta.y), hole) < still &&
+                              length(unpackHalf2x16(ta2.x)) * zrel(v.z, uintBitsToFloat(ta2.y), hole) < still);
+            wakeB = wakeB || (length(unpackHalf2x16(tb.x)) * zrel(v.z, uintBitsToFloat(tb.y), hole) < still &&
+                              (!hasA || length(unpackHalf2x16(tb2.x)) * zrel(v.z, uintBitsToFloat(tb2.y), hole) < still));
         }
         visA = visA && !wakeA;
     }
