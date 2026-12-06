@@ -1031,6 +1031,24 @@ static void md_capsule(uint16_t *cv, float cx, float cy, float hw, float hh, flo
                 md_over(c, k, md_clip01(1.f - md_abs(d + stroke_w) / stroke_w) * stroke_a);
         }
 }
+/* a numeric row's slider: the track, the filled part, and the handle (frac 0..1) */
+static void md_slider(uint16_t *cv, float xa, float xb, float cy, float frac, bool selected, bool greyed, md_rgb fg,
+                      md_rgb accent, float s)
+{
+    if (xb - xa < 8.f * s)
+        return;
+    const float hw = (xb - xa) * 0.5f, cx = (xa + xb) * 0.5f;
+    const float hh = 5.f * s, r = hh;
+    md_capsule(cv, cx, cy, hw, hh, r, greyed ? fg : accent, 0.f, 0.f,
+               greyed ? 0.10f : selected ? 0.22f : 0.14f, 0.f, 0.f);
+    md_capsule(cv, cx, cy, hw, hh, r, fg, 0.f, 0.f, 0.f, greyed ? 0.35f : selected ? 0.85f : 0.45f, 1.2f * s);
+    const float kx = xa + (xb - xa) * frac;
+    if (kx > xa + 1.f)
+        md_capsule(cv, (xa + kx) * 0.5f, cy, (kx - xa) * 0.5f, hh - 1.2f * s, hh - 1.2f * s, greyed ? fg : accent,
+                   0.f, 0.f, greyed ? 0.25f : selected ? 0.90f : 0.65f, 0.f, 0.f);
+    md_capsule(cv, kx, cy, 3.5f * s, 8.f * s, 3.5f * s, greyed ? fg : selected ? MD_WHITE : md_mix(fg, accent, 0.45f),
+               0.f, 0.f, 1.f, 0.f, 0.f);
+}
 
 /* ---- the menu: the Aera palette, a blue palm banner, black translucent rows ---- */
 static inline md_rgb md_theme_col(const md_theme &t, int idx)
@@ -1760,11 +1778,35 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
 
         char cut[160];
         const float lx = x0 + pad + (th.icons ? 52.f * row_scale : 0.f);
-        const float lm = right - widget_w - (widget_w > 0.f ? 18.f * row_scale : 0.f);
+        bool slider = false;
+        float sx0 = 0.f, sx1 = 0.f, sfrac = 0.f;
+        if (it.number)
+        {
+            const float end = right - 80.f * row_scale -
+                              (selected ? 44.f * row_scale + 30.f * row_scale : 12.f * row_scale);
+            const float room = end - lx - 80.f * row_scale - 14.f * row_scale;
+            float sw = 240.f * row_scale;
+            if (sw > room)
+                sw = room;
+            if (sw >= 60.f * row_scale)
+            {
+                slider = true;
+                sx1 = end;
+                sx0 = end - sw;
+                const int range = it.nmax - it.nmin;
+                sfrac = range > 0 ? (float)(vi - it.nmin) / (float)range : 0.f;
+                sfrac = md_clip01(sfrac);
+            }
+        }
+        float lm = right - widget_w - (widget_w > 0.f ? 18.f * row_scale : 0.f);
+        if (slider)
+            lm = sx0 - 14.f * row_scale;
         float lw = lm - lx;
         if (lw < 8.f)
             lw = 8.f;
         md_text(cv, MF_ROW, lx, md_vcenter(MF_ROW, rc), md_fit(MF_ROW, it.label, lw, cut, sizeof(cut)), fg, 0.f);
+        if (slider)
+            md_slider(cv, sx0, sx1, rc, sfrac, selected, it.greyed, fg, accent, row_scale);
 
         if (toggle)
         {
