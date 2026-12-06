@@ -187,11 +187,11 @@ static int mx_shown(void)
         return g_mx_n;
     return g_mx_n - g_mx_off < MX_PER ? g_mx_n - g_mx_off : MX_PER;
 }
-static void mx_row(int r, const char *icon, const char *icon_fa, const char *label, int nvals, const char *const *vals,
+static void mx_row(int r, const char *icon, int icon_id, const char *label, int nvals, const char *const *vals,
                    const char *help, bool info)
 {
     md_item &it = g_md_xitems[r];
-    it.icon = icon, it.icon_fa = icon_fa, it.label = label, it.nvals = nvals, it.help = help, it.info = info;
+    it.icon = icon, it.label = label, it.icon_id = icon_id, it.nvals = nvals, it.help = help, it.info = info;
     for (int j = 0; j < MD_MAX_VALS; j++)
         it.vals[j] = j < 4 ? vals[j] : "";
 }

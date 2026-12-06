@@ -544,7 +544,7 @@ static md_theme mt_theme(void)
     t.retro[MD_R_GLOW] = g_ival[IT_R_GLOW];
     t.retro[MD_R_TEXT] = g_ival[IT_R_TEXT];
     t.gradient = g_ival[IT_GRADIENT] == 0;
-    t.icons = g_ival[IT_ICONS] == 0;
+    t.icons = g_ival[IT_ICONS] != 1;
     t.header = g_ival[IT_HEADER] == 0;
     t.style = g_mt_style;
     t.opt_scale = MD_TEXT_SCALES[g_ival[IT_OPT_SIZE] & 3];

@@ -24,10 +24,10 @@ static void xml_samples(bool empty)
     static const char *const NA[4] = {"UNAVAILABLE", "", "", ""};
     static const char *const NONE[4] = {"", "", "", ""};
     int r = 0;
-    auto row = [&](const char *icon, const char *icon_fa, const char *label, int n, const char *const *vals,
-                   const char *help, bool info) {
+    auto row = [&](const char *icon, int icon_id, const char *label, int n, const char *const *vals, const char *help,
+                   bool info) {
         md_item &it = g_md_xitems[r++];
-        it.icon = icon, it.icon_fa = icon_fa, it.label = label, it.nvals = n, it.help = help, it.info = info;
+        it.icon = icon, it.label = label, it.icon_id = icon_id, it.nvals = n, it.help = help, it.info = info;
         for (int j = 0; j < MD_MAX_VALS; j++)
             it.vals[j] = j < 4 ? vals[j] : "";
     };
@@ -290,7 +290,7 @@ int main(int argc, char **argv)
     th.col[MD_ACCENT] = ival[IT_ACCENT], th.col[MD_NAV] = ival[IT_NAV];
     th.col[MD_SEL_L] = ival[IT_SEL_L], th.col[MD_SEL_R] = ival[IT_SEL_R];
     th.col[MD_BODY] = ival[IT_BODYCOL], th.col[MD_TEXT] = ival[IT_TEXTCOL], th.col[MD_DESC] = ival[IT_DESCCOL];
-    th.gradient = ival[IT_GRADIENT] == 0, th.icons = ival[IT_ICONS] == 0, th.header = ival[IT_HEADER] == 0;
+    th.gradient = ival[IT_GRADIENT] == 0, th.icons = ival[IT_ICONS] != 1, th.header = ival[IT_HEADER] == 0;
     th.opt_scale = MD_TEXT_SCALES[ival[IT_OPT_SIZE] & 3];
     th.foot_scale = MD_TEXT_SCALES[ival[IT_FOOT_SIZE] & 3];
     th.head_scale = MD_TEXT_SCALES[ival[IT_HEAD_SIZE] & 3];
