@@ -48,6 +48,7 @@ static const mt_key MT_KEYS[] = {
     {"banner_title_align", IT_BANNER_TITLE_ALIGN}, {"banner_sub_align", IT_BANNER_SUB_ALIGN},
     {"banner_sub", IT_BANNER_SUB}, {"banner_glow", IT_BANNER_GLOW}, {"banner_glow_col", IT_BANNER_GLOWCOL},
     {"banner_anim_title", IT_BANNER_ANIM_TITLE}, {"banner_anim_sub", IT_BANNER_ANIM_SUB},
+    {"banner_accent_anim", IT_BANNER_ACCENT_ANIM}, {"banner_accent_col", IT_BANNER_ACCENT_COLOUR},
     {"banner_tint", IT_BANNER_TINT}, {"banner_darken", IT_BANNER_DARKEN},
     {"sel_opacity", IT_SEL_OPACITY}, {"sel_glow", IT_SEL_GLOW}, {"sel_col", IT_SEL_COLOUR},
     {"sel_dir", IT_SEL_DIR}, {"sel_width", IT_SEL_WIDTH}, {"sel_bracket", IT_SEL_BRACKET},
@@ -115,6 +116,8 @@ static void mt_defaults(int16_t *v)
     v[IT_BANNER_GLOWCOL] = 0;     /* ACCENT */
     v[IT_BANNER_ANIM_TITLE] = MD_ANIM_OFF;
     v[IT_BANNER_ANIM_SUB] = MD_ANIM_OFF;
+    v[IT_BANNER_ACCENT_ANIM] = MD_ACCENT_OFF;
+    v[IT_BANNER_ACCENT_COLOUR] = 0; /* ACCENT */
     v[IT_BANNER_TINT] = 0;        /* OFF */
     v[IT_BANNER_DARKEN] = 0;
 }
@@ -297,6 +300,16 @@ static void mt_parse(const char *buf, int16_t *v, char *name, size_t ncap, int *
         else if (id == IT_BANNER_ANIM_TITLE || id == IT_BANNER_ANIM_SUB)
         {
             if (x < 0 || x >= MD_ANIM_COUNT)
+                continue;
+        }
+        else if (id == IT_BANNER_ACCENT_ANIM)
+        {
+            if (x < 0 || x >= MD_ACCENT_COUNT)
+                continue;
+        }
+        else if (id == IT_BANNER_ACCENT_COLOUR)
+        {
+            if (x < 0 || x > MD_COLOR_COUNT)
                 continue;
         }
         else if (id == IT_GRADIENT)
@@ -635,6 +648,8 @@ static md_theme mt_theme(void)
     t.banner_glow_col = g_ival[IT_BANNER_GLOWCOL];
     t.banner_anim_title = g_ival[IT_BANNER_ANIM_TITLE];
     t.banner_anim_sub = g_ival[IT_BANNER_ANIM_SUB];
+    t.banner_accent_anim = g_ival[IT_BANNER_ACCENT_ANIM];
+    t.banner_accent_col = g_ival[IT_BANNER_ACCENT_COLOUR];
     t.banner_tint = g_ival[IT_BANNER_TINT];
     t.banner_darken = g_ival[IT_BANNER_DARKEN];
     t.sel_opacity = g_ival[IT_SEL_OPACITY];
@@ -709,6 +724,8 @@ static void mt_banner_reset(void)
     g_ival[IT_BANNER_GLOWCOL] = 0;
     g_ival[IT_BANNER_ANIM_TITLE] = MD_ANIM_OFF;
     g_ival[IT_BANNER_ANIM_SUB] = MD_ANIM_OFF;
+    g_ival[IT_BANNER_ACCENT_ANIM] = MD_ACCENT_OFF;
+    g_ival[IT_BANNER_ACCENT_COLOUR] = 0;
     g_ival[IT_BANNER_TINT] = 0;
     g_ival[IT_BANNER_DARKEN] = 0;
     mt_mark_custom();
@@ -867,20 +884,26 @@ static void mt_build_pages(void)
     glow_names[0] = "ACCENT";
     for (int k = 0; k < MD_COLOR_COUNT && k + 1 < MD_MAX_VALS; k++)
         glow_names[k + 1] = MD_COLORS[k].name;
-    row(10, 0, IT_HEADER, 2, MD_IT[IT_HEADER].vals, MD_IT[IT_HEADER].help);
-    row(10, 1, IT_BANNER_TITLE_ALIGN, 3, ALIGN, MD_IT[IT_BANNER_TITLE_ALIGN].help);
-    row(10, 2, IT_BANNER_SUB_ALIGN, 3, ALIGN, MD_IT[IT_BANNER_SUB_ALIGN].help);
-    row(10, 3, IT_BANNER_SUB, 2, ONOFF, MD_IT[IT_BANNER_SUB].help);
-    row(10, 4, IT_BANNER_GLOW, 0, nullptr, MD_IT[IT_BANNER_GLOW].help);
-    row(10, 5, IT_BANNER_GLOWCOL, MD_COLOR_COUNT + 1, glow_names, MD_IT[IT_BANNER_GLOWCOL].help);
-    row(10, 6, IT_BANNER_ANIM_TITLE, MD_ANIM_COUNT, MD_IT[IT_BANNER_ANIM_TITLE].vals,
+    static const char *const ACCENT_DIRS[MD_ACCENT_COUNT] = {"LEFT→RIGHT", "RIGHT→LEFT", "OFF"};
+    int bq = 0;
+    row(10, bq++, IT_HEADER, 2, MD_IT[IT_HEADER].vals, MD_IT[IT_HEADER].help);
+    row(10, bq++, IT_BANNER_TITLE_ALIGN, 3, ALIGN, MD_IT[IT_BANNER_TITLE_ALIGN].help);
+    row(10, bq++, IT_BANNER_SUB_ALIGN, 3, ALIGN, MD_IT[IT_BANNER_SUB_ALIGN].help);
+    row(10, bq++, IT_BANNER_SUB, 2, ONOFF, MD_IT[IT_BANNER_SUB].help);
+    row(10, bq++, IT_BANNER_GLOW, 0, nullptr, MD_IT[IT_BANNER_GLOW].help);
+    row(10, bq++, IT_BANNER_GLOWCOL, MD_COLOR_COUNT + 1, glow_names, MD_IT[IT_BANNER_GLOWCOL].help);
+    row(10, bq++, IT_BANNER_ANIM_TITLE, MD_ANIM_COUNT, MD_IT[IT_BANNER_ANIM_TITLE].vals,
         MD_IT[IT_BANNER_ANIM_TITLE].help);
-    row(10, 7, IT_BANNER_ANIM_SUB, MD_ANIM_COUNT, MD_IT[IT_BANNER_ANIM_SUB].vals,
+    row(10, bq++, IT_BANNER_ANIM_SUB, MD_ANIM_COUNT, MD_IT[IT_BANNER_ANIM_SUB].vals,
         MD_IT[IT_BANNER_ANIM_SUB].help);
-    row(10, 8, IT_BANNER_TINT, MD_COLOR_COUNT + 1, tint_names, MD_IT[IT_BANNER_TINT].help);
-    row(10, 9, IT_BANNER_DARKEN, 0, nullptr, MD_IT[IT_BANNER_DARKEN].help);
-    row(10, 10, IT_BANNER_RESET, 0, nullptr, MD_IT[IT_BANNER_RESET].help);
-    g_md_rcount[10] = 11;
+    row(10, bq++, IT_BANNER_ACCENT_ANIM, MD_ACCENT_COUNT, ACCENT_DIRS, MD_IT[IT_BANNER_ACCENT_ANIM].help);
+    if (g_ival[IT_BANNER_ACCENT_ANIM] != MD_ACCENT_OFF)
+        row(10, bq++, IT_BANNER_ACCENT_COLOUR, MD_COLOR_COUNT + 1, glow_names,
+            MD_IT[IT_BANNER_ACCENT_COLOUR].help);
+    row(10, bq++, IT_BANNER_TINT, MD_COLOR_COUNT + 1, tint_names, MD_IT[IT_BANNER_TINT].help);
+    row(10, bq++, IT_BANNER_DARKEN, 0, nullptr, MD_IT[IT_BANNER_DARKEN].help);
+    row(10, bq++, IT_BANNER_RESET, 0, nullptr, MD_IT[IT_BANNER_RESET].help);
+    g_md_rcount[10] = bq;
 
     /* page 11: the selector's fill, edges, border or animation */
     static const char *const STYLES[MD_SEL_COUNT] = {"GRADIENT", "SOLID", "EDGES", "BORDER", "ANIMATED"};

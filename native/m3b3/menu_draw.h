@@ -146,6 +146,8 @@ enum
     IT_BANNER_GLOWCOL,
     IT_BANNER_ANIM_TITLE,
     IT_BANNER_ANIM_SUB,
+    IT_BANNER_ACCENT_ANIM,
+    IT_BANNER_ACCENT_COLOUR,
     IT_BANNER_TINT,
     IT_BANNER_DARKEN,
     IT_BANNER_RESET,
@@ -345,6 +347,13 @@ enum
     MD_SEL_ROUNDED,
     MD_SEL_CORNER_COUNT
 };
+enum
+{
+    MD_ACCENT_LR = 0,
+    MD_ACCENT_RL,
+    MD_ACCENT_OFF,
+    MD_ACCENT_COUNT
+};
 /* Font Awesome 7 Free Solid glyphs for the Aera icon column (Retro keeps the v0.8 icons). */
 enum
 {
@@ -536,6 +545,9 @@ static const md_item MD_IT[IT_COUNT] = {
      "FRAME GEN: WAVE, PULSE, RAINBOW, TWO TONE or NEON.\nNEON lights the text like a neon tube; TWO TONE swaps white and Glow colour."},
     {"≋", "Subtitle animation", MDI_WAND_SPARKLES, 6, {"OFF", "WAVE", "PULSE", "RAINBOW", "TWO TONE", "NEON"},
      "PS5-MVFG: WAVE, PULSE, RAINBOW, TWO TONE or NEON.\nNEON lights the text like a neon tube; TWO TONE swaps white and Glow colour."},
+    {"≋", "Accent animation", MDI_WAND_MAGIC_SPARKLES, 3, {"LEFT→RIGHT", "RIGHT→LEFT", "OFF"},
+     "A sweeping glow along the banner's accent line.\nOff by default."},
+    {"☀", "Accent animation colour", MDI_SWATCHBOOK, 0, {}, "The sweep's colour. ACCENT follows the theme accent."},
     {"☀", "Tint", MDI_EYE_DROPPER, 0, {}, "Blends a palette colour over the banner image."},
     {"▤", "Darken", MDI_MOON, 0, {}, "Darkens the banner image behind the text.", false, true, 0, 100, 1, 1},
     {"↻", "Reset banner", MDI_ARROW_ROTATE_LEFT, 0, {}, "Restores the banner's default look."},
@@ -794,6 +806,7 @@ struct md_theme
     int banner_title_align, banner_sub_align, banner_subtitle;
     int banner_glow, banner_glow_col, banner_tint, banner_darken;
     int banner_anim_title, banner_anim_sub;
+    int banner_accent_anim, banner_accent_col;
     int sel_opacity, sel_glow, sel_glow_col, sel_col, sel_dir, sel_width, sel_bracket, sel_corners;
     int sel_anim, sel_anim_speed, sel_anim_strength, sel_anim_col;
 };
@@ -826,6 +839,8 @@ static inline md_theme md_theme_default()
     t.banner_subtitle = 1;
     t.banner_glow = t.banner_glow_col = t.banner_tint = t.banner_darken = 0;
     t.banner_anim_title = t.banner_anim_sub = MD_ANIM_OFF;
+    t.banner_accent_anim = MD_ACCENT_OFF;
+    t.banner_accent_col = 0;
     return t;
 }
 static const float MD_TEXT_SCALES[4] = {1.f, 0.9f, 1.16f, 1.30f};
@@ -1280,6 +1295,54 @@ static void md_outline_rect(uint16_t *cv, float x, float y, float w, float h, fl
     md_fill_rect(cv, x, y + h - t, w, t, k, a);
     md_fill_rect(cv, x, y, t, h, k, a);
     md_fill_rect(cv, x + w - t, y, t, h, k, a);
+}
+/* a glow sweeping along the banner's thin accent line: a bright head, a fading tail, and a soft halo */
+static void md_banner_accent(uint16_t *cv, float x, float y, float w, float s, md_rgb line_col, md_rgb sweep_col,
+                             int dir, float t)
+{
+    if (w < 2.f || dir < 0 || dir >= MD_ACCENT_OFF)
+        return;
+    const float loop = 2.6f;
+    float ph = t / loop;
+    ph -= (float)(int)ph;
+    const float margin = w * 0.06f, span = w + margin * 2.f;
+    float head = ph * span - margin;
+    if (dir == MD_ACCENT_RL)
+        head = w - head;
+    const float trail = w * 0.36f + 28.f * s, core = 16.f * s;
+    const md_rgb hot = md_mix(sweep_col, MD_WHITE, 0.45f);
+    for (int i = 0; i < (int)w; i++)
+    {
+        const float xx = (float)i + 0.5f;
+        const float d = dir == MD_ACCENT_LR ? head - xx : xx - head;
+        float a = 0.f;
+        if (d >= 0.f)
+        {
+            const float k = d / trail;
+            if (k < 1.f)
+            {
+                const float m = 1.f - k;
+                a = 0.90f * m * (0.35f + 0.65f * m);
+            }
+        }
+        const float c = md_abs(d) / core;
+        if (c < 1.f)
+        {
+            const float m = 1.f - c;
+            a += m * m * 0.70f;
+        }
+        if (a < 0.004f)
+            continue;
+        a = md_min(0.95f, a);
+        md_fill_rect(cv, x + xx, y, 1.f, 2.f, md_mix(line_col, hot, md_min(1.f, a * 1.5f)), a);
+    }
+    const float hx = x + head;
+    const float edge = md_min(1.f, md_min(head, w - head) / (26.f * s));
+    if (edge > 0.f)
+    {
+        md_capsule(cv, hx, y + 1.f, 7.f * s, 1.f * s, 1.f * s, sweep_col, 0.65f * edge, 14.f * s, 0.f, 0.f, 0.f);
+        md_capsule(cv, hx, y + 1.f, 2.f * s, 1.f * s, 1.f * s, hot, 0.35f * edge, 28.f * s, 0.f, 0.f, 0.f);
+    }
 }
 /* a horizontal gradient rectangle (the selection bar) */
 static void md_fill_hgrad(uint16_t *cv, float x, float y, float w, float h, md_rgb a, md_rgb b, float amul = 1.f)
@@ -2124,6 +2187,13 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
     if (banner_image && th.banner_darken > 0)
         md_fill_rect(cv, x0, top, panel_w, header_h, md_rgb{0, 0, 0}, 0.78f * (float)th.banner_darken / 100.f);
     md_fill_rect(cv, x0, top + header_h - 2.f, panel_w, 2.f, accent, 1.f);
+    if (th.banner_accent_anim != MD_ACCENT_OFF)
+    {
+        md_rgb sweep_col = accent;
+        if (th.banner_accent_col > 0 && th.banner_accent_col <= MD_COLOR_COUNT)
+            sweep_col = MD_COLORS[th.banner_accent_col - 1].rgb;
+        md_banner_accent(cv, x0, top + header_h - 2.f, panel_w, 1.f, accent, sweep_col, th.banner_accent_anim, v.anim);
+    }
     g_md_scale = menu_scale;
     {
         const int ta = th.banner_title_align < 0 ? 0 : th.banner_title_align > 2 ? 2 : th.banner_title_align;

@@ -210,7 +210,7 @@ static void theme_manage_samples()
 }
 
 /* page 10: sample Banner rows */
-static void banner_samples()
+static void banner_samples(int accent_anim)
 {
     auto row = [](int i, int id, int n, const char *const *vals) {
         md_item it = MD_IT[id];
@@ -238,10 +238,15 @@ static void banner_samples()
     row(5, IT_BANNER_GLOWCOL, MD_COLOR_COUNT + 1, GLOWCOL);
     row(6, IT_BANNER_ANIM_TITLE, MD_ANIM_COUNT, MD_IT[IT_BANNER_ANIM_TITLE].vals);
     row(7, IT_BANNER_ANIM_SUB, MD_ANIM_COUNT, MD_IT[IT_BANNER_ANIM_SUB].vals);
-    row(8, IT_BANNER_TINT, MD_COLOR_COUNT + 1, TINT);
-    row(9, IT_BANNER_DARKEN, 0, nullptr);
-    row(10, IT_BANNER_RESET, 0, nullptr);
-    g_md_rcount[10] = 11;
+    static const char *const ACCENT_DIRS[MD_ACCENT_COUNT] = {"LEFT→RIGHT", "RIGHT→LEFT", "OFF"};
+    row(8, IT_BANNER_ACCENT_ANIM, MD_ACCENT_COUNT, ACCENT_DIRS);
+    int q = 9;
+    if (accent_anim != MD_ACCENT_OFF)
+        row(q++, IT_BANNER_ACCENT_COLOUR, MD_COLOR_COUNT + 1, GLOWCOL);
+    row(q++, IT_BANNER_TINT, MD_COLOR_COUNT + 1, TINT);
+    row(q++, IT_BANNER_DARKEN, 0, nullptr);
+    row(q++, IT_BANNER_RESET, 0, nullptr);
+    g_md_rcount[10] = q;
 }
 
 /* page 11: sample Selector rows */
@@ -346,6 +351,7 @@ int main(int argc, char **argv)
     ival[IT_BANNER_TITLE_ALIGN] = 1, ival[IT_BANNER_SUB_ALIGN] = 1, ival[IT_BANNER_SUB] = 0;
     ival[IT_BANNER_GLOW] = 0, ival[IT_BANNER_GLOWCOL] = 0;
     ival[IT_BANNER_ANIM_TITLE] = MD_ANIM_OFF, ival[IT_BANNER_ANIM_SUB] = MD_ANIM_OFF;
+    ival[IT_BANNER_ACCENT_ANIM] = MD_ACCENT_OFF, ival[IT_BANNER_ACCENT_COLOUR] = 0;
     ival[IT_BANNER_TINT] = 0, ival[IT_BANNER_DARKEN] = 0;
     for (int i = 0; i < IT_COUNT && argv[3][i]; i++)
         if (argv[3][i] >= '0' && argv[3][i] <= '9')
@@ -383,6 +389,8 @@ int main(int argc, char **argv)
     th.banner_glow_col = ival[IT_BANNER_GLOWCOL];
     th.banner_anim_title = ival[IT_BANNER_ANIM_TITLE];
     th.banner_anim_sub = ival[IT_BANNER_ANIM_SUB];
+    th.banner_accent_anim = ival[IT_BANNER_ACCENT_ANIM];
+    th.banner_accent_col = ival[IT_BANNER_ACCENT_COLOUR];
     th.banner_tint = ival[IT_BANNER_TINT];
     th.banner_darken = ival[IT_BANNER_DARKEN];
     th.style = argc > 9 ? atoi(argv[9]) : 0;
@@ -396,7 +404,7 @@ int main(int argc, char **argv)
     theme_samples(v.theme.style == 1);
     layout_samples();
     theme_manage_samples();
-    banner_samples();
+    banner_samples(ival[IT_BANNER_ACCENT_ANIM]);
     selection_samples(ival[IT_GRADIENT], ival[IT_SEL_ANIM]);
     page_samples(ival, v.hdr, argc > 7 ? atoi(argv[7]) : -1, argc > 8 ? atoi(argv[8]) : 0);
     int count = 0;

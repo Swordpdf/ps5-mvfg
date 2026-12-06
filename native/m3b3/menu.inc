@@ -821,6 +821,8 @@ static bool menu_reset_value(int id)
     case IT_BANNER_GLOWCOL: return set(0);
     case IT_BANNER_ANIM_TITLE: return set(MD_ANIM_OFF);
     case IT_BANNER_ANIM_SUB: return set(MD_ANIM_OFF);
+    case IT_BANNER_ACCENT_ANIM: return set(MD_ACCENT_OFF);
+    case IT_BANNER_ACCENT_COLOUR: return set(0);
     case IT_BANNER_TINT: return set(0);
     case IT_BANNER_DARKEN: return set(0);
     case IT_SEL_OPACITY: return set(100);
@@ -2073,9 +2075,11 @@ static void *menu_thread(void *arg)
         else if (!anim_t0)
             anim_t0 = now;
         const int anim_title = g_ival[IT_BANNER_ANIM_TITLE], anim_sub = g_ival[IT_BANNER_ANIM_SUB];
+        const bool accent_anim = g_ival[IT_BANNER_ACCENT_ANIM] != MD_ACCENT_OFF;
         const bool aera = open && g_mt_style == 0;
         const bool sel_anim = aera && g_ival[IT_GRADIENT] == MD_SEL_ANIMATED;
-        const bool anim_moving = aera && (md_anim_moving(anim_title) || md_anim_moving(anim_sub) || sel_anim);
+        const bool anim_moving =
+            aera && (md_anim_moving(anim_title) || md_anim_moving(anim_sub) || accent_anim || sel_anim);
         const bool anim_swap = aera && (md_anim_swapping(anim_title) || md_anim_swapping(anim_sub));
         const float anim_s = anim_t0 ? (float)((double)TSC_NS(anim_t0, now) / 1e9) : 0.f;
         const bool anim_due = anim_moving ? (drawn_anim == 0 || TSC_NS(drawn_anim, now) >= MENU_ANIM_NS)
