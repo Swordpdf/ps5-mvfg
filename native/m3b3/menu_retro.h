@@ -105,11 +105,24 @@ static void md_render_retro(uint16_t *cv, const md_view &v)
         count = MD_MAX_ITEMS;
     const float desc_scale = v.theme.desc_scale;
     const float row_h = count > 7 ? 72.f : count > 6 ? 80.f : count > 5 ? 90.f : (float)MD_ROW_H;
-    g_md_scale = v.theme.opt_scale;
-    for (int i = 0; i < count; i++)
+    const float base_scale = v.theme.opt_scale;
+    /* the Retro panel shows nine rows; longer pages scroll with the selection */
+    const int vis = 9;
+    int scroll = v.scroll < 0 ? 0 : v.scroll;
+    if (scroll > count - vis)
+        scroll = count > vis ? count - vis : 0;
+    if (v.sel >= 0 && v.sel < scroll)
+        scroll = v.sel;
+    if (v.sel >= scroll + vis)
+        scroll = v.sel - vis + 1;
+    if (scroll < 0)
+        scroll = 0;
+    const int shown = count - scroll < vis ? count - scroll : vis;
+    for (int r = 0; r < shown; r++)
     {
+        const int i = scroll + r;
         const md_item &it = items[i];
-        const float ry = MD_Y0 + (float)i * row_h, rc = ry + row_h / 2.f;
+        const float ry = MD_Y0 + (float)r * row_h, rc = ry + row_h / 2.f;
         const bool sel = i == v.sel;
         if (sel) /* a glowing magenta capsule */
         {
@@ -117,19 +130,27 @@ static void md_render_retro(uint16_t *cv, const md_view &v)
             md_capsule(cv, MD_W / 2.f, rc, chw, chh, cr, rglow, 0.45f, 8.f, 0.f, 0.f, 1.f);
             md_capsule(cv, MD_W / 2.f, rc, chw, chh, cr, rglow, 0.f, 1.f, 0.16f, 1.f, 1.f);
         }
-        else if (i < count - 1) /* separators */
+        else if (r < shown - 1) /* separators */
             md_hline(cv, ry + row_h, 0.8f, L, MD_W - L, rtext, 0.07f, false);
+        g_md_scale = base_scale;
         const md_rgb ic = sel ? rglow : (i % 2 == 0 ? md_rgb{120, 200, 255} : md_rgb{200, 140, 255});
         md_text(cv, MF_ICON, L + 4, rc - 30.f * g_md_scale, it.icon, ic, 0.f);
         const int lf = sel ? MF_ROWB : MF_ROW;
         const md_rgb lc = rtext;
         const float rx_end = MD_W - L + 6, lx = L + 82;
+        const float avail = rx_end - lx;
         char cut[128];
         if (!it.nvals)
         {
             const bool chev = !it.info && strcmp(it.icon, "←") != 0; /* "Back" and information rows have none */
+            const float room = avail - (chev ? 48.f : 0.f);
+            const float lw = md_text_w(lf, it.label, 0.f);
+            float rs = lw > room && lw > 0.f ? room / lw : 1.f;
+            if (rs < 0.66f)
+                rs = 0.66f;
+            g_md_scale = base_scale * rs;
             md_text(cv, lf, lx, rc - 26.f * g_md_scale,
-                    md_fit(lf, it.label, rx_end - (chev ? 48.f : 0.f) - lx, cut, sizeof(cut)), lc, 0.f);
+                    md_fit(lf, it.label, room, cut, sizeof(cut)), lc, 0.f);
             if (chev)
                 md_text(cv, MF_CHEV, rx_end - 28, rc - 34.f * g_md_scale, "›", md_rgb{220, 226, 240}, 0.f);
             continue;
@@ -141,6 +162,17 @@ static void md_render_retro(uint16_t *cv, const md_view &v)
         const char *s = it.vals[vi] ? it.vals[vi] : "";
         const bool on = !shown_only && strcmp(s, "OFF") != 0 && strcmp(s, "UNAVAILABLE") != 0;
         const md_rgb col = on ? MD_CYAN : md_rgb{138, 144, 168};
+        /* fit the label and its pill together: only crowded rows shrink, and only as much as needed */
+        const float fixed = 20.f + 70.f + (sel ? 36.f : 0.f);
+        const float lw = md_text_w(lf, it.label, 0.f), tw0 = md_text_w(MF_PILL, s, 2.f);
+        float rs = 1.f;
+        if (lw + tw0 + fixed > avail && lw + tw0 > 0.f)
+            rs = (avail - fixed) / (lw + tw0);
+        if (rs < 0.66f)
+            rs = 0.66f;
+        if (rs > 1.f)
+            rs = 1.f;
+        g_md_scale = base_scale * rs;
         const float tw = md_text_w(MF_PILL, s, 2.f);
         float pw = (float)(int)(tw + 70.f + (sel ? 36.f : 0.f));
         if (pw < 150.f)
@@ -169,7 +201,7 @@ static void md_render_retro(uint16_t *cv, const md_view &v)
         const char *hl[3] = {"", "", ""};
         g_md_scale = desc_scale;
         const int hn = md_wrap_help(h, MF_HELP, (float)(MD_W - 2 * MD_L), hbuf, sizeof(hbuf), hl, 3);
-        float y = MD_Y0 + (float)count * row_h + 26.f;
+        float y = MD_Y0 + (float)shown * row_h + 26.f;
         for (int line = 0; line < hn; line++, y += 34.f * g_md_scale)
             md_text(cv, MF_HELP, L, y, hl[line], md_rgb{154, 163, 192}, 0.f);
     }

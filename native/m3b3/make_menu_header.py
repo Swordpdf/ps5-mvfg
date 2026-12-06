@@ -7,6 +7,7 @@ hills, a sun glow and palms on the right. No third-party image is used. Run with
 import os
 from PIL import Image, ImageDraw, ImageFilter
 import math, random
+import numpy as np
 
 W, H = 820, 205
 S = 2
@@ -48,6 +49,60 @@ def palm(draw, x, base_y, height, lean, wr, color, lush=False):
                 dx = math.cos(a + math.pi/2)*length*(0.15 if lush else 0.12)*side
                 dy = math.sin(a + math.pi/2)*length*(0.15 if lush else 0.12)*side
                 draw.line((qx, qy, qx+dx, qy+dy+length*0.05), fill=color, width=max(1, int(wr*0.35*S)))
+
+
+def palm_lush(draw, x, base_y, height, lean, wr, color):
+    """A palm silhouette: curved tapered trunk and a crown of long feathery fronds."""
+    steps = 34
+    pts = []
+    for k in range(steps):
+        t = k/(steps-1)
+        pts.append((x + lean*(t**1.65) + 4.5*math.sin(t*4.2)*t, base_y - height*t))
+    for i in range(steps-1):
+        t = i/(steps-1)
+        wdt = wr*S*(1.0 - 0.55*t)
+        draw.line((pts[i], pts[i+1]), fill=color, width=max(2, int(wdt)))
+    tx, ty = pts[-1]
+
+    n = 11
+    for fi in range(n):
+        ang = math.radians(-200 + 220*fi/(n-1) + random.uniform(-5, 5))
+        length = height*random.uniform(0.48, 0.60)
+        droop = 0.08 + 0.20*abs(math.cos(ang))
+        ex = tx + math.cos(ang)*length
+        ey = ty + math.sin(ang)*length*0.80 + length*droop
+        mx = tx + math.cos(ang)*length*0.55
+        my = ty + math.sin(ang)*length*0.28 - length*0.10
+
+        def q(t):
+            return ((1-t)**2*tx + 2*(1-t)*t*mx + t*t*ex,
+                    (1-t)**2*ty + 2*(1-t)*t*my + t*t*ey)
+
+        # the frond's spine
+        segs = 14
+        for j in range(segs):
+            t0, t1 = j/segs, (j+1)/segs
+            p0, p1 = q(t0), q(t1)
+            draw.line((p0, p1), fill=color, width=max(1, int(wr*0.45*S*(1 - 0.72*t0))))
+
+        # leaflets: shorter near the base and the tip, longest in the middle
+        nleaf = 15
+        for j in range(1, nleaf + 1):
+            t = j/(nleaf + 1)
+            qx, qy = q(t)
+            dx = 2*(1-t)*(mx-tx) + 2*t*(ex-mx)
+            dy = 2*(1-t)*(my-ty) + 2*t*(ey-my)
+            norm = math.hypot(dx, dy)
+            if norm < 0.001:
+                continue
+            ux, uy = dx/norm, dy/norm
+            ll = length*(0.050 + 0.080*math.sin(math.pi*min(1.0, t*1.10)))
+            for side in (-1, 1):
+                lx = qx + (-uy*side)*ll + ux*ll*0.38
+                ly = qy + (ux*side)*ll + uy*ll*0.38 + ll*0.14
+                draw.line((qx, qy, lx, ly), fill=color, width=max(1, int(wr*0.22*S)))
+
+
 
 
 def make_palm():
@@ -108,126 +163,37 @@ def make_palm():
 
 
 def make_vice():
-    img = Image.new('RGB', (w, h))
-    px = img.load()
-    horizon = int(h*0.64)
+    # deep indigo with soft purple glows, worked out per pixel so there are no rings
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    tt = yy / float(h-1)
+    top = np.array([7, 5, 24], np.float32)
+    bot = np.array([16, 9, 40], np.float32)
+    base = top[None, None, :] + (bot-top)[None, None, :] * (tt[..., None]**0.90)
 
-    # sunset sky: magenta-red at the top, coral, then warm orange at the horizon
-    top = (176, 46, 88)
-    mid = (232, 78, 70)
-    bot = (255, 150, 62)
-    for y in range(horizon):
-        t = y / (horizon-1)
-        if t < 0.60:
-            u = t / 0.60
-            c = tuple(int(top[i] + (mid[i]-top[i]) * u) for i in range(3))
-        else:
-            u = (t - 0.60) / 0.40
-            c = tuple(int(mid[i] + (bot[i]-mid[i]) * u) for i in range(3))
-        for x in range(w):
-            px[x, y] = c
+    def glow(cx, cy, rx, ry, col, amp):
+        d = ((xx - cx*w)/(rx*w))**2 + ((yy - cy*h)/(ry*h))**2
+        g = amp * np.exp(-d*2.0)
+        return g[..., None] * np.array(col, np.float32)[None, None, :]
 
+    lit = base
+    lit = lit + glow(0.50, 0.62, 0.46, 0.44, (118, 44, 188), 0.30)
+    lit = lit + glow(0.09, 0.42, 0.17, 0.22, (88, 30, 155), 0.24)
+    lit = lit + glow(0.91, 0.40, 0.18, 0.23, (88, 30, 155), 0.24)
+    lit = lit + glow(0.50, 0.94, 0.60, 0.18, (40, 16, 74), 0.35)
+    img = Image.fromarray(np.clip(lit, 0, 255).astype(np.uint8), 'RGB')
     d = ImageDraw.Draw(img, 'RGBA')
 
-    # soft magenta clouds, heavier toward the corners
-    random.seed(29)
-    for i in range(9):
-        cy = int(h * random.uniform(0.05, 0.30))
-        cx = int(w * random.uniform(-0.02, 1.02))
-        cw = int(w * random.uniform(0.08, 0.20))
-        ch = max(2, int(h * random.uniform(0.012, 0.030)))
-        a = int(random.uniform(26, 52))
-        d.ellipse((cx-cw, cy-ch, cx+cw, cy+ch), fill=(140, 34, 76, a))
+    # palms framing the edges; the pair is larger, with a smaller one behind
+    random.seed(41)
+    dark = (3, 2, 11, 255)
+    soft = (6, 3, 16, 240)
+    palm_lush(d, int(w*0.045), int(h*1.03), int(h*0.62), 24, 14, dark)
+    palm_lush(d, int(w*0.150), int(h*1.04), int(h*0.48), -10, 9, soft)
+    palm_lush(d, int(w*0.955), int(h*1.03), int(h*0.64), -24, 15, dark)
+    palm_lush(d, int(w*0.850), int(h*1.04), int(h*0.50), 11, 10, soft)
+    palm_lush(d, int(w*0.995), int(h*0.99), int(h*0.40), -7, 8, (5, 2, 14, 225))
 
-    # the sun, sitting low and partly behind the skyline
-    cx, cy, r = int(w*0.50), int(h*0.555), int(h*0.168)
-    for i in range(18, 0, -1):
-        a = int(2 + 2*i)
-        rr = int(r * (1 + i*0.065))
-        d.ellipse((cx-rr, cy-rr, cx+rr, cy+rr), fill=(255, 186, 96, a))
-    d.ellipse((cx-r, cy-r, cx+r, cy+r), fill=(255, 214, 120, 120))
-    d.ellipse((cx-r*0.80, cy-r*0.80, cx+r*0.80, cy+r*0.80), fill=(255, 236, 160, 210))
-
-    # skyline: dark navy towers across the horizon
-    random.seed(23)
-    buildings = []
-    x = 0
-    while x < w:
-        bw = int(w * random.uniform(0.016, 0.042))
-        bh = int(h * random.uniform(0.045, 0.125))
-        if random.random() < 0.16:
-            bh = int(h * random.uniform(0.125, 0.145))
-        # keep a low gap under the sun so the disc stays readable
-        if abs(x + bw*0.5 - cx) < w*0.055 and bh > h*0.075:
-            bh = int(h*0.055)
-        top_y = horizon - bh
-        buildings.append((x, top_y, bw))
-        d.rectangle((x, top_y, x+bw, horizon), fill=(11, 10, 34, 255))
-        # a stepped roof on some towers
-        if bw > w*0.028 and random.random() < 0.45:
-            inset = max(2, int(bw*0.28))
-            d.rectangle((x+inset, top_y-int(h*0.018), x+bw-inset, top_y), fill=(11, 10, 34, 255))
-        x += bw + int(w * random.uniform(0.001, 0.004))
-
-    # water: teal near the shore, deeper blue toward the bottom
-    wtop = (0, 78, 116)
-    wbot = (10, 28, 58)
-    for y in range(horizon, h):
-        t = (y - horizon) / (h - horizon - 1)
-        c = tuple(int(wtop[i] + (wbot[i]-wtop[i]) * (t**0.85)) for i in range(3))
-        for x in range(w):
-            px[x, y] = c
-
-    # thin dark shoreline
-    d.rectangle((0, horizon-2, w, horizon), fill=(16, 8, 30, 255))
-    d.line((0, horizon, w, horizon), fill=(255, 150, 90, 90), width=1)
-
-    # reflections of the towers in the water
-    for bx, bt, bw in buildings:
-        rh = int((horizon - bt) * 0.34)
-        d.rectangle((bx + bw*0.18, horizon, bx + bw*0.82, horizon + rh), fill=(4, 10, 28, 55))
-
-    # the sun's reflection: a soft gold column with brighter ripple dashes
-    half = int(w*0.078)
-    for y in range(horizon, h):
-        t = (y - horizon) / (h - horizon - 1)
-        hw = int(half * (1 + 0.9*t))
-        d.rectangle((cx-hw, y, cx+hw, y+1), fill=(255, 172, 74, 42))
-    for i in range(1, 26):
-        yy = horizon + int((h-horizon) * (i/26)**1.22)
-        t = i / 26
-        hw = int(w * (0.045 + 0.055*t) * random.uniform(0.55, 1.05))
-        ox = int(random.uniform(-w*0.012, w*0.012))
-        a = int(165 * (1 - 0.55*t))
-        d.rectangle((cx+ox-hw, yy, cx+ox+hw, yy+max(1, S//2)), fill=(255, 214, 138, a))
-
-    # warm bands just below the shoreline
-    for i in range(1, 7):
-        yy = horizon + int((h-horizon) * (i/26)**1.3)
-        d.line((0, yy, w, yy), fill=(255, 128, 92, 62 - i*6), width=1)
-
-    # horizontal ripples across the water
-    for i in range(1, 26):
-        yy = horizon + int((h-horizon) * (i/26)**1.30)
-        t = i / 26
-        a = int(64 * (1 - 0.7*t)) + 8
-        d.line((0, yy, w, yy), fill=(255, 160, 120, a), width=1)
-        if i < 14:
-            step = int(w*0.13) + i*4
-            ox = (i*41) % max(1, step)
-            for x0 in range(ox, w, step):
-                d.line((x0, yy, min(w, x0 + step*0.40), yy), fill=(255, 205, 150, 26), width=1)
-
-    # palm silhouettes framing the edges
-    dark = (18, 8, 32, 255)
-    random.seed(31)
-    palm(d, int(w*0.035), int(h*1.02), int(h*0.78), 24, 13, dark, lush=True)
-    palm(d, int(w*0.130), int(h*1.03), int(h*0.62), -12, 9, (15, 7, 28, 240), lush=True)
-    palm(d, int(w*0.930), int(h*1.02), int(h*0.80), -26, 14, dark, lush=True)
-    palm(d, int(w*0.860), int(h*1.03), int(h*0.68), 11, 10, (15, 7, 28, 240), lush=True)
-    palm(d, int(w*0.985), int(h*0.99), int(h*0.54), -7, 8, (14, 6, 26, 220), lush=True)
-
-    return img.filter(ImageFilter.GaussianBlur(0.8)).resize((W, H), Image.LANCZOS)
+    return img.filter(ImageFilter.GaussianBlur(0.9)).resize((W, H), Image.LANCZOS)
 
 
 headers = [('palm', make_palm()), ('vice', make_vice())]

@@ -401,7 +401,8 @@ int main(int argc, char **argv)
     th.style = argc > 9 ? atoi(argv[9]) : 0;
     v.theme = th;
     {
-        int vis = th.layout.rows < MD_LAY_ROWS_MIN ? MD_LAY_ROWS_MIN
+        int vis = th.style == 1 ? 9
+                  : th.layout.rows < MD_LAY_ROWS_MIN ? MD_LAY_ROWS_MIN
                   : th.layout.rows > MD_LAY_ROWS_MAX ? MD_LAY_ROWS_MAX
                                                      : th.layout.rows;
         v.scroll = v.sel >= vis ? v.sel - vis + 1 : 0;
