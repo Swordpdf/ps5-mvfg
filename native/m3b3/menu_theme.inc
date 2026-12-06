@@ -49,6 +49,10 @@ static const mt_key MT_KEYS[] = {
     {"banner_sub", IT_BANNER_SUB}, {"banner_glow", IT_BANNER_GLOW}, {"banner_glow_col", IT_BANNER_GLOWCOL},
     {"banner_anim_title", IT_BANNER_ANIM_TITLE}, {"banner_anim_sub", IT_BANNER_ANIM_SUB},
     {"banner_tint", IT_BANNER_TINT}, {"banner_darken", IT_BANNER_DARKEN},
+    {"sel_opacity", IT_SEL_OPACITY}, {"sel_glow", IT_SEL_GLOW}, {"sel_col", IT_SEL_COLOUR},
+    {"sel_dir", IT_SEL_DIR}, {"sel_width", IT_SEL_WIDTH}, {"sel_bracket", IT_SEL_BRACKET},
+    {"sel_corners", IT_SEL_CORNERS}, {"sel_anim", IT_SEL_ANIM}, {"sel_anim_speed", IT_SEL_ANIM_SPEED},
+    {"sel_anim_strength", IT_SEL_ANIM_STRENGTH},
 };
 #define MT_NIDS ((int)(sizeof(MT_KEYS) / sizeof(MT_KEYS[0])))
 static bool mt_color_id(int id)
@@ -69,7 +73,17 @@ static void mt_defaults(int16_t *v)
     v[IT_DESCCOL] = 13;
     v[IT_ICONS] = 0;   /* ON */
     v[IT_HEADER] = 0;  /* IMAGE */
-    v[IT_GRADIENT] = 0; /* GRADIENT */
+    v[IT_GRADIENT] = MD_SEL_GRADIENT;
+    v[IT_SEL_OPACITY] = 100;
+    v[IT_SEL_GLOW] = 0;
+    v[IT_SEL_COLOUR] = 0; /* BLUE */
+    v[IT_SEL_DIR] = MD_SEL_DIR_LR;
+    v[IT_SEL_WIDTH] = 2;
+    v[IT_SEL_BRACKET] = 35;
+    v[IT_SEL_CORNERS] = MD_SEL_SQUARE;
+    v[IT_SEL_ANIM] = MD_SEL_ANIM_RAINBOW;
+    v[IT_SEL_ANIM_SPEED] = 50;
+    v[IT_SEL_ANIM_STRENGTH] = 50;
     v[IT_R_BORDER1] = 9;  /* magenta */
     v[IT_R_BORDER2] = 10; /* violet */
     v[IT_R_BORDER3] = 16; /* neon cyan */
@@ -217,7 +231,7 @@ static void mt_parse(const char *buf, int16_t *v, char *name, size_t ncap, int *
             if (x < 0 || x >= MD_COLOR_COUNT)
                 continue;
         }
-        else if (id == IT_ICONS || id == IT_HEADER || id == IT_GRADIENT)
+        else if (id == IT_ICONS || id == IT_HEADER)
             x = x != 0;
         else if (id == IT_LAY_ANCHOR)
         {
@@ -280,6 +294,46 @@ static void mt_parse(const char *buf, int16_t *v, char *name, size_t ncap, int *
         else if (id == IT_BANNER_ANIM_TITLE || id == IT_BANNER_ANIM_SUB)
         {
             if (x < 0 || x >= MD_ANIM_COUNT)
+                continue;
+        }
+        else if (id == IT_GRADIENT)
+        {
+            if (x < 0 || x >= MD_SEL_COUNT)
+                continue;
+        }
+        else if (id == IT_SEL_DIR)
+        {
+            if (x < 0 || x >= MD_SEL_DIR_COUNT)
+                continue;
+        }
+        else if (id == IT_SEL_CORNERS)
+        {
+            if (x < 0 || x >= MD_SEL_CORNER_COUNT)
+                continue;
+        }
+        else if (id == IT_SEL_ANIM)
+        {
+            if (x < 0 || x >= MD_SEL_ANIM_COUNT)
+                continue;
+        }
+        else if (id == IT_SEL_OPACITY || id == IT_SEL_GLOW || id == IT_SEL_ANIM_SPEED || id == IT_SEL_ANIM_STRENGTH)
+        {
+            if (x < 0 || x > 100)
+                continue;
+        }
+        else if (id == IT_SEL_WIDTH)
+        {
+            if (x < 1 || x > 6)
+                continue;
+        }
+        else if (id == IT_SEL_BRACKET)
+        {
+            if (x < 10 || x > 100)
+                continue;
+        }
+        else if (id == IT_SEL_COLOUR)
+        {
+            if (x < 0 || x >= MD_COLOR_COUNT)
                 continue;
         }
         else if (x < 0 || x > 3)
@@ -421,7 +475,7 @@ static void mt_load(void)
 }
 static void mt_write_active(void)
 {
-    char text[1024];
+    char text[2048];
     int o = snprintf(text, sizeof(text),
                      "# ps5-mvfg menu theme - written by the menu\nname=%s\ntheme=%d\ncustom=%d\nstyle=%d\nlay_version=%d\n",
                      g_mt_custom ? "CUSTOM" : "PRESET", g_mt_custom ? -1 : g_mt_pick, g_mt_custom ? 1 : 0,
@@ -455,7 +509,7 @@ static void mt_save(void)
     }
     snprintf(file, sizeof(file), "my-theme-%d.txt", num);
     snprintf(path, sizeof(path), MT_DIR "/%s", file);
-    char text[1024];
+    char text[2048];
     int o = snprintf(text, sizeof(text), "name=MY THEME %d\nstyle=%d\nlay_version=%d\n", num, g_mt_style, MT_LAY_VERSION);
     for (int i = 0; i < MT_NIDS && o < (int)sizeof(text); i++)
         o += snprintf(text + o, sizeof(text) - (size_t)o, "%s=%d\n", MT_KEYS[i].key, g_ival[MT_KEYS[i].id]);
@@ -543,7 +597,7 @@ static md_theme mt_theme(void)
     t.retro[MD_R_BODY1] = g_ival[IT_R_BODY1];
     t.retro[MD_R_GLOW] = g_ival[IT_R_GLOW];
     t.retro[MD_R_TEXT] = g_ival[IT_R_TEXT];
-    t.gradient = g_ival[IT_GRADIENT] == 0;
+    t.sel_style = g_ival[IT_GRADIENT];
     t.icons = g_ival[IT_ICONS] != 1;
     t.header = g_ival[IT_HEADER] == 0;
     t.style = g_mt_style;
@@ -570,6 +624,16 @@ static md_theme mt_theme(void)
     t.banner_anim_sub = g_ival[IT_BANNER_ANIM_SUB];
     t.banner_tint = g_ival[IT_BANNER_TINT];
     t.banner_darken = g_ival[IT_BANNER_DARKEN];
+    t.sel_opacity = g_ival[IT_SEL_OPACITY];
+    t.sel_glow = g_ival[IT_SEL_GLOW];
+    t.sel_col = g_ival[IT_SEL_COLOUR];
+    t.sel_dir = g_ival[IT_SEL_DIR];
+    t.sel_width = g_ival[IT_SEL_WIDTH];
+    t.sel_bracket = g_ival[IT_SEL_BRACKET];
+    t.sel_corners = g_ival[IT_SEL_CORNERS];
+    t.sel_anim = g_ival[IT_SEL_ANIM];
+    t.sel_anim_speed = g_ival[IT_SEL_ANIM_SPEED];
+    t.sel_anim_strength = g_ival[IT_SEL_ANIM_STRENGTH];
     return t;
 }
 static void mt_apply(int idx)
@@ -694,7 +758,7 @@ static void mt_build_pages(void)
     {
         row(5, r++, IT_ICONS, 2, MD_IT[IT_ICONS].vals, MD_IT[IT_ICONS].help);
         row(5, r++, IT_BANNER_SETTINGS, 0, nullptr, MD_IT[IT_BANNER_SETTINGS].help);
-        row(5, r++, IT_GRADIENT, 2, MD_IT[IT_GRADIENT].vals, MD_IT[IT_GRADIENT].help);
+        row(5, r++, IT_SELECTION, 0, nullptr, MD_IT[IT_SELECTION].help);
         row(5, r++, IT_COLOURS, 0, nullptr, MD_IT[IT_COLOURS].help);
         row(5, r++, IT_FONT_SIZE, 0, nullptr, MD_IT[IT_FONT_SIZE].help);
         row(5, r++, IT_THEME_SETTINGS, 0, nullptr, MD_IT[IT_THEME_SETTINGS].help);
@@ -706,13 +770,13 @@ static void mt_build_pages(void)
     const char *cn[MD_MAX_VALS] = {};
     for (int k = 0; k < MD_COLOR_COUNT; k++)
         cn[k] = MD_COLORS[k].name;
-    static const int ACOLS[] = {IT_ACCENT, IT_NAV, IT_SEL_L, IT_SEL_R, IT_BODYCOL, IT_TEXTCOL, IT_DESCCOL};
+    static const int ACOLS[] = {IT_ACCENT, IT_NAV, IT_BODYCOL, IT_TEXTCOL, IT_DESCCOL};
     static const int RCOLS[] = {IT_R_BORDER1, IT_R_BORDER2, IT_R_BORDER3, IT_R_BODY0,
                                 IT_R_BODY1,   IT_R_GLOW,    IT_R_TEXT};
     const int *cols = g_mt_style == 1 ? RCOLS : ACOLS;
-    for (int i = 0; i < 7; i++)
+    for (int i = 0; i < 5; i++)
         row(6, i, cols[i], MD_COLOR_COUNT, cn, MD_IT[cols[i]].help);
-    g_md_rcount[6] = 7;
+    g_md_rcount[6] = 5;
 
     static const char *const SIZES[4] = {"DEFAULT", "SMALL", "MEDIUM", "LARGE"};
     static const char *const SIZES5[5] = {"DEFAULT", "SMALL", "MEDIUM", "LARGE", "CUSTOM"};
@@ -783,5 +847,50 @@ static void mt_build_pages(void)
     row(10, 9, IT_BANNER_DARKEN, 0, nullptr, MD_IT[IT_BANNER_DARKEN].help);
     row(10, 10, IT_BANNER_RESET, 0, nullptr, MD_IT[IT_BANNER_RESET].help);
     g_md_rcount[10] = 11;
+
+    /* page 11: the selection's fill, edges, border or animation */
+    static const char *const STYLES[MD_SEL_COUNT] = {"GRADIENT", "SOLID", "EDGES", "BORDER", "ANIMATED"};
+    static const char *const DIRS[MD_SEL_DIR_COUNT] = {"LEFT→RIGHT", "RIGHT→LEFT", "TOP→BOTTOM"};
+    static const char *const ANIMS[MD_SEL_ANIM_COUNT] = {"RAINBOW", "SWEEP", "FLOW", "WAVE"};
+    static const char *const CORNERS[MD_SEL_CORNER_COUNT] = {"SQUARE", "ROUNDED"};
+    const int style = g_ival[IT_GRADIENT] >= 0 && g_ival[IT_GRADIENT] < MD_SEL_COUNT ? g_ival[IT_GRADIENT]
+                                                                                    : MD_SEL_GRADIENT;
+    const int anim = g_ival[IT_SEL_ANIM] >= 0 && g_ival[IT_SEL_ANIM] < MD_SEL_ANIM_COUNT ? g_ival[IT_SEL_ANIM]
+                                                                                        : MD_SEL_ANIM_RAINBOW;
+    int q = 0;
+    row(11, q++, IT_GRADIENT, MD_SEL_COUNT, STYLES, MD_IT[IT_GRADIENT].help);
+    auto sub = [&]() { g_md_rows[11][q - 1].icon_id = MDI_ARROW_TURN_DOWN; };
+    if (style == MD_SEL_GRADIENT)
+    {
+        row(11, q++, IT_SEL_L, MD_COLOR_COUNT, cn, MD_IT[IT_SEL_L].help);
+        sub();
+        row(11, q++, IT_SEL_R, MD_COLOR_COUNT, cn, MD_IT[IT_SEL_R].help);
+        row(11, q++, IT_SEL_DIR, MD_SEL_DIR_COUNT, DIRS, MD_IT[IT_SEL_DIR].help);
+    }
+    else if (style == MD_SEL_EDGES)
+    {
+        row(11, q++, IT_SEL_WIDTH, 0, nullptr, MD_IT[IT_SEL_WIDTH].help);
+        sub();
+        row(11, q++, IT_SEL_BRACKET, 0, nullptr, MD_IT[IT_SEL_BRACKET].help);
+    }
+    else if (style == MD_SEL_BORDER)
+    {
+        row(11, q++, IT_SEL_WIDTH, 0, nullptr, MD_IT[IT_SEL_WIDTH].help);
+        sub();
+        row(11, q++, IT_SEL_CORNERS, MD_SEL_CORNER_COUNT, CORNERS, MD_IT[IT_SEL_CORNERS].help);
+    }
+    else if (style == MD_SEL_ANIMATED)
+    {
+        row(11, q++, IT_SEL_ANIM, MD_SEL_ANIM_COUNT, ANIMS, MD_IT[IT_SEL_ANIM].help);
+        sub();
+        row(11, q++, IT_SEL_ANIM_SPEED, 0, nullptr, MD_IT[IT_SEL_ANIM_SPEED].help);
+        if (anim != MD_SEL_ANIM_RAINBOW)
+            row(11, q++, IT_SEL_ANIM_STRENGTH, 0, nullptr, MD_IT[IT_SEL_ANIM_STRENGTH].help);
+    }
+    row(11, q++, IT_SEL_OPACITY, 0, nullptr, MD_IT[IT_SEL_OPACITY].help);
+    row(11, q++, IT_SEL_GLOW, 0, nullptr, MD_IT[IT_SEL_GLOW].help);
+    if (style != MD_SEL_GRADIENT && !(style == MD_SEL_ANIMATED && anim == MD_SEL_ANIM_RAINBOW))
+        row(11, q++, IT_SEL_COLOUR, MD_COLOR_COUNT, cn, MD_IT[IT_SEL_COLOUR].help);
+    g_md_rcount[11] = q;
 }
 

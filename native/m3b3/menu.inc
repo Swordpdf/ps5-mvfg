@@ -823,6 +823,16 @@ static bool menu_reset_value(int id)
     case IT_BANNER_ANIM_SUB: return set(MD_ANIM_OFF);
     case IT_BANNER_TINT: return set(0);
     case IT_BANNER_DARKEN: return set(0);
+    case IT_SEL_OPACITY: return set(100);
+    case IT_SEL_GLOW: return set(0);
+    case IT_SEL_COLOUR: return set(0);
+    case IT_SEL_DIR: return set(MD_SEL_DIR_LR);
+    case IT_SEL_WIDTH: return set(2);
+    case IT_SEL_BRACKET: return set(35);
+    case IT_SEL_CORNERS: return set(MD_SEL_SQUARE);
+    case IT_SEL_ANIM: return set(MD_SEL_ANIM_RAINBOW);
+    case IT_SEL_ANIM_SPEED: return set(50);
+    case IT_SEL_ANIM_STRENGTH: return set(50);
     default: return false;
     }
 }
@@ -1453,6 +1463,8 @@ static void menu_input(uint32_t b, int lx, uint64_t now)
     {
         if (page == 9)
             go_to(5, md_row_of(5, IT_THEME_SETTINGS));
+        else if (page == 11)
+            go_to(5, md_row_of(5, IT_SELECTION));
         else if (page == 10)
             go_to(5, md_row_of(5, IT_BANNER_SETTINGS));
         else if (page == 8)
@@ -1538,6 +1550,8 @@ static void menu_input(uint32_t b, int lx, uint64_t now)
             go_to(9, 0);
         else if (id == IT_BANNER_SETTINGS && go)
             go_to(10, 0);
+        else if (id == IT_SELECTION && go)
+            go_to(11, 0);
         else if (id == IT_XML && go)
         {
             g_mx_off = 0;
@@ -1596,7 +1610,8 @@ static void menu_input(uint32_t b, int lx, uint64_t now)
     else if ((id >= IT_ICONS && id <= IT_GRADIENT) || (id >= IT_ACCENT && id <= IT_DESCCOL) ||
              (id >= IT_R_BORDER1 && id <= IT_R_TEXT) || (id >= IT_OPT_SIZE && id <= IT_DESC_SIZE) ||
              (id >= IT_LAY_ANCHOR && id <= IT_LAY_PAD) ||
-             (id >= IT_BANNER_TITLE_ALIGN && id <= IT_BANNER_DARKEN))
+             (id >= IT_BANNER_TITLE_ALIGN && id <= IT_BANNER_DARKEN) ||
+             (id >= IT_SEL_OPACITY && id <= IT_SEL_ANIM_STRENGTH))
     {
         g_ival[id] = next;
         mt_mark_custom();
@@ -2054,7 +2069,8 @@ static void *menu_thread(void *arg)
             anim_t0 = now;
         const int anim_title = g_ival[IT_BANNER_ANIM_TITLE], anim_sub = g_ival[IT_BANNER_ANIM_SUB];
         const bool aera = open && g_mt_style == 0;
-        const bool anim_moving = aera && (md_anim_moving(anim_title) || md_anim_moving(anim_sub));
+        const bool sel_anim = aera && g_ival[IT_GRADIENT] == MD_SEL_ANIMATED;
+        const bool anim_moving = aera && (md_anim_moving(anim_title) || md_anim_moving(anim_sub) || sel_anim);
         const bool anim_swap = aera && (md_anim_swapping(anim_title) || md_anim_swapping(anim_sub));
         const float anim_s = anim_t0 ? (float)((double)TSC_NS(anim_t0, now) / 1e9) : 0.f;
         const bool anim_due = anim_moving ? (drawn_anim == 0 || TSC_NS(drawn_anim, now) >= MENU_ANIM_NS)

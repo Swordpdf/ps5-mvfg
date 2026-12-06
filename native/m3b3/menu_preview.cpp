@@ -1,12 +1,12 @@
 /* menu_preview.cpp - run the in-game menu's console code (menu_draw.h) on a PC: one frame in the display buffers'
  * layout (3840 x 2176, 64KB_R_X tiles) through md_render + md_convert + md_copy_frame, as show() does on the console.
  * menu_preview.py builds and drives it (PNG in, PNG out, SDR and HDR).
- *   menu_preview <sel> <hdr 0|1> <values, one digit an item in IT_* order> <frame-in.raw> <frame-out.raw> [page 0-10]
+ *   menu_preview <sel> <hdr 0|1> <values, one digit an item in IT_* order> <frame-in.raw> <frame-out.raw> [page 0-11]
  *                [output the game runs at: 0 1440p, 1 4K; default: the Output row's value]
  *                [the render the game launched with: 0 1440p, 1 1080p, -1 no Render resolution row; default 0]
  *                [style: 0 Aera, 1 Retro]
  * Pages: 0 main, 1 tuning, 2 game patches, 3 your XML patches, 4 upscaling, 5 Menu settings, 6 Colours,
- * 7 Font size, 8 Layout and Size, 9 Manage themes, 10 Banner. The Preset row lists the built-in presets and
+ * 7 Font size, 8 Layout and Size, 9 Manage themes, 10 Banner, 11 Selection. The Preset row lists the built-in presets and
  * a sample of the players' own; its digit past them shows CUSTOM.
  * The raw frames are linear (row-major) 3840 x 2176 texels of 4 bytes, in the display format. */
 #include <chrono>
@@ -130,7 +130,7 @@ static void theme_samples(bool retro)
         row(5, 1, IT_LAYOUT, 0, nullptr, MD_IT[IT_LAYOUT].help);
         row(5, 2, IT_ICONS, 2, MD_IT[IT_ICONS].vals, MD_IT[IT_ICONS].help);
         row(5, 3, IT_BANNER_SETTINGS, 0, nullptr, MD_IT[IT_BANNER_SETTINGS].help);
-        row(5, 4, IT_GRADIENT, 2, MD_IT[IT_GRADIENT].vals, MD_IT[IT_GRADIENT].help);
+        row(5, 4, IT_SELECTION, 0, nullptr, MD_IT[IT_SELECTION].help);
         row(5, 5, IT_COLOURS, 0, nullptr, MD_IT[IT_COLOURS].help);
         row(5, 6, IT_FONT_SIZE, 0, nullptr, MD_IT[IT_FONT_SIZE].help);
         row(5, 7, IT_THEME_SETTINGS, 0, nullptr, MD_IT[IT_THEME_SETTINGS].help);
@@ -142,13 +142,13 @@ static void theme_samples(bool retro)
     static const char *CN[MD_MAX_VALS] = {};
     for (int k = 0; k < MD_COLOR_COUNT; k++)
         CN[k] = MD_COLORS[k].name;
-    static const int ACOLS[] = {IT_ACCENT, IT_NAV, IT_SEL_L, IT_SEL_R, IT_BODYCOL, IT_TEXTCOL, IT_DESCCOL};
+    static const int ACOLS[] = {IT_ACCENT, IT_NAV, IT_BODYCOL, IT_TEXTCOL, IT_DESCCOL};
     static const int RCOLS[] = {IT_R_BORDER1, IT_R_BORDER2, IT_R_BORDER3, IT_R_BODY0,
                                 IT_R_BODY1, IT_R_GLOW, IT_R_TEXT};
     const int *cols = retro ? RCOLS : ACOLS;
-    for (int i = 0; i < 7; i++)
+    for (int i = 0; i < 5; i++)
         row(6, i, cols[i], MD_COLOR_COUNT, CN, MD_IT[cols[i]].help);
-    g_md_rcount[6] = 7;
+    g_md_rcount[6] = 5;
 
     static const char *const SIZES[4] = {"DEFAULT", "SMALL", "MEDIUM", "LARGE"};
     static const char *const SIZES5[5] = {"DEFAULT", "SMALL", "MEDIUM", "LARGE", "CUSTOM"};
@@ -244,6 +244,62 @@ static void banner_samples()
     g_md_rcount[10] = 11;
 }
 
+/* page 11: sample Selection rows */
+static void selection_samples(int style, int anim)
+{
+    auto row = [](int i, int id, int n, const char *const *vals, const char *help) {
+        md_item it = MD_IT[id];
+        it.nvals = n;
+        for (int j = 0; j < MD_MAX_VALS; j++)
+            it.vals[j] = vals && j < n ? vals[j] : "";
+        it.help = help ? help : "";
+        g_md_rows[11][i] = it;
+        g_md_rowid[11][i] = id;
+    };
+    static const char *const STYLES[MD_SEL_COUNT] = {"GRADIENT", "SOLID", "EDGES", "BORDER", "ANIMATED"};
+    static const char *const DIRS[MD_SEL_DIR_COUNT] = {"LEFT→RIGHT", "RIGHT→LEFT", "TOP→BOTTOM"};
+    static const char *const ANIMS[MD_SEL_ANIM_COUNT] = {"RAINBOW", "SWEEP", "FLOW", "WAVE"};
+    static const char *const CORNERS[MD_SEL_CORNER_COUNT] = {"SQUARE", "ROUNDED"};
+    static const char *CN[MD_MAX_VALS] = {};
+    for (int k = 0; k < MD_COLOR_COUNT; k++)
+        CN[k] = MD_COLORS[k].name;
+    int q = 0;
+    row(q++, IT_GRADIENT, MD_SEL_COUNT, STYLES, MD_IT[IT_GRADIENT].help);
+    auto sub = [&]() { g_md_rows[11][q - 1].icon_id = MDI_ARROW_TURN_DOWN; };
+    if (style == MD_SEL_GRADIENT)
+    {
+        row(q++, IT_SEL_L, MD_COLOR_COUNT, CN, MD_IT[IT_SEL_L].help);
+        sub();
+        row(q++, IT_SEL_R, MD_COLOR_COUNT, CN, MD_IT[IT_SEL_R].help);
+        row(q++, IT_SEL_DIR, MD_SEL_DIR_COUNT, DIRS, MD_IT[IT_SEL_DIR].help);
+    }
+    else if (style == MD_SEL_EDGES)
+    {
+        row(q++, IT_SEL_WIDTH, 0, nullptr, MD_IT[IT_SEL_WIDTH].help);
+        sub();
+        row(q++, IT_SEL_BRACKET, 0, nullptr, MD_IT[IT_SEL_BRACKET].help);
+    }
+    else if (style == MD_SEL_BORDER)
+    {
+        row(q++, IT_SEL_WIDTH, 0, nullptr, MD_IT[IT_SEL_WIDTH].help);
+        sub();
+        row(q++, IT_SEL_CORNERS, MD_SEL_CORNER_COUNT, CORNERS, MD_IT[IT_SEL_CORNERS].help);
+    }
+    else if (style == MD_SEL_ANIMATED)
+    {
+        row(q++, IT_SEL_ANIM, MD_SEL_ANIM_COUNT, ANIMS, MD_IT[IT_SEL_ANIM].help);
+        sub();
+        row(q++, IT_SEL_ANIM_SPEED, 0, nullptr, MD_IT[IT_SEL_ANIM_SPEED].help);
+        if (anim != MD_SEL_ANIM_RAINBOW)
+            row(q++, IT_SEL_ANIM_STRENGTH, 0, nullptr, MD_IT[IT_SEL_ANIM_STRENGTH].help);
+    }
+    row(q++, IT_SEL_OPACITY, 0, nullptr, MD_IT[IT_SEL_OPACITY].help);
+    row(q++, IT_SEL_GLOW, 0, nullptr, MD_IT[IT_SEL_GLOW].help);
+    if (style != MD_SEL_GRADIENT && !(style == MD_SEL_ANIMATED && anim == MD_SEL_ANIM_RAINBOW))
+        row(q++, IT_SEL_COLOUR, MD_COLOR_COUNT, CN, MD_IT[IT_SEL_COLOUR].help);
+    g_md_rcount[11] = q;
+}
+
 static double ms_since(std::chrono::steady_clock::time_point t0)
 {
     return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
@@ -270,7 +326,11 @@ int main(int argc, char **argv)
     int ival[IT_COUNT] = {};
     ival[IT_ACCENT] = 1, ival[IT_NAV] = 14, ival[IT_SEL_L] = 0, ival[IT_SEL_R] = 15;
     ival[IT_BODYCOL] = 13, ival[IT_TEXTCOL] = 11, ival[IT_DESCCOL] = 13;
-    ival[IT_ICONS] = 0, ival[IT_HEADER] = 0, ival[IT_GRADIENT] = 0;
+    ival[IT_ICONS] = 0, ival[IT_HEADER] = 0, ival[IT_GRADIENT] = MD_SEL_GRADIENT;
+    ival[IT_SEL_OPACITY] = 100, ival[IT_SEL_GLOW] = 0, ival[IT_SEL_COLOUR] = 0;
+    ival[IT_SEL_DIR] = MD_SEL_DIR_LR, ival[IT_SEL_WIDTH] = 2, ival[IT_SEL_BRACKET] = 35;
+    ival[IT_SEL_CORNERS] = MD_SEL_SQUARE, ival[IT_SEL_ANIM] = MD_SEL_ANIM_RAINBOW;
+    ival[IT_SEL_ANIM_SPEED] = 50, ival[IT_SEL_ANIM_STRENGTH] = 50;
     ival[IT_R_BORDER1] = 9, ival[IT_R_BORDER2] = 10, ival[IT_R_BORDER3] = 16;
     ival[IT_R_BODY0] = 17, ival[IT_R_BODY1] = 18, ival[IT_R_GLOW] = 9, ival[IT_R_TEXT] = 11;
     ival[IT_LAY_ANCHOR] = MD_LAY_DEF_ANCHOR;
@@ -290,7 +350,12 @@ int main(int argc, char **argv)
     th.col[MD_ACCENT] = ival[IT_ACCENT], th.col[MD_NAV] = ival[IT_NAV];
     th.col[MD_SEL_L] = ival[IT_SEL_L], th.col[MD_SEL_R] = ival[IT_SEL_R];
     th.col[MD_BODY] = ival[IT_BODYCOL], th.col[MD_TEXT] = ival[IT_TEXTCOL], th.col[MD_DESC] = ival[IT_DESCCOL];
-    th.gradient = ival[IT_GRADIENT] == 0, th.icons = ival[IT_ICONS] != 1, th.header = ival[IT_HEADER] == 0;
+    th.sel_style = ival[IT_GRADIENT];
+    th.icons = ival[IT_ICONS] != 1, th.header = ival[IT_HEADER] == 0;
+    th.sel_opacity = ival[IT_SEL_OPACITY], th.sel_glow = ival[IT_SEL_GLOW], th.sel_col = ival[IT_SEL_COLOUR];
+    th.sel_dir = ival[IT_SEL_DIR], th.sel_width = ival[IT_SEL_WIDTH], th.sel_bracket = ival[IT_SEL_BRACKET];
+    th.sel_corners = ival[IT_SEL_CORNERS], th.sel_anim = ival[IT_SEL_ANIM];
+    th.sel_anim_speed = ival[IT_SEL_ANIM_SPEED], th.sel_anim_strength = ival[IT_SEL_ANIM_STRENGTH];
     th.opt_scale = MD_TEXT_SCALES[ival[IT_OPT_SIZE] & 3];
     th.foot_scale = MD_TEXT_SCALES[ival[IT_FOOT_SIZE] & 3];
     th.head_scale = MD_TEXT_SCALES[ival[IT_HEAD_SIZE] & 3];
@@ -326,6 +391,7 @@ int main(int argc, char **argv)
     layout_samples();
     theme_manage_samples();
     banner_samples();
+    selection_samples(ival[IT_GRADIENT], ival[IT_SEL_ANIM]);
     page_samples(ival, v.hdr, argc > 7 ? atoi(argv[7]) : -1, argc > 8 ? atoi(argv[8]) : 0);
     int count = 0;
     (void)md_page_items(v.page, &count);
