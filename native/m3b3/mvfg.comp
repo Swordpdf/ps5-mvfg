@@ -67,7 +67,10 @@ layout(push_constant) uniform PC
                    //   masks, bit 10 = their debug tint, bit 11 = HDR output (pass 7's self-check), bit 12 = UI that moves with
                    //   the world is moved (PASS 11; /data/ps5-fg-nouimotion turns it off)
     uint stale;  // snap: bit 0 = the game sent no new motion lately (a menu: its upscaler does not run) -> tag STALE;
-                 //       bit 1 = this frame starts a camera cut (the game reset its upscaler's history) -> tag CUT
+                 //       bit 1 = this frame starts a camera cut (the game reset its upscaler's history) -> tag CUT;
+                 //       bit 2 = tag only (no snapshot: the early snapshot took it, or the long-motion cut's decision);
+                 //       bit 3 = the long-motion cut off (/data/ps5-fg-nolongcut);
+                 // passes 8 and 9: bit 4 = the Guard's A-agrees rule off (/data/ps5-fg-noguardagree)
     uint rw;     // the render size of the slot this pass reads (pass 0: the one it writes), at most RW x RH;
     uint rh;     //   pyramid passes: the finer level's size (the coarser one is half, rounded up)
     float s;     // 3840 / rw: render pixels -> 4K output pixels
@@ -85,7 +88,8 @@ const uint CUT = 0x40000000u;
  * 10 FSR3 NaN/Inf, 11 too-long MVs, 12..14 FSR3 frame tags / 13 Guard dref, 15 HUD hold counters); 16.. ours:
  *   16..18 UI mask slot frame tags, 19 PASS 11 size diag, 20 PASS 11 last frame diag, 21 self-check stamp,
  *   24..26 3-slot MV-corruption counters (PASS 0 / fi_mv_prep -> PASS 6 / fi_resolve / CPU telemetry),
- *   32..63 self-check counts (32 invocations), 64..223 self-check brightness sums (5 floats x 32). */
+ *   32..63 self-check counts (32 invocations), 64..223 self-check brightness sums (5 floats x 32),
+ *   228..230 the long-motion cut's per-slot sums (PASS 0), 231 the frames it tagged CUT. */
 #define TAGS 256
 const uint OW = 3840u, OH = 2160u, MW = OW / 32u, MN = MW * OH;
 const uint UIM_TAG = 16u, UIS_STAMP = 21u, MVC_TAG = 224u, UIS_TAG = 32u;
@@ -114,7 +118,8 @@ layout(std430, set = 0, binding = 3) buffer Tags { uint tag[TAGS]; } tags;
  * the ones longer than the render is wide (the sky's marker among them) are only counted, in tags.tag[11] (shared with
  * FSR3's motion prep: one generator runs at a time). The tag map is in mvfg.inc, next to g_fg_tags. */
 const vec2 NO_MOTION = vec2(-10000.0);
-shared uint s_bad, s_long;
+const uint LONG_SUM = 228u, LONG_CUTS = 231u; /* the long-motion cut's words (CPU-zeroed): 228..230 per slot */
+shared uint s_bad, s_long, s_cutn;
 bool bad_float(float x) { return (floatBitsToUint(x) & 0x7f800000u) == 0x7f800000u; } // NaN or Inf
 void main()
 {
@@ -133,6 +138,15 @@ void main()
                 tags.tag[slot] = (pc.seq + 1u) | STALE;
             else if ((pc.stale & 2u) != 0u && tags.tag[slot] == pc.seq + 1u)
                 tags.tag[slot] = (pc.seq + 1u) | CUT;
+            /* the long-motion cut's decision, dispatched right after a full snapshot (mvfg.inc fg_long_decide) with
+             * the slot's render size; a tag-only block without it (pc.rw 0) leaves the sum alone */
+            if (pc.rw != 0u)
+            {
+                const uint n = atomicExchange(tags.tag[LONG_SUM + slot], 0u), f = pc.seq + 1u;
+                if ((pc.stale & 8u) == 0u && n * 64u > pc.rw * pc.rh &&
+                    atomicCompSwap(tags.tag[slot], f, f | CUT) == f)
+                    atomicAdd(tags.tag[LONG_CUTS], 1u);
+            }
         }
         return;
     }
@@ -140,6 +154,7 @@ void main()
     {
         s_bad = 0u;
         s_long = 0u;
+        s_cutn = 0u;
     }
     barrier();
     if (o.x < pc.rw && o.y < pc.rh)
@@ -151,7 +166,11 @@ void main()
             atomicAdd(s_bad, 1u);
         }
         else if (dot(mv, mv) > float(pc.rw) * float(pc.rw))
+        {
             atomicAdd(s_long, 1u);
+            if (any(notEqual(mv, NO_MOTION)))
+                atomicAdd(s_cutn, 1u); /* the long-motion cut counts the game's real vectors, not its sky marker */
+        }
         const float d = texelFetch(depth_tex, ivec2(o), 0).x;
         const uint slot = slot_of(pc.seq + 1u);
         snap.px[slot * RN + o.y * RW + o.x] = uvec2(packHalf2x16(mv), floatBitsToUint(d));
@@ -163,6 +182,11 @@ void main()
         atomicAdd(tags.tag[9], s_bad);
     if (gl_LocalInvocationIndex == 0u && s_long != 0u)
         atomicAdd(tags.tag[11], s_long);
+    /* a frame whose motion is mostly too long (2026-12-03, owner: L3+R3's slow-motion aim "ruins the screen" - 12-16 %
+     * of the vectors over 300 frames, against 0.0001 % in play): the slot's sum here; the tag-only dispatch that
+     * follows (above) tags the slot CUT over 1/64 of the render, so its block shows the nearer real frame */
+    if (gl_LocalInvocationIndex == 0u && s_cutn != 0u)
+        atomicAdd(tags.tag[LONG_SUM + slot_of(pc.seq + 1u)], s_cutn);
 }
 #elif PASS == 1 // ---------------- prep: dilate frame j's motion by nearest depth; clear keys + level 0 ----------------
 layout(std430, set = 0, binding = 0) readonly buffer Snap { uvec2 px[]; } snap;
@@ -1292,7 +1316,7 @@ void main()
     if (!visA && !visB && !(inA && inB) && !nearhud)
         hudBoth = true;
 #endif
-    if (!visA && !visB && inA && inB && tags.tag[slot_of(prev)] == prev)
+    if (!visA && !visB && inA && inB && (tags.tag[slot_of(prev)] & ~CUT) == prev)
     {
         wA = depth_at(prev, ivec2(qA / pc.s)) <= depth_at(pc.seq, ivec2(qB / pc.s)) ? 1.0 : 0.0; /* reversed-Z: smaller = farther */
     }
@@ -1791,7 +1815,21 @@ void main()
         return;
     const vec4 her = textureLod(frameB, so / fsz, 0.0);
     const vec4 gen = imageLoad(outImg, o);
-    imageStore(outImg, o, vec4(mix(gen.rgb, her.rgb, a), gen.a));
+    if ((pc.stale & 16u) != 0u) /* the A-agrees rule off (/data/ps5-fg-noguardagree) */
+    {
+        imageStore(outImg, o, vec4(mix(gen.rgb, her.rgb, a), gen.a));
+        return;
+    }
+    /* B's pixel only where A, at the place the same vector puts it, agrees (2026-12-02, base PS5 captures): at a car's
+     * edge the vector used was the road's and the roof was pasted above itself, dark specks over the roof */
+    const vec2 soA = (r + bm * pc.t + 0.5) * pc.s;
+    if (any(lessThan(soA, vec2(1.0))) || any(greaterThanEqual(soA, fsz - 1.0)))
+        return;
+    const vec3 dA = abs(her.rgb - textureLod(frameA, soA / fsz, 0.0).rgb);
+    const float w = a * (1.0 - smoothstep(0.06, 0.16, max(dA.r, max(dA.g, dA.b))));
+    if (w <= 0.0)
+        return;
+    imageStore(outImg, o, vec4(mix(gen.rgb, her.rgb, w), gen.a));
 }
 #elif PASS == 9 // ---------------- the LSFG Guard (#153, Arctco): MOTION's Guard (PASS 8) with LPZ Framegen v1.2.1's head fix
 /* and HDR (LSFG's 10-bit views, the exact UI masks for the alpha mark). Dispatched for LSFG only (mvfg.inc
@@ -1926,7 +1964,16 @@ float her_part(vec2 r, ivec2 ri, out vec3 her)
     if (uimark(true, so - 0.5))
         return 0.0;
     her = s4k(frameB, so - 0.5);
-    return a;
+    if ((pc.stale & 16u) != 0u) /* the A-agrees rule off (/data/ps5-fg-noguardagree) */
+        return a;
+    /* the same point in A (where bm says it was) must look the same: a wrong vector at a vehicle's edge (the road's,
+     * taken for the car's) pasted the roof a few px above itself and the road over its lettering (base PS5 12.02
+     * captures, driving). Where they differ, the generator's pixel stays. */
+    const vec2 soA = (r + bm * pc.t + 0.5) * pc.s;
+    if (any(lessThan(soA, vec2(1.0))) || any(greaterThanEqual(soA, fsz - 1.0)))
+        return 0.0;
+    const vec3 dA = abs(her - s4k(frameA, soA - 0.5));
+    return a * (1.0 - smoothstep(0.06, 0.16, max(dA.r, max(dA.g, dA.b))));
 }
 /* ---- the head fix (LPZ Framegen v1.2.1's per-pixel check on her outline and around her, SDR + HDR) ---- */
 const uint GUARD_HEADFIX = 1u << 14;
@@ -2012,7 +2059,7 @@ bool head_fix(ivec2 o, vec2 r, ivec2 ri, vec3 G, out vec3 res)
     const vec2 co = (cr + 0.5) * pc.s - 0.5, po = (pr + 0.5) * pc.s - 0.5;
     const vec2 OS = vec2(osz), RL = vec2(float(pc.rw) - 1.0, float(pc.rh) - 1.0);
     bool c_ok = length(gmv(ivec2(round(cr))) - mh) < 1.0 + 0.1 * length(mh);
-    bool p_ok = tags.tag[slot_of(pc.seq - 1u)] == pc.seq - 1u && gdepth_a(ivec2(round(pr))) <= dh * 1.15 + 1e-5;
+    bool p_ok = (tags.tag[slot_of(pc.seq - 1u)] & ~CUT) == pc.seq - 1u && gdepth_a(ivec2(round(pr))) <= dh * 1.15 + 1e-5;
     c_ok = c_ok && all(greaterThanEqual(co, vec2(1.0))) && all(lessThan(co, OS - 2.0)) &&
            all(greaterThanEqual(cr, vec2(0.0))) && all(lessThan(cr, RL)) && !uimark(true, co);
     p_ok = p_ok && all(greaterThanEqual(po, vec2(1.0))) && all(lessThan(po, OS - 2.0)) &&
@@ -2041,8 +2088,37 @@ bool head_fix(ivec2 o, vec2 r, ivec2 ri, vec3 G, out vec3 res)
     }
     return true;
 }
+/* UI keep's mark: SDR = the game's alpha (255 on its UI; the world 0 / 85 / 170), HDR = the exact UI masks */
+bool ukmark(bool b, ivec2 q)
+{
+    if ((pc.hud_mask & (2u | 2048u)) != 0u)
+        return uimark(b, vec2(q));
+    q = clamp(q, ivec2(0), textureSize(frameB, 0) - 1);
+    return (b ? texelFetch(frameB, q, 0) : texelFetch(frameA, q, 0)).a >= 0.86;
+}
 void main()
 {
+    if (pc.half_ == 6u)
+    {
+        /* UI keep (LSFG): LSFG estimates the motion of the finished picture, so text and HUD over a moving world are
+         * pulled with it (warped letters, doubled subtitles). Where frame A or B carries the game's UI mark (here or
+         * 2 px beside it), the generated pixel becomes the real frames' cross-fade at this frame's time. */
+        const ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+        const ivec2 osz = imageSize(outImg);
+        if (p.x >= osz.x || p.y >= osz.y)
+            return;
+        bool ui = false;
+        for (int j = 0; j < 5 && !ui; ++j)
+        {
+            const ivec2 q = p + (j == 0 ? ivec2(0) : ivec2(j == 1 ? 2 : j == 2 ? -2 : 0, j == 3 ? 2 : j == 4 ? -2 : 0));
+            ui = ukmark(false, q) || ukmark(true, q);
+        }
+        if (!ui)
+            return;
+        const vec3 c = mix(gtexel(frameA, p), gtexel(frameB, p), clamp(pc.t, 0.0, 1.0));
+        imageStore(outImg, p, genc(c, gunpack(imageLoad(outImg, p)).a));
+        return;
+    }
     /* only a fresh slot: frame j's own motion and depth (not a menu's left-over motion, not a camera cut) */
     if (tags.tag[slot_of(pc.seq)] != pc.seq)
         return;
