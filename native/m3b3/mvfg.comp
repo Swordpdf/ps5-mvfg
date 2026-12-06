@@ -40,6 +40,11 @@
 #ifndef MVFG_R6_EDGE
 #define MVFG_R6_EDGE 1
 #endif
+/* the still-pixel HUD guess in the resolve (A and B equal at this place -> the unwarped pair). 1: as before when
+ * the exact UI masks are off; with them on it is skipped (see the resolve). 0: never (mreplay A/B). */
+#ifndef MVFG_STILL_RULES
+#define MVFG_STILL_RULES 1
+#endif
 #ifndef MVFG_HDR_STILL_EDGE
 #define MVFG_HDR_STILL_EDGE 0
 #endif
@@ -1335,7 +1340,18 @@ void main()
      * the console's shader compiler takes. (A's depth is read without asking whether its snapshot is this block's:
      * after a camera cut that is one frame of the old rule.) */
     const bool passing = all(bvec3(!hole, v.z > 1.25 * depth_at(pc.seq, r), v.z > 1.25 * depth_at(prev, r)));
-    if (du < 3.0 && length(m) > 2.0 && !passing)
+    /* With the exact UI masks on (bit 9) this guess is not needed - the UI pixels are held by the mask at the end -
+     * and in a dark scene it misfires: two dark texels that happen to match at the same place in A and B took the
+     * unwarped pair, so black dots stood on dark ground in a fast turn. Offline (mreplay, 4 calibration sets, PS5 Pro
+     * 13.60, 17-75 render px of motion between the two real frames): gross errors (> 48) 0.93 -> 0.56 % and dark
+     * dots 0.108 -> 0.039 % on the worst set, lower on all four. Kept as it was without the masks. (The rule below -
+     * both samples disagree, the place did not - stays: off, it lost on one set.) */
+    /* idarius (review of this change, 47 replay sets): on the near ground at speed the same guess also repairs the
+     * player's car shadow (lighting that stays on the screen while the road runs under it) - without it sunlit road was
+     * drawn inside the shadow. Kept there: lower 3/5 of the screen, under 40 m, over 48 px a frame. */
+    const bool nearfast = p.y > int(OH) * 2 / 5 && length(m) > 48.0 && (hole || metres(v.z) < 40.0) && !nearhud;
+    const bool still_rules = MVFG_STILL_RULES != 0 && (!exact || nearfast);
+    if (still_rules && du < 3.0 && length(m) > 2.0 && !passing)
         o = (a0 + b0) * 0.5;
     /* overlays the game's vectors do not describe (the minimap's moving map, owner 2026-11-28; HUD markers): where
      * both warped samples are valid but clearly disagree while the same place barely changed, the same place wins.
