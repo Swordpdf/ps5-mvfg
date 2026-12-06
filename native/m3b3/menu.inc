@@ -30,6 +30,7 @@
 #define G6_HAS_MENU 1 /* lsfg_test.cpp: give the menu its memory at bring-up */
 
 #define MENU_PAD_GOT (GAME_BASE + 0xa3ea780ull) /* scePadReadState */
+#define PAD0_HELD_ADDR (GAME_BASE + 0xe063660ull) /* game's internal DPad state (secondary read path) */
 #define MB_OPTIONS 0x8u
 #define MB_UP 0x10u
 #define MB_RIGHT 0x20u
@@ -1307,7 +1308,11 @@ static uint32_t menu_pad_merge(int32_t handle, uint32_t b, uint64_t now)
 }
 static int32_t menu_pad_hook(int32_t handle, void *data)
 {
-    antilag_on_pad_pre(handle, g_menu_open);
+    volatile struct fm_bridge *fbr_pre = (volatile struct fm_bridge *)(uintptr_t)(GAME_BASE + FM_BRIDGE_OFF);
+    bool any_menu = g_menu_open || (fbr_pre->magic == FM_BRIDGE_MAGIC && fbr_pre->fm_menu_open);
+    antilag_on_pad_pre(handle, any_menu);
+    if (any_menu)
+        *(volatile uint32_t *)(uintptr_t)PAD0_HELD_ADDR = 0;
     const int32_t rc = ((pad_read_fn)(uintptr_t)g_menu_orig_pad)(handle, data);
     g_menu_pad_calls++;
     if (rc != 0 || !data)
@@ -1337,6 +1342,7 @@ static int32_t menu_pad_hook(int32_t handle, void *data)
         d[4] = d[5] = d[6] = d[7] = 0x80; /* sticks centred */
         d[8] = d[9] = 0;                  /* triggers released */
         d[52] = 0;                        /* ScePadData.touchData.touchNum: no touches */
+        *(volatile uint32_t *)(uintptr_t)PAD0_HELD_ADDR = 0; /* zero the game's secondary DPad read path */
         g_menu_masked++;
     }
     return rc;
