@@ -885,7 +885,7 @@ static void mt_build_pages(void)
     /* page 11: the selector's fill, edges, border or animation */
     static const char *const STYLES[MD_SEL_COUNT] = {"GRADIENT", "SOLID", "EDGES", "BORDER", "ANIMATED"};
     static const char *const DIRS[MD_SEL_DIR_COUNT] = {"LEFT→RIGHT", "RIGHT→LEFT", "TOP→BOTTOM"};
-    static const char *const ANIMS[MD_SEL_ANIM_COUNT] = {"RAINBOW", "SWEEP", "FLOW", "WAVE", "BUBBLES"};
+    static const char *const ANIMS[MD_SEL_ANIM_COUNT] = {"RAINBOW", "SWEEP", "FLOW", "WAVE", "SPARKLE", "LAVA LAMP"};
     static const char *const CORNERS[MD_SEL_CORNER_COUNT] = {"SQUARE", "ROUNDED"};
     const int style = g_ival[IT_GRADIENT] >= 0 && g_ival[IT_GRADIENT] < MD_SEL_COUNT ? g_ival[IT_GRADIENT]
                                                                                     : MD_SEL_GRADIENT;

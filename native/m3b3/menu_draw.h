@@ -327,7 +327,8 @@ enum
     MD_SEL_ANIM_SWEEP,
     MD_SEL_ANIM_FLOW,
     MD_SEL_ANIM_WAVE,
-    MD_SEL_ANIM_BUBBLES,
+    MD_SEL_ANIM_SPARKLE,
+    MD_SEL_ANIM_LAVA_LAMP,
     MD_SEL_ANIM_COUNT
 };
 enum
@@ -545,7 +546,7 @@ static const md_item MD_IT[IT_COUNT] = {
     {"", "Edge/Border width", MDI_RULER_HORIZONTAL, 0, {}, "How thick the brackets or border are.", false, true, 1, 6, 1, 1},
     {"", "Bracket length", MDI_GRIP_LINES, 0, {}, "How far the bracket arms reach in.", false, true, 10, 100, 1, 1},
     {"", "Border corners", MDI_BORDER_TOP_LEFT, 2, {"SQUARE", "ROUNDED"}, "The shape of the selector border."},
-    {"", "Animation", MDI_WAND_MAGIC_SPARKLES, 5, {"RAINBOW", "SWEEP", "FLOW", "WAVE", "BUBBLES"}, "The selector animation."},
+    {"", "Animation", MDI_WAND_MAGIC_SPARKLES, 6, {"RAINBOW", "SWEEP", "FLOW", "WAVE", "SPARKLE", "LAVA LAMP"}, "The selector animation."},
     {"", "Animation speed", MDI_GAUGE_SIMPLE_HIGH, 0, {}, "0 is slowest, 100 is fastest.", false, true, 0, 100, 1, 1},
     {"", "Animation strength", MDI_BOLT, 0, {}, "How strong the sweep, flow or wave is.", false, true, 0, 100, 1, 1},
     {"", "Glow colour", MDI_DROPLET, 0, {}, "The glow's colour. ACCENT follows the theme accent."},
@@ -1641,46 +1642,6 @@ static void md_sel_animated(uint16_t *cv, float x, float y, float w, float h, co
             md_fill_rect(cv, px, y, md_min(step, x + w - px), h,
                          md_rainbow01(tt * 0.08f + (px - x) / w * 0.7f), op);
     }
-    else if (anim == MD_SEL_ANIM_BUBBLES)
-    {
-        const float margin = 6.f * s;
-        const float amp = (1.f + 2.f * strength) * s;
-        auto surface = [&](float px) {
-            return y + margin + amp * md_sin01((px - x) / w * 1.6f + tt * 0.16f);
-        };
-        for (float px = x; px < x + w; px += step)
-        {
-            const float sy = surface(px);
-            md_fill_rect(cv, px, sy, md_min(step, x + w - px), y + h - sy, col, op);
-        }
-        const int count = 26;
-        for (int i = 0; i < count; i++)
-        {
-            const uint32_t hs = md_sel_hash(i + 7);
-            const float fx = (float)(hs & 0xffffu) / 65535.f;
-            const float fs = (float)((hs >> 16) & 0xffu) / 255.f;
-            const float fp = (float)((hs >> 24) & 0xffu) / 255.f;
-            const float fr = (float)((hs >> 8) & 0xffu) / 255.f;
-            const float r = (2.f + 5.f * fs) * (0.65f + 0.35f * strength) * s;
-            const float px = x + 8.f * s + fx * (w - 16.f * s) +
-                             md_sin01(tt * (0.10f + 0.20f * fr) + (float)i * 0.37f) * 3.f * s;
-            float phase = tt * (0.18f + 0.42f * fr) + fp;
-            phase -= (float)(int)phase;
-            float cy = surface(px) + r * 0.25f - phase * (margin + r * 0.85f);
-            if (cy < y + r + s)
-                cy = y + r + s;
-            const float a = op * (1.f - phase * phase * phase);
-            if (a <= 0.004f)
-                continue;
-            md_capsule(cv, px, cy, r, r, r, col, 0.f, 0.f, a, 0.f, 0.f);
-            if (strength > 0.03f)
-            {
-                const float hr = r * (0.22f + 0.20f * strength);
-                md_capsule(cv, px - r * 0.28f, cy - r * 0.28f, hr, hr, hr, md_mix(col, anim_col, 0.55f), 0.f,
-                           0.f, a * (0.45f + 0.35f * strength), 0.f, 0.f);
-            }
-        }
-    }
     else
     {
         md_fill_rect(cv, x, y, w, h, col, op);
@@ -1719,6 +1680,64 @@ static void md_sel_animated(uint16_t *cv, float x, float y, float w, float h, co
                 const float sw = md_min(step, x + w - px);
                 md_fill_rect(cv, px, y, sw, y1 - y, c1, 0.48f * op);
                 md_fill_rect(cv, px, y, sw, y2 - y, c2, 0.34f * op);
+            }
+        }
+        else if (anim == MD_SEL_ANIM_SPARKLE)
+        {
+            const int count = 22;
+            const md_rgb core_col = md_mix(anim_col, MD_WHITE, 0.45f);
+            for (int i = 0; i < count; i++)
+            {
+                const uint32_t hs = md_sel_hash(i + 33);
+                const float fx = (float)(hs & 0xffffu) / 65535.f;
+                const float fy = (float)((hs >> 8) & 0xffffu) / 65535.f;
+                const float fp = (float)((hs >> 20) & 0xffu) / 255.f;
+                const float fr = (float)((hs >> 28) & 0xfu) / 15.f;
+                float phase = tt * (0.18f + 0.35f * fr) + fp;
+                phase -= (float)(int)phase;
+                const float tw = md_sin01(phase * 0.5f);
+                const float a = op * tw * (0.25f + 0.55f * strength);
+                if (a < 0.004f)
+                    continue;
+                const float r = (1.1f + 1.7f * (float)((hs >> 4) & 0xffu) / 255.f) * (0.7f + 0.6f * strength) * s;
+                const float px = x + 8.f * s + fx * (w - 16.f * s);
+                const float py = y + h * (0.12f + 0.76f * fy);
+                md_capsule(cv, px, py, r * 1.9f, r * 1.9f, r * 1.9f, anim_col, 0.f, 0.f, a * 0.20f, 0.f, 0.f);
+                md_capsule(cv, px, py, r, r, r, core_col, 0.f, 0.f, a, 0.f, 0.f);
+                const float lw = r * 2.8f, th = md_max(1.f, s);
+                md_fill_rect(cv, px - lw * 0.5f, py - th * 0.5f, lw, th, core_col, a * 0.65f);
+                md_fill_rect(cv, px - th * 0.5f, py - lw * 0.5f, th, lw, core_col, a * 0.65f);
+            }
+        }
+        else if (anim == MD_SEL_ANIM_LAVA_LAMP)
+        {
+            const int count = 4;
+            const md_rgb blob_col = md_mix(col, anim_col, 0.75f);
+            const md_rgb core_col = md_mix(col, anim_col, 0.35f);
+            for (int i = 0; i < count; i++)
+            {
+                const uint32_t hs = md_sel_hash(i + 101);
+                const float fx = (float)(hs & 0xffffu) / 65535.f;
+                const float fy = (float)((hs >> 8) & 0xffffu) / 65535.f;
+                const float fs = (float)((hs >> 20) & 0xffu) / 255.f;
+                const float fr = (float)((hs >> 28) & 0xfu) / 15.f;
+                const float ph = (float)((hs >> 16) & 0xffu) / 255.f;
+                const float drift = tt * (0.06f + 0.12f * fr);
+                float cx = x + 12.f * s + fx * (w - 24.f * s) + md_sin01(drift + ph) * w * 0.06f;
+                float cy = y + h * (0.25f + 0.5f * fy) +
+                           md_sin01(drift * 0.7f + ph + 0.3f) * h * 0.16f;
+                float r = h * (0.10f + 0.20f * fs) * (0.75f + 0.5f * md_sin01(drift * 0.5f + ph + 0.6f)) *
+                          (0.6f + 0.7f * strength);
+                if (r < 2.f * s)
+                    r = 2.f * s;
+                cx = md_max(x + r, md_min(x + w - r, cx));
+                cy = md_max(y + r, md_min(y + h - r, cy));
+                const float a1 = op * (0.10f + 0.16f * strength);
+                const float a2 = op * (0.06f + 0.10f * strength);
+                md_capsule(cv, cx, cy, r * 1.35f, r * 1.25f, r * 1.2f, blob_col, 0.f, 0.f, a1 * 0.35f, 0.f, 0.f);
+                md_capsule(cv, cx, cy, r, r * 1.15f, r, blob_col, 0.f, 0.f, a1, 0.f, 0.f);
+                md_capsule(cv, cx + r * 0.15f, cy - r * 0.15f, r * 0.55f, r * 0.55f, r * 0.55f, core_col, 0.f,
+                           0.f, a2, 0.f, 0.f);
             }
         }
     }

@@ -258,7 +258,7 @@ static void selection_samples(int style, int anim)
     };
     static const char *const STYLES[MD_SEL_COUNT] = {"GRADIENT", "SOLID", "EDGES", "BORDER", "ANIMATED"};
     static const char *const DIRS[MD_SEL_DIR_COUNT] = {"LEFT→RIGHT", "RIGHT→LEFT", "TOP→BOTTOM"};
-    static const char *const ANIMS[MD_SEL_ANIM_COUNT] = {"RAINBOW", "SWEEP", "FLOW", "WAVE", "BUBBLES"};
+    static const char *const ANIMS[MD_SEL_ANIM_COUNT] = {"RAINBOW", "SWEEP", "FLOW", "WAVE", "SPARKLE", "LAVA LAMP"};
     static const char *const CORNERS[MD_SEL_CORNER_COUNT] = {"SQUARE", "ROUNDED"};
     static const char *CN[MD_MAX_VALS] = {};
     for (int k = 0; k < MD_COLOR_COUNT; k++)
