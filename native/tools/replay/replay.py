@@ -38,6 +38,7 @@ from PIL import Image  # noqa: E402
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 RUNS = os.path.join(REPO, "native", "m3b3", "runs")
 LOGS = "/data/ps5-fg/logs"
+CAPS = "/data/ps5-fg/captures"  # where mvcalib.inc writes ps5-cal-index.txt and the ps5-cal-* files
 W4, H4 = 3840, 2160
 MCP = "http://127.0.0.1:19113/mcp"
 
@@ -223,14 +224,14 @@ def cmd_capture(a):
             sys.exit("no capture in 90 s (is the build one with /data/ps5-fg/switches/replay, and frame generation running?)")
     finally:
         con.delete("/data/ps5-fg/switches/replay")
-    index = con.read(f"{LOGS}/ps5-cal-index.txt")
+    index = con.read(f"{CAPS}/ps5-cal-index.txt")
     open(os.path.join(d, "index.txt"), "w").write(index)
     rows = [ln.split() for ln in index.splitlines() if " seq " in ln]
     for r in rows:
         for f in (f"ps5-cal-mv-{r[0]}-{r[2]}.bin", f"ps5-cal-frame-{r[0]}-{r[2]}.raw"):
             if os.path.exists(os.path.join(d, f)):
                 os.remove(os.path.join(d, f))
-            con.download(f"{LOGS}/{f}", d)
+            con.download(f"{CAPS}/{f}", d)
     # the downloads are jobs: wait for the files to be whole
     want = {f"ps5-cal-frame-{r[0]}-{r[2]}.raw": None for r in rows}
     for _ in range(120):
