@@ -1711,7 +1711,7 @@ static void md_sel_animated(uint16_t *cv, float x, float y, float w, float h, co
         }
         else if (anim == MD_SEL_ANIM_LAVA_LAMP)
         {
-            const int count = 4;
+            const int count = 5;
             const md_rgb blob_col = md_mix(col, anim_col, 0.75f);
             const md_rgb core_col = md_mix(col, anim_col, 0.35f);
             for (int i = 0; i < count; i++)
@@ -1722,16 +1722,19 @@ static void md_sel_animated(uint16_t *cv, float x, float y, float w, float h, co
                 const float fs = (float)((hs >> 20) & 0xffu) / 255.f;
                 const float fr = (float)((hs >> 28) & 0xfu) / 15.f;
                 const float ph = (float)((hs >> 16) & 0xffu) / 255.f;
-                const float drift = tt * (0.06f + 0.12f * fr);
-                float cx = x + 12.f * s + fx * (w - 24.f * s) + md_sin01(drift + ph) * w * 0.06f;
-                float cy = y + h * (0.25f + 0.5f * fy) +
-                           md_sin01(drift * 0.7f + ph + 0.3f) * h * 0.16f;
-                float r = h * (0.10f + 0.20f * fs) * (0.75f + 0.5f * md_sin01(drift * 0.5f + ph + 0.6f)) *
+                const float drift = tt * (0.08f + 0.16f * fr);
+                const float base = ((float)i + 0.5f) / (float)count + (fx - 0.5f) * 0.05f;
+                float cx = x + w * base + md_sin01(drift + ph) * w * 0.20f +
+                           md_sin01(drift * 0.63f + ph * 1.7f + 0.4f) * w * 0.05f;
+                float cy = y + h * (0.28f + 0.44f * fy) +
+                           md_sin01(drift * 0.7f + ph + 0.3f) * h * 0.12f;
+                float r = h * (0.08f + 0.16f * fs) * (0.75f + 0.5f * md_sin01(drift * 0.5f + ph + 0.6f)) *
                           (0.6f + 0.7f * strength);
                 if (r < 2.f * s)
                     r = 2.f * s;
-                cx = md_max(x + r, md_min(x + w - r, cx));
-                cy = md_max(y + r, md_min(y + h - r, cy));
+                const float ox = r * 1.35f, oy = r * 1.25f;
+                cx = md_max(x + ox, md_min(x + w - ox, cx));
+                cy = md_max(y + oy, md_min(y + h - oy, cy));
                 const float a1 = op * (0.10f + 0.16f * strength);
                 const float a2 = op * (0.06f + 0.10f * strength);
                 md_capsule(cv, cx, cy, r * 1.35f, r * 1.25f, r * 1.2f, blob_col, 0.f, 0.f, a1 * 0.35f, 0.f, 0.f);
