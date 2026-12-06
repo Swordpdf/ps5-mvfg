@@ -49,7 +49,7 @@ Drive or walk into the situation you want, then on the PC:
 python -I native/tools/replay/replay.py capture <name>
 ```
 
-This creates `/data/ps5-fg-replay` and waits for the worker log line `mvcalib: saved`. Then it deletes the switch,
+This creates `/data/ps5-fg/switches/replay` and waits for the worker log line `mvcalib: saved`. Then it deletes the switch,
 downloads the set and prepares it. The set is the next two consecutive real frames. Each comes with the game's motion
 vectors and depth at render size (exact), and its final 4K frame as shown. It lands in
 `native/m3b3/runs/replay-<name>/` (gitignored): `index.txt`, the `ps5-cal-*` files, `in/` (the shader inputs, linear),
@@ -59,7 +59,7 @@ Capture several situations once and keep them: straight fast driving, a turn, cl
 damage vignette), on foot, foliage. Use `replay.py list` to see what you have.
 
 The console side is `mvcalib.inc` with `g_cal_shift = 1`. Each slot's frame is the one its vectors belong to, which is
-frame seq + 1: the H1 pairing measured on 2026-12-03. The older calibration switch `/data/ps5-mv-calib` keeps its old
+frame seq + 1: the H1 pairing measured on 2026-12-03. The older calibration switch `/data/ps5-fg/switches/mv-calib` keeps its old
 alignment, and its sets cannot be replayed.
 
 ## Replay
@@ -118,7 +118,7 @@ of them does it go to the console (`gen_fsr3_spv_h.sh`, payload build, test).
 
 The replay should reproduce the console's generated frame up to filtering and float rounding. To check it:
 
-1. Take a normal frame capture (`/data/ps5-fg-capture`: real, generated, real) right after a replay capture, in the
+1. Take a normal frame capture (`/data/ps5-fg/switches/capture`: real, generated, real) right after a replay capture, in the
    same situation.
 2. Compare by eye. The same frames cannot be in both captures: each capture needs its own staging memory and only one
    fits at a time.
@@ -135,25 +135,29 @@ order and with the descriptor sets and push constants of `mvfg.inc`'s `mvfg_reco
 2. pass 1 (prep), 2 and 3 (scatter), the pyramid (4 down × 9, 5 up × 9), 10 (hole check)
 3. pass 7 (the HUD check, when bit 0 is set), then 6 (the resolve, 4K)
 
-The capture is the same: `/data/ps5-fg-replay` is read by `mvcalib.inc` whatever the generator, so a set captured
-with MOTION running replays with both. `--flags` and `--not` (hex) are `hud_mask` bits, over the console's defaults
-with the UI masks on: `1 | 200` (plus `2` for 10-bit frames, which `mvfg.comp` unpacks itself).
+The capture is the same: `/data/ps5-fg/switches/replay` is read by `mvcalib.inc` whatever the generator, so a set
+captured with MOTION running replays with both. `--flags` and `--not` (hex) are `hud_mask` bits, over the console's
+defaults with the UI masks on: `1 | 200 | 10000` (the shadow's edge, on since TEST 5J; plus `2` for 10-bit frames,
+which `mvfg.comp` unpacks itself). The other shadow and exit-band bits are opt-outs, as their switches are: `--flags
+20000` is `noshadowhold`, `--flags 200000` is `noexitfix`. A shader older than TEST 5J reads bit 16 as something else
+or not at all: replay it with `--not 10000`.
 
 ```
 python -I native/tools/replay/replay.py run fast-straight --motion --tag base
-python -I native/tools/replay/replay.py run fast-straight --motion --comp ../other-tree/native/m3b3/mvfg.comp --flags 90000 --tag try1 --tint
+python -I native/tools/replay/replay.py run fast-straight --motion --comp ../other-tree/native/m3b3/mvfg.comp --flags 20000 --tag try1 --tint
 ```
 
 - `--comp <file>` compiles that `mvfg.comp` instead of the tree's (into `build/comp-<hash>/`): another branch's
   shader on the same captures, without switching branches.
 - `--t` is the generated frame's time (default 0.5).
-- `--tint` runs once more with `--tint-bits` (default `40000`) and writes `tint-<tag>.png`: the shader's own debug
-  colours. `main`'s `mvfg.comp` has no world tint (bit 10 tints the UI masks); a branch that adds one names its bit.
+- `--tint` runs once more with `--tint-bits` (default `400000`: `exitdebug`, the exit band tinted by the rule that
+  drew it) and writes `tint-<tag>.png`: the shader's own debug colours. Bit 10 tints the UI masks; a branch with
+  another tint names its bit.
 
 | Left out | Why | Effect on the output |
 |---|---|---|
 | The UI masks (pass 7 half 2, pass 11) and UI motion (pass 12) | The game's UI layer is not in the capture | With bit 9 the masks are given as empty and valid: the resolve takes its "exact masks" paths as on a console with the masks on, and the HUD is warped like the world. Ignore the HUD. `--not 200` gives the hand-made HUD rules instead, from a single block's pass 7 (no votes held from earlier blocks) |
-| The Guard (pass 8) | Not written yet | As with `/data/ps5-fg-noguard` |
+| The Guard (pass 8) | Not written yet | As with `/data/ps5-fg/switches/noguard` |
 | 2 generated frames | One pair, one t | Only gens 1 |
 
 The modules are the console's: `build.sh` compiles each pass with `gen_mvfg_spv_h.sh`'s commands (`glslangValidator`,
@@ -167,8 +171,8 @@ of the pixels).
 numbers on each, so a change is measured on all the scenes before it goes near the console:
 
 ```
-python -I native/tools/replay/score.py pairs out/pairs main=tree try=../other-tree/native/m3b3/mvfg.comp:90000
-python -I native/tools/replay/score.py truth out/truth main=tree try=../other-tree/native/m3b3/mvfg.comp:90000 -- turn fast-straight
+python -I native/tools/replay/score.py pairs out/pairs main=tree try=../other-tree/native/m3b3/mvfg.comp:20000
+python -I native/tools/replay/score.py truth out/truth main=tree try=../other-tree/native/m3b3/mvfg.comp:20000 -- turn fast-straight
 ```
 
 A variant is `<name>=<mvfg.comp | tree>[:<hud_mask bits, hex>]` (`tree` = this tree's shader; the bits as `--flags`).
@@ -219,7 +223,7 @@ sets at a time instead.
   headers are not installed. `REPLAY_DEVICE=<part of a device name>` picks among several Vulkan devices.
 - `PS5_FTP_PORT=<port>` (or `"ftp_port"` in `local.json`) makes `capture` use the console's FTP server instead of
   the PS5Upload engine.
-- A tester build removes `/data/ps5-fg-replay` when its payload starts (`native/one/cleanup.inc`): `capture` creates
+- A tester build removes `/data/ps5-fg/switches/replay` when its payload starts (`native/one/cleanup.inc`): `capture` creates
   it afterwards, with the game running, so nothing changes for it.
 
 ## A synthetic set with a known answer

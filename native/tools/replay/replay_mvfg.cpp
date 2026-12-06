@@ -1,5 +1,5 @@
 // replay_mvfg.cpp - run the console's MOTION frame generation (native/m3b3/mvfg.comp, one SPIR-V module per pass) on
-// the PC, on a captured A/B pair (the replay capture, /data/ps5-fg-replay - the same set replay.cpp reads), with Mesa's
+// the PC, on a captured A/B pair (the replay capture, /data/ps5-fg/switches/replay - the same set replay.cpp reads), with Mesa's
 // CPU Vulkan driver (lavapipe). Same source, same pass order, descriptor sets and push constants as mvfg.inc's
 // mvfg_record for one generated frame (gens 1):
 //   pass 0 for frame A, then for frame B (the game's motion + depth into the 3-slot ring, tagged)
@@ -14,7 +14,8 @@
 //   spv-dir: mvfg0.spv .. mvfg7.spv, mvfg10.spv
 //   out.raw: the generated frame, 3840x2160 uint32 (same format as the inputs)
 // The base hud_mask is what the console sends with its defaults and the UI masks on: 1 (HUD rules) | 512 (exact masks)
-// | 2 for 10-bit frames (mvfg.comp unpacks the 2:10:10:10 words itself, as on the console).
+// | 65536 (the shadow's edge, on by default since TEST 5J) | 2 for 10-bit frames (mvfg.comp unpacks the 2:10:10:10 words
+// itself, as on the console). The other shadow and exit-band bits are opt-outs: 0 is the console's default.
 #include <vulkan/vulkan.h>
 #include <cstdio>
 #include <cstdlib>
@@ -487,7 +488,7 @@ int main(int argc, char **argv)
     VkDescriptorSet sRes = make_set(p6, res), sHud = make_set(p7, res);
 
     const uint32_t a = (uint32_t)seqA, b = a + 1u;
-    const uint32_t hud_mask = ((1u | 512u | (hdr ? 2u : 0u)) | f_or) & ~f_not;
+    const uint32_t hud_mask = ((1u | 512u | 65536u | (hdr ? 2u : 0u)) | f_or) & ~f_not;
     /* the exact UI masks, empty: both frames' mask slots hold their frames (mvfg.comp masks_for), no pixel is UI */
     uint32_t *tg = (uint32_t *)tags.p;
     if (hud_mask & 512u)

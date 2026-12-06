@@ -2,7 +2,7 @@
 the console's own FSR3 shaders (native/m3b3/fsr3/*.comp) on it on the PC - lavapipe in Docker - as often as needed,
 with any edit to fi_resolve.comp, and look at the generated frame. README.md next to this file has the whole workflow.
 
-  python -I native/tools/replay/replay.py capture <name>     arm /data/ps5-fg-replay now, wait, fetch, prepare
+  python -I native/tools/replay/replay.py capture <name>     arm /data/ps5-fg/switches/replay now, wait, fetch, prepare
   python -I native/tools/replay/replay.py build              docker image (once) + shaders + host from the live sources
   python -I native/tools/replay/replay.py run <name> [--flags 40000] [--not 0] [--tint] [--tag x] [--crop x0,y0,w,h]
   python -I native/tools/replay/replay.py list               captured sets
@@ -37,7 +37,7 @@ from PIL import Image  # noqa: E402
 
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 RUNS = os.path.join(REPO, "native", "m3b3", "runs")
-LOGS = "/data/ps5-framegen-logs"
+LOGS = "/data/ps5-fg/logs"
 W4, H4 = 3840, 2160
 MCP = "http://127.0.0.1:19113/mcp"
 
@@ -209,7 +209,7 @@ def cmd_capture(a):
     os.makedirs(d, exist_ok=True)
     con = console()
     before = con.read(f"{LOGS}/ps5-worker.txt").count("mvcalib: saved")
-    con.mkdir("/data/ps5-fg-replay")
+    con.mkdir("/data/ps5-fg/switches/replay")
     print("armed", time.strftime("%H:%M:%S"), flush=True)
     try:
         for _ in range(90):
@@ -220,9 +220,9 @@ def cmd_capture(a):
                 sys.exit("capture gave up (see ps5-worker.txt: the frames did not come in sequence)")
             time.sleep(1)
         else:
-            sys.exit("no capture in 90 s (is the build one with /data/ps5-fg-replay, and frame generation running?)")
+            sys.exit("no capture in 90 s (is the build one with /data/ps5-fg/switches/replay, and frame generation running?)")
     finally:
-        con.delete("/data/ps5-fg-replay")
+        con.delete("/data/ps5-fg/switches/replay")
     index = con.read(f"{LOGS}/ps5-cal-index.txt")
     open(os.path.join(d, "index.txt"), "w").write(index)
     rows = [ln.split() for ln in index.splitlines() if " seq " in ln]
@@ -250,7 +250,7 @@ def prepare(d):
             info = dict(zip(t[3:12:2], t[4:13:2]))  # ran, size, hdr, frame
             rows.append((int(t[0]), int(t[2]), info))
     if len(rows) < 2 or "frame" not in rows[0][2]:
-        sys.exit("not a replay capture (needs 2 slots and the index's 'frame' field: /data/ps5-fg-replay, build CAL13+)")
+        sys.exit("not a replay capture (needs 2 slots and the index's 'frame' field: /data/ps5-fg/switches/replay, build CAL13+)")
     (sa, qa, ia), (sb, qb, ib) = rows[0], rows[1]
     fa, fb = int(ia["frame"]), int(ib["frame"])
     if fb != fa + 1 or fa != qa + 1:
@@ -400,11 +400,11 @@ p.add_argument("--tag", help="output name (default: the flags in hex)")
 p.add_argument("--crop", help="x0,y0,w,h in 4K px: a full-size A | G | B crop")
 p.add_argument("--no-build", action="store_true", help="skip recompiling the shaders")
 p.add_argument("--motion", action="store_true", help="MOTION (mvfg.comp) instead of FSR3: --flags / --not are hud_mask "
-               "bits over the console's defaults with the UI masks on (1 | 200; the masks are empty: no pixel is UI)")
+               "bits over the console's defaults with the UI masks on (1 | 200 | 10000; the masks are empty: no pixel is UI)")
 p.add_argument("--comp", help="--motion: this mvfg.comp instead of the tree's (another branch's shader, same captures)")
 p.add_argument("--t", type=float, default=0.5, help="--motion: the generated frame's time between A (0) and B (1)")
-p.add_argument("--tint-bits", default="40000", help="--motion --tint: the hud_mask bits (hex) of the shader's debug "
-               "tint; main's mvfg.comp has none for the world (bit 10 tints the UI masks)")
+p.add_argument("--tint-bits", default="400000", help="--motion --tint: the hud_mask bits (hex) of the shader's debug "
+               "tint (default: exitdebug, the exit band by the rule that drew it; bit 10 tints the UI masks)")
 p.set_defaults(fn=cmd_run)
 p = sp.add_parser("list")
 p.set_defaults(fn=cmd_list)
