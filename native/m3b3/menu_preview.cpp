@@ -236,8 +236,8 @@ static void banner_samples()
     row(3, IT_BANNER_SUB, 2, ONOFF);
     row(4, IT_BANNER_GLOW, 0, nullptr);
     row(5, IT_BANNER_GLOWCOL, MD_COLOR_COUNT + 1, GLOWCOL);
-    row(6, IT_BANNER_ANIM_TITLE, 5, MD_IT[IT_BANNER_ANIM_TITLE].vals);
-    row(7, IT_BANNER_ANIM_SUB, 5, MD_IT[IT_BANNER_ANIM_SUB].vals);
+    row(6, IT_BANNER_ANIM_TITLE, MD_ANIM_COUNT, MD_IT[IT_BANNER_ANIM_TITLE].vals);
+    row(7, IT_BANNER_ANIM_SUB, MD_ANIM_COUNT, MD_IT[IT_BANNER_ANIM_SUB].vals);
     row(8, IT_BANNER_TINT, MD_COLOR_COUNT + 1, TINT);
     row(9, IT_BANNER_DARKEN, 0, nullptr);
     row(10, IT_BANNER_RESET, 0, nullptr);

@@ -297,11 +297,12 @@ enum
     MD_ANIM_PULSE,
     MD_ANIM_RAINBOW,
     MD_ANIM_TWO_TONE,
+    MD_ANIM_NEON,
     MD_ANIM_COUNT
 };
 static inline bool md_anim_moving(int a)
 {
-    return a == MD_ANIM_WAVE || a == MD_ANIM_PULSE || a == MD_ANIM_RAINBOW;
+    return a == MD_ANIM_WAVE || a == MD_ANIM_PULSE || a == MD_ANIM_RAINBOW || a == MD_ANIM_NEON;
 }
 static inline bool md_anim_swapping(int a)
 {
@@ -531,10 +532,10 @@ static const md_item MD_IT[IT_COUNT] = {
     {"▤", "Subtitle", MDI_CLOSED_CAPTIONING, 2, {"ON", "OFF"}, "Show PS5-MVFG under the title."},
     {"☀", "Text glow", MDI_LIGHTBULB, 0, {}, "How strong the halo around the banner text is.\n0 turns it off; Glow colour sets its colour.", false, true, 0, 100, 1, 1},
     {"☀", "Glow colour", MDI_DROPLET, 0, {}, "The halo's colour. ACCENT follows the theme accent."},
-    {"≋", "Title animation", MDI_WAND_MAGIC_SPARKLES, 5, {"OFF", "WAVE", "PULSE", "RAINBOW", "TWO TONE"},
-     "FRAME GEN: WAVE, PULSE, RAINBOW or TWO TONE.\nTWO TONE swaps white and Glow colour."},
-    {"≋", "Subtitle animation", MDI_WAND_SPARKLES, 5, {"OFF", "WAVE", "PULSE", "RAINBOW", "TWO TONE"},
-     "PS5-MVFG: WAVE, PULSE, RAINBOW or TWO TONE.\nTWO TONE swaps white and Glow colour."},
+    {"≋", "Title animation", MDI_WAND_MAGIC_SPARKLES, 6, {"OFF", "WAVE", "PULSE", "RAINBOW", "TWO TONE", "NEON"},
+     "FRAME GEN: WAVE, PULSE, RAINBOW, TWO TONE or NEON.\nNEON lights the text like a neon tube; TWO TONE swaps white and Glow colour."},
+    {"≋", "Subtitle animation", MDI_WAND_SPARKLES, 6, {"OFF", "WAVE", "PULSE", "RAINBOW", "TWO TONE", "NEON"},
+     "PS5-MVFG: WAVE, PULSE, RAINBOW, TWO TONE or NEON.\nNEON lights the text like a neon tube; TWO TONE swaps white and Glow colour."},
     {"☀", "Tint", MDI_EYE_DROPPER, 0, {}, "Blends a palette colour over the banner image."},
     {"▤", "Darken", MDI_MOON, 0, {}, "Darkens the banner image behind the text.", false, true, 0, 100, 1, 1},
     {"↻", "Reset banner", MDI_ARROW_ROTATE_LEFT, 0, {}, "Restores the banner's default look."},
@@ -1444,12 +1445,43 @@ static float md_text_glow(uint16_t *cv, int font, float x, float y, const char *
     }
     return md_text(cv, font, x, y, s, k, sp);
 }
+static inline uint32_t md_neon_hash(uint32_t x)
+{
+    x ^= x >> 16;
+    x *= 0x7feb352du;
+    x ^= x >> 15;
+    x *= 0x846ca68bu;
+    x ^= x >> 16;
+    return x;
+}
+static float md_neon_level(float t, int seed)
+{
+    const uint32_t sb = (uint32_t)seed * 37u;
+    const int b = (int)(t * 14.f);
+    const uint32_t h = md_neon_hash((uint32_t)b * 131u + sb + 0x9e3779b9u);
+    float v = 1.f;
+    if ((h & 63u) == 0u)
+        v = 0.12f;
+    else if ((h & 127u) == 1u)
+        v = 0.55f;
+    const float cycle = t + (float)(seed & 7) * 0.37f;
+    const int burst = (int)(cycle / 2.8f);
+    const float ph = cycle - (float)burst * 2.8f;
+    if (ph < 0.35f)
+    {
+        const uint32_t fh = md_neon_hash((uint32_t)(int)(t * 22.f) * 7u + (uint32_t)burst * 131u + sb + 17u);
+        v *= (fh & 1u) ? 0.20f : 1.f;
+    }
+    return v;
+}
 static float md_text_anim(uint16_t *cv, int font, float x, float y, const char *s, md_rgb k, md_rgb glow_col,
                           float sp, float glow, int anim, float t, float amp)
 {
-    const float max_r = (4.f + 12.f * glow) * g_md_scale;
+    const float glow_eff = anim == MD_ANIM_NEON ? md_max(glow, 0.45f) : glow;
+    const float max_r = (4.f + 12.f * glow_eff) * g_md_scale;
     const float rings[3] = {0.45f, 0.72f, 1.f};
-    const float alphas[3] = {0.075f + 0.075f * glow, 0.06f + 0.055f * glow, 0.045f + 0.035f * glow};
+    const float alphas[3] = {0.075f + 0.075f * glow_eff, 0.06f + 0.055f * glow_eff,
+                             0.045f + 0.035f * glow_eff};
     const float dir[8][2] = {{1.f, 0.f},
                              {0.7071f, 0.7071f},
                              {0.f, 1.f},
@@ -1458,6 +1490,7 @@ static float md_text_anim(uint16_t *cv, int font, float x, float y, const char *
                              {-0.7071f, -0.7071f},
                              {0.f, -1.f},
                              {0.7071f, -0.7071f}};
+    const float line_level = anim == MD_ANIM_NEON ? md_neon_level(t, font) : 1.f;
     float pen = x;
     int idx = 0, tone = 0;
     while (*s && *s != '\n')
@@ -1465,7 +1498,7 @@ static float md_text_anim(uint16_t *cv, int font, float x, float y, const char *
         const mf_glyph *g = md_glyph(font, md_utf8(s));
         if (!g)
             continue;
-        float dy = 0.f;
+        float dy = 0.f, level = 1.f;
         md_rgb c = k, gc = glow_col;
         if (anim == MD_ANIM_WAVE)
             dy = amp * g_md_scale * md_sin01(t * 0.55f + (float)idx * 0.09f);
@@ -1479,25 +1512,53 @@ static float md_text_anim(uint16_t *cv, int font, float x, float y, const char *
             const bool odd = (tone & 1) != 0;
             c = (odd ^ md_anim_swap_on(t)) ? glow_col : k;
         }
+        else if (anim == MD_ANIM_NEON)
+        {
+            const uint32_t hg = md_neon_hash((uint32_t)(int)(t * 16.f) * 131u + (uint32_t)idx * 17u +
+                                             (uint32_t)font * 7u + 0x9e3779b9u);
+            if ((hg & 63u) == 0u)
+                level = 0.15f;
+            else if ((hg & 127u) == 1u)
+                level = 0.55f;
+            level *= line_level;
+            c = md_mix(gc, MD_WHITE, 0.58f);
+        }
         const float gy = y + dy;
-        g_md_text_a = 0.55f;
+        g_md_text_a = 0.55f * level;
         md_glyph_blit(cv, g, (int)(pen + 2.5f), (int)(gy + 2.5f), md_rgb{0, 0, 0}, MD_PLAIN);
         g_md_text_a = 1.f;
-        if (glow > 0.f)
+        if (glow_eff > 0.f)
         {
             const float save = g_md_text_a;
             for (int ring = 0; ring < 3; ring++)
             {
                 const float r = max_r * rings[ring];
-                g_md_text_a = alphas[ring];
+                g_md_text_a = alphas[ring] * level;
                 for (int i = 0; i < 8; i++)
                     md_glyph_blit(cv, g, (int)(pen + dir[i][0] * r + 0.5f), (int)(gy + dir[i][1] * r + 0.5f), gc,
                                   MD_PLAIN);
             }
+            if (anim == MD_ANIM_NEON)
+            {
+                const float tight[2] = {1.2f, 2.4f};
+                const float tight_a[2] = {0.32f, 0.18f};
+                for (int k = 0; k < 2; k++)
+                {
+                    const float r = tight[k] * g_md_scale;
+                    g_md_text_a = tight_a[k] * level;
+                    for (int i = 0; i < 8; i++)
+                        md_glyph_blit(cv, g, (int)(pen + dir[i][0] * r + 0.5f), (int)(gy + dir[i][1] * r + 0.5f), gc,
+                                      MD_PLAIN);
+                }
+            }
             g_md_text_a = save;
         }
         if (g->w)
+        {
+            g_md_text_a = level;
             md_glyph_blit(cv, g, (int)(pen + 0.5f), (int)(gy + 0.5f), c, MD_PLAIN);
+            g_md_text_a = 1.f;
+        }
         pen += (g->adv + sp) * g_md_scale;
         idx++;
         if (g->w)
@@ -1528,7 +1589,7 @@ static void md_banner_line(uint16_t *cv, int font, const char *s, float x0, floa
     const float w = md_text_w(font, s, sp);
     const float x = md_banner_text_x(x0, panel_w, pad, w, align);
     const float cy = md_vcenter(font, y);
-    if (anim == MD_ANIM_WAVE || anim == MD_ANIM_RAINBOW || anim == MD_ANIM_TWO_TONE)
+    if (anim == MD_ANIM_WAVE || anim == MD_ANIM_RAINBOW || anim == MD_ANIM_TWO_TONE || anim == MD_ANIM_NEON)
         md_text_anim(cv, font, x, cy, s, text, glow_col, sp, line_glow, anim, t, amp);
     else
         md_text_glow(cv, font, x, cy, s, text, glow_col, sp, line_glow);
