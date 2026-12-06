@@ -48,11 +48,12 @@ vectors at all.
 <p align="center"><img src="docs/readme/menu-pages.png" alt="The in-game menu's four pages: Main, Tuning, Upscaling and Game patches" width="88%"></p>
 
 Hold **L1 + R1 and click the touchpad** to open it. Up / Down select, Left / Right / Cross change, Circle goes back.
+Triangle / Square switch the menu's look between 11 styles (the footer names the one shown).
 Every change is saved at once and kept for the next launch.
 
 | Page | Rows |
 |---|---|
-| **Main** | Preset (`AUTO` / `QUALITY` / `PERFORMANCE` / yours), Mode (`40→120`, `60→120`, `30→60`, `UNLOCKED`, `OFF`), Generator, Sharpness, Color & contrast |
+| **Main** | Preset (`AUTO` / `QUALITY` (Pro) / `BALANCED` / `PERFORMANCE` / yours), Mode (`40→120`, `60→120`, `30→60`, `UNLOCKED`, `OFF`), Generator, Sharpness, Color & contrast |
 | **Tuning** | HUD, UI masks, Scene changes, Character guard, LSFG flow scale, LSFG in HDR, Anti-Lag, Save as preset |
 | **Upscaling** | Upscaler, Output (1440p / 4K), Render resolution, Texture detail, Keep after restart |
 | **Game patches** | Overlay, Motion blur, Skip intro logos, Dynamic weather, Story Mode Weather Fix, Field of view, Auto-launch, Your XML patches |
@@ -74,7 +75,7 @@ clock, fan duty and APU power, in the top-left corner. A warm reading turns ambe
 - the game at version 01.002.001;
 - your own `Lossless.dll` from Lossless Scaling 3.2.2.0 in `/data/ps5-lsfg/` (Lossless Scaling is a paid app, so it
   is not included: every player needs their own copy);
-- if no logs show up in `/data/ps5-framegen-logs/` after a launch, the game cannot reach `/data` on your setup: start
+- if no logs show up in `/data/ps5-fg/logs/` after a launch, the game cannot reach `/data` on your setup: start
   ShadowMount+ first.
 
 **Install:**
@@ -106,8 +107,15 @@ the payload writes is checked against the game's own bytes first and skipped if 
 
 ## Settings, presets and problems
 
-- **Presets:** `AUTO`, `QUALITY` and `PERFORMANCE` are built in and worked out for your console and screen. Save your
-  own from the Tuning page, or write them as text files in `/data/ps5-fg-presets/`:
+- **Presets:** built in and worked out for your console and screen. `AUTO` sets frame generation only. The others set
+  the Upscaling page too:
+  - PS5 Pro (upscaler and graphics apply at the next launch): `QUALITY` = PS5 PRO graphics, PSSR NATIVE, 30→60
+    MOTION, sharpness MED, CINEMA grade; `BALANCED` = PS5 PRO graphics, PSSR 35%, MOTION, sharpness LOW;
+    `PERFORMANCE` = PS5 graphics, PSSR 35%, FSR3, no sharpening (both 40→120 on a 120 Hz screen, else 30→60).
+  - Base PS5 (applies at once; no `QUALITY`): `BALANCED` = the game's own 1440p (Upscaler OFF), 30→60 MOTION;
+    `PERFORMANCE` = GAME TAA from 1080p to 1440p (Keep after restart ON), 30→60 FSR3. Neither sharpens.
+
+  Save your own from the Tuning page, or write them as text files in `/data/ps5-fg/presets/`:
   ```
   name=Night drive
   mode=40-120          # 40-120 | 60-120 | 30-60 | unlocked | off
@@ -115,9 +123,13 @@ the payload writes is checked against the game's own bytes first and skipped if 
   sharpness=med        # off | low | med | high
   color=cinema         # off | subtle | vivid | cinema
   ```
+- **Everything in one folder:** `/data/ps5-fg/` - `settings.txt`, `report.zip`, and `switches/`, `patches/`,
+  `presets/`, `logs/`, `state/`, `cache/`, `captures/`. An install from before December 2026 (loose `/data/ps5-fg-*`,
+  `/data/ps5-framegen-logs`) is moved in by itself at the first start, settings kept; `Lossless.dll` stays in
+  `/data/ps5-lsfg`.
 - **All settings in one file:** `/data/ps5-fg/settings.txt` lists every switch, grouped, with a few words on each.
   Edit it over FTP if you prefer that to the menu.
-- **Your own XML patches:** PS Patch System XML files in `/data/ps5-fg-patches/` (and the PS Patch System's own
+- **Your own XML patches:** PS Patch System XML files in `/data/ps5-fg/patches/` (and the PS Patch System's own
   file) show up on the menu's **Your XML patches** page. An entry is applied whole or not at all, and never over the
   mod's own code.
 - **Something wrong?** Close the game and send `/data/ps5-fg/report.zip` with your console, firmware and mode. It holds

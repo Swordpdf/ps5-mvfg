@@ -103,6 +103,8 @@ static int tester_dll_ok(int optional) {
                                       : "Nothing done.";
     const int fd = open(DLL_PATH, O_RDONLY);
     if (fd < 0) {
+        if (!optional)
+            why("no Lossless.dll in /data/ps5-lsfg - copy your own (Lossless Scaling 3.2.2.0) there over FTP");
         out("No Lossless.dll in /data/ps5-lsfg. For LSFG, copy your own (Lossless Scaling 3.2.2.0, from its Steam folder) "
             "there over FTP%s. %s\n",
             optional ? " (before the next launch)" : ", then send this again", then);
@@ -118,6 +120,8 @@ static int tester_dll_ok(int optional) {
     }
     close(fd);
     if (size != DLL_SIZE || h != DLL_FNV) {
+        if (!optional)
+            why("the Lossless.dll in /data/ps5-lsfg is not Lossless Scaling 3.2.2.0's - replace it with that version");
         out("This Lossless.dll (%lu bytes, id %016lx) is not the version this build was tested with (Lossless Scaling "
             "3.2.2.0: %lu bytes, id %016lx). %s\n",
             (unsigned long)size, (unsigned long)h, (unsigned long)DLL_SIZE, (unsigned long)DLL_FNV, then);
