@@ -160,6 +160,9 @@ enum
     IT_SEL_ANIM,
     IT_SEL_ANIM_SPEED,
     IT_SEL_ANIM_STRENGTH,
+    IT_SEL_GLOWCOL,
+    IT_SEL_ANIM_COLOUR,
+    IT_SEL_RESET,
     IT_COUNT
 };
 /* the rows' values (a row's last name, past the ones a press steps through, is shown only: switches set by hand that
@@ -410,7 +413,6 @@ enum
     MDI_WAVE_SQUARE,
     MDI_WIND,
     MDI_WINDOW_MAXIMIZE,
-    MDI_ARROW_TURN_DOWN,
     MDI_COUNT
 };
 static const uint32_t MDI_CP[MDI_COUNT] = {
@@ -425,7 +427,7 @@ static const uint32_t MDI_CP[MDI_COUNT] = {
     0xF2F9, 0xF546, 0xF547, 0xF548, 0xF7D9, 0xF1DE,
     0xF006, 0xF185, 0xF5C3, 0xF009, 0xF034, 0xF035,
     0xF2ED, 0xF8E5, 0xF505, 0xE2CA, 0xF72B, 0xF83E,
-    0xF72E, 0x1F5D6, 0xF149,
+    0xF72E, 0x1F5D6,
 };
 static const md_item MD_IT[IT_COUNT] = {
     {"★", "Preset", MDI_STAR, 0, {}, ""}, /* values and help from md_state: the built-in presets and the players' own */
@@ -480,7 +482,7 @@ static const md_item MD_IT[IT_COUNT] = {
     {"✦", "Theme", MDI_SWATCHBOOK, 0, {}, ""}, /* values and help from the theme list */
     {"◈", "Icons", MDI_ICONS, 2, {"ON", "OFF"}, "Show the icon column on the left of each row."},
     {"▤", "Header", MDI_IMAGE, 2, {"IMAGE", "TEXT"}, "The palm banner, or a plain gradient header."},
-    {"", "Selection style", -1, 5, {"GRADIENT", "SOLID", "EDGES", "BORDER", "ANIMATED"}, "How the selected row looks."},
+    {"", "Selector style", MDI_HIGHLIGHTER, 5, {"GRADIENT", "SOLID", "EDGES", "BORDER", "ANIMATED"}, "How the selector looks."},
     {"☀", "Colours", MDI_PALETTE, 0, {}, "Accent, navbar, selection, body, text and description colours."},
     {"✚", "Font size", MDI_TEXT_HEIGHT, 0, {}, "Option, footer, header and description text sizes."},
     {"▦", "Manage themes", MDI_FOLDER_OPEN, 0, {}, "Save or delete your menu themes."},
@@ -489,8 +491,8 @@ static const md_item MD_IT[IT_COUNT] = {
     {"↻", "Reset to Luxury", MDI_ARROW_ROTATE_LEFT, 0, {}, "Restore the built-in Luxury look."},
     {"☀", "Accent", MDI_PEN_NIB, 0, {}, "The accent line and the header title."},
     {"▣", "Navbar", MDI_WINDOW_MAXIMIZE, 0, {}, "The page bar between the banner and the rows."},
-    {"", "Gradient left", -1, 0, {}, "The left end of the selection gradient."},
-    {"", "Gradient right", -1, 0, {}, "The right end of the selection gradient."},
+    {"", "Gradient left", MDI_ARROW_LEFT, 0, {}, "The left end of the gradient."},
+    {"", "Gradient right", MDI_ARROW_RIGHT, 0, {}, "The right end of the gradient."},
     {"▤", "Row body", MDI_TABLE_CELLS_LARGE, 0, {}, "The translucent background behind the rows."},
     {"★", "Text", MDI_FONT, 0, {}, "The row, navbar and footer text."},
     {"☰", "Description", MDI_ALIGN_LEFT, 0, {}, "The help box behind the description."},
@@ -534,17 +536,20 @@ static const md_item MD_IT[IT_COUNT] = {
     {"☀", "Tint", MDI_EYE_DROPPER, 0, {}, "Blends a palette colour over the banner image."},
     {"▤", "Darken", MDI_MOON, 0, {}, "Darkens the banner image behind the text.", false, true, 0, 100, 1, 1},
     {"↻", "Reset banner", MDI_ARROW_ROTATE_LEFT, 0, {}, "Restores the banner's default look."},
-    {"≋", "Selection", MDI_HIGHLIGHTER, 0, {}, "The selected row's fill, edges, border or animation."},
-    {"", "Selection opacity", -1, 0, {}, "How strong the selection fill or lines are.", false, true, 0, 100, 1, 1},
-    {"", "Selection glow", -1, 0, {}, "A soft halo around the selection.", false, true, 0, 100, 1, 1},
-    {"", "Selection colour", -1, 0, {}, "The colour of the solid fill, brackets or border."},
-    {"", "Gradient direction", -1, 3, {"LEFT→RIGHT", "RIGHT→LEFT", "TOP→BOTTOM"}, "Which way the selection gradient runs."},
-    {"", "Edge/Border width", -1, 0, {}, "How thick the brackets or border are.", false, true, 1, 6, 1, 1},
-    {"", "Bracket length", -1, 0, {}, "How far the bracket arms reach in.", false, true, 10, 100, 1, 1},
-    {"", "Border corners", -1, 2, {"SQUARE", "ROUNDED"}, "The shape of the selection border."},
-    {"", "Animation", -1, 4, {"RAINBOW", "SWEEP", "FLOW", "WAVE"}, "The animated selection effect."},
-    {"", "Animation speed", -1, 0, {}, "0 is slowest, 100 is fastest.", false, true, 0, 100, 1, 1},
-    {"", "Animation strength", -1, 0, {}, "How strong the sweep, flow or wave is.", false, true, 0, 100, 1, 1},
+    {"≋", "Selector", MDI_HIGHLIGHTER, 0, {}, "The selector's fill, edges, border or animation."},
+    {"", "Opacity", MDI_EYE, 0, {}, "How strong the selector fill or lines are.", false, true, 0, 100, 1, 1},
+    {"", "Glow", MDI_SUN, 0, {}, "A soft halo around the selector.", false, true, 0, 100, 1, 1},
+    {"", "Selector colour", MDI_PALETTE, 0, {}, "The colour of the solid fill, brackets or border."},
+    {"", "Gradient direction", MDI_ARROWS_LEFT_RIGHT, 3, {"LEFT→RIGHT", "RIGHT→LEFT", "TOP→BOTTOM"}, "Which way the selector gradient runs."},
+    {"", "Edge/Border width", MDI_RULER_HORIZONTAL, 0, {}, "How thick the brackets or border are.", false, true, 1, 6, 1, 1},
+    {"", "Bracket length", MDI_GRIP_LINES, 0, {}, "How far the bracket arms reach in.", false, true, 10, 100, 1, 1},
+    {"", "Border corners", MDI_BORDER_TOP_LEFT, 2, {"SQUARE", "ROUNDED"}, "The shape of the selector border."},
+    {"", "Animation", MDI_WAND_MAGIC_SPARKLES, 4, {"RAINBOW", "SWEEP", "FLOW", "WAVE"}, "The selector animation."},
+    {"", "Animation speed", MDI_GAUGE_SIMPLE_HIGH, 0, {}, "0 is slowest, 100 is fastest.", false, true, 0, 100, 1, 1},
+    {"", "Animation strength", MDI_BOLT, 0, {}, "How strong the sweep, flow or wave is.", false, true, 0, 100, 1, 1},
+    {"", "Glow colour", MDI_DROPLET, 0, {}, "The glow's colour. ACCENT follows the theme accent."},
+    {"", "Animation colour", MDI_SWATCHBOOK, 0, {}, "The sweep, flow or wave highlight colour."},
+    {"↻", "Reset selector", MDI_ARROW_ROTATE_LEFT, 0, {}, "Restores the selector's default style, colours and animation."},
 };
 /* the Render resolution row's values, the highest first: the row starts at the one the game launched with */
 static const char *const MD_RENDER_VALS[3] = {"1440P", "1080P", "720P"};
@@ -786,8 +791,8 @@ struct md_theme
     int banner_title_align, banner_sub_align, banner_subtitle;
     int banner_glow, banner_glow_col, banner_tint, banner_darken;
     int banner_anim_title, banner_anim_sub;
-    int sel_opacity, sel_glow, sel_col, sel_dir, sel_width, sel_bracket, sel_corners;
-    int sel_anim, sel_anim_speed, sel_anim_strength;
+    int sel_opacity, sel_glow, sel_glow_col, sel_col, sel_dir, sel_width, sel_bracket, sel_corners;
+    int sel_anim, sel_anim_speed, sel_anim_strength, sel_anim_col;
 };
 static inline md_theme md_theme_default()
 {
@@ -808,9 +813,9 @@ static inline md_theme md_theme_default()
     t.retro[MD_R_TEXT] = 11;
     t.sel_style = MD_SEL_GRADIENT;
     t.icons = 1, t.header = 1, t.style = 0;
-    t.sel_opacity = 100, t.sel_glow = 0, t.sel_col = 0, t.sel_dir = MD_SEL_DIR_LR;
+    t.sel_opacity = 100, t.sel_glow = 0, t.sel_glow_col = 0, t.sel_col = 0, t.sel_dir = MD_SEL_DIR_LR;
     t.sel_width = 2, t.sel_bracket = 35, t.sel_corners = MD_SEL_SQUARE;
-    t.sel_anim = MD_SEL_ANIM_RAINBOW, t.sel_anim_speed = 50, t.sel_anim_strength = 50;
+    t.sel_anim = MD_SEL_ANIM_RAINBOW, t.sel_anim_speed = 50, t.sel_anim_strength = 50, t.sel_anim_col = 11;
     t.body_alpha = 180, t.desc_alpha = 220;
     t.opt_scale = t.foot_scale = t.head_scale = t.desc_scale = 1.f;
     t.layout = md_layout_default();
@@ -1536,26 +1541,35 @@ static inline md_rgb md_sel_rgb(int idx)
 {
     return MD_COLORS[idx >= 0 && idx < MD_COLOR_COUNT ? idx : 0].rgb;
 }
-/* a soft inner glow, kept inside the row so it cannot bleed onto the neighbours */
-static void md_sel_glow(uint16_t *cv, float x, float y, float w, float h, md_rgb col, float glow, float op)
+/* a visible halo: soft bands above/below plus a brighter inner edge */
+static void md_sel_glow(uint16_t *cv, float x, float y, float w, float h, md_rgb glow_col, float glow, float op)
 {
     if (glow <= 0.f || op <= 0.f)
         return;
     const float s = g_md_scale;
-    md_outline_rect(cv, x + s, y + s, w - 2.f * s, h - 2.f * s, (2.f + 4.f * glow) * s, col,
-                    glow * 0.28f * op);
+    for (int k = 1; k <= 8; k++)
+    {
+        const float a = glow * 0.06f * (1.f - (float)k / 9.f) * op;
+        md_fill_rect(cv, x, y - (float)k * s, w, s, glow_col, a);
+        md_fill_rect(cv, x, y + h + (float)(k - 1) * s, w, s, glow_col, a);
+    }
+    md_outline_rect(cv, x + s, y + s, w - 2.f * s, h - 2.f * s, (2.f + 5.f * glow) * s, glow_col,
+                    glow * 0.40f * op);
 }
-static void md_sel_edges(uint16_t *cv, float x, float y, float w, float h, md_rgb col, float op, float glow,
-                         float width, float bracket)
+static void md_sel_edges(uint16_t *cv, float x, float y, float w, float h, md_rgb col, md_rgb glow_col, float op,
+                         float glow, float width, float bracket)
 {
     const float s = g_md_scale;
     const float sw = md_max(1.f, width) * s;
     const float inset = 4.f * s;
     const float arm = h * (0.05f + 0.45f * md_clip01(bracket / 100.f));
-    const float go = glow * 0.18f * op;
+    const float go = glow * 0.32f * op;
     auto bar = [&](float bx, float by, float bw, float bh) {
         if (glow > 0.f && go > 0.f)
-            md_fill_rect(cv, bx - 2.f * s, by - 2.f * s, bw + 4.f * s, bh + 4.f * s, col, go);
+        {
+            md_fill_rect(cv, bx - 5.f * s, by - 5.f * s, bw + 10.f * s, bh + 10.f * s, glow_col, go * 0.45f);
+            md_fill_rect(cv, bx - 2.f * s, by - 2.f * s, bw + 4.f * s, bh + 4.f * s, glow_col, go);
+        }
         md_fill_rect(cv, bx, by, bw, bh, col, op);
     };
     const float lx = x + inset, rx = x + w - inset - sw;
@@ -1567,34 +1581,42 @@ static void md_sel_edges(uint16_t *cv, float x, float y, float w, float h, md_rg
     bar(rx + sw - arm, ty, arm, sw);
     bar(rx + sw - arm, by, arm, sw);
 }
-static void md_sel_border(uint16_t *cv, float x, float y, float w, float h, md_rgb col, float op, float glow,
-                          float width, int corners)
+static void md_sel_border(uint16_t *cv, float x, float y, float w, float h, md_rgb col, md_rgb glow_col, float op,
+                          float glow, float width, int corners)
 {
     const float s = g_md_scale;
     const float sw = md_max(1.f, width) * s;
     const float inset = 3.f * s;
     const float bx = x + inset, by = y + inset, bw = w - 2.f * inset, bh = h - 2.f * inset;
-    const float go = glow * 0.18f * op;
+    const float go = glow * 0.32f * op;
     if (corners == MD_SEL_ROUNDED)
     {
         const float r = md_min(bh * 0.5f - sw * 0.5f, 14.f * s);
         if (r < 1.f)
             return;
         if (glow > 0.f && go > 0.f)
-            md_capsule(cv, bx + bw * 0.5f, by + bh * 0.5f, bw * 0.5f - sw * 0.5f, bh * 0.5f - sw * 0.5f, r, col,
+        {
+            md_capsule(cv, bx + bw * 0.5f, by + bh * 0.5f, bw * 0.5f - sw * 0.5f, bh * 0.5f - sw * 0.5f, r, glow_col,
+                       0.f, 0.f, 0.f, go * 0.45f, sw + 10.f * s);
+            md_capsule(cv, bx + bw * 0.5f, by + bh * 0.5f, bw * 0.5f - sw * 0.5f, bh * 0.5f - sw * 0.5f, r, glow_col,
                        0.f, 0.f, 0.f, go, sw + 4.f * s);
+        }
         md_capsule(cv, bx + bw * 0.5f, by + bh * 0.5f, bw * 0.5f - sw * 0.5f, bh * 0.5f - sw * 0.5f, r, col, 0.f,
                    0.f, 0.f, op, sw);
     }
     else
     {
         if (glow > 0.f && go > 0.f)
-            md_outline_rect(cv, bx - 2.f * s, by - 2.f * s, bw + 4.f * s, bh + 4.f * s, sw + 4.f * s, col, go);
+        {
+            md_outline_rect(cv, bx - 5.f * s, by - 5.f * s, bw + 10.f * s, bh + 10.f * s, sw + 10.f * s, glow_col,
+                            go * 0.45f);
+            md_outline_rect(cv, bx - 2.f * s, by - 2.f * s, bw + 4.f * s, bh + 4.f * s, sw + 4.f * s, glow_col, go);
+        }
         md_outline_rect(cv, bx, by, bw, bh, sw, col, op);
     }
 }
 static void md_sel_animated(uint16_t *cv, float x, float y, float w, float h, const md_theme &th, md_rgb col,
-                            float op, float glow, float t)
+                            md_rgb anim_col, md_rgb glow_col, float op, float glow, float t)
 {
     const float s = g_md_scale;
     const float speed = 0.25f + 1.5f * md_sel_amount(th.sel_anim_speed);
@@ -1620,17 +1642,16 @@ static void md_sel_animated(uint16_t *cv, float x, float y, float w, float h, co
                 const float d = md_abs(px + step * 0.5f - pos) / (band * 0.5f);
                 const float a = md_exp(-d * d * 2.2f) * (0.02f + 0.38f * strength) * op;
                 if (a > 0.003f)
-                    md_fill_rect(cv, px, y, md_min(step, x + w - px), h, MD_WHITE, a);
+                    md_fill_rect(cv, px, y, md_min(step, x + w - px), h, anim_col, a);
             }
         }
         else if (anim == MD_SEL_ANIM_FLOW)
         {
-            const md_rgb accent = md_theme_col(th, MD_ACCENT);
             for (float px = x; px < x + w; px += step)
             {
                 const float v = 0.5f + 0.5f * md_sin01(tt * 0.18f + (px - x) / w * 1.2f);
                 md_fill_rect(cv, px, y, md_min(step, x + w - px), h,
-                             md_mix(col, accent, 0.03f + 0.30f * strength * v), op);
+                             md_mix(col, anim_col, 0.03f + 0.30f * strength * v), op);
             }
         }
         else if (anim == MD_SEL_ANIM_WAVE)
@@ -1639,12 +1660,12 @@ static void md_sel_animated(uint16_t *cv, float x, float y, float w, float h, co
             {
                 const float v = 0.5f + 0.5f * md_sin01(tt * 0.55f + (px - x) / w * 2.f);
                 md_fill_rect(cv, px, y, md_min(step, x + w - px), h,
-                             md_mix(col, MD_WHITE, 0.02f + 0.20f * strength * v), op);
+                             md_mix(col, anim_col, 0.02f + 0.20f * strength * v), op);
             }
         }
     }
     if (glow > 0.f)
-        md_sel_glow(cv, x, y, w, h, anim == MD_SEL_ANIM_RAINBOW ? md_theme_col(th, MD_ACCENT) : col, glow, op);
+        md_sel_glow(cv, x, y, w, h, glow_col, glow, op);
 }
 static void md_selection(uint16_t *cv, float x, float y, float w, float h, const md_theme &th, float t)
 {
@@ -1652,6 +1673,8 @@ static void md_selection(uint16_t *cv, float x, float y, float w, float h, const
     const float op = md_sel_amount(th.sel_opacity);
     const float glow = md_sel_amount(th.sel_glow);
     const md_rgb col = md_sel_rgb(th.sel_col);
+    const md_rgb anim_col = md_sel_rgb(th.sel_anim_col);
+    const md_rgb glow_col = th.sel_glow_col <= 0 ? md_theme_col(th, MD_ACCENT) : md_sel_rgb(th.sel_glow_col - 1);
     const md_rgb l = md_theme_col(th, MD_SEL_L), r = md_theme_col(th, MD_SEL_R);
     if (style == MD_SEL_GRADIENT)
     {
@@ -1661,19 +1684,19 @@ static void md_selection(uint16_t *cv, float x, float y, float w, float h, const
             md_fill_hgrad(cv, x, y, w, h, r, l, op);
         else
             md_fill_hgrad(cv, x, y, w, h, l, r, op);
-        md_sel_glow(cv, x, y, w, h, md_mix(l, r, 0.5f), glow, op);
+        md_sel_glow(cv, x, y, w, h, glow_col, glow, op);
     }
     else if (style == MD_SEL_SOLID)
     {
         md_fill_rect(cv, x, y, w, h, col, op);
-        md_sel_glow(cv, x, y, w, h, col, glow, op);
+        md_sel_glow(cv, x, y, w, h, glow_col, glow, op);
     }
     else if (style == MD_SEL_EDGES)
-        md_sel_edges(cv, x, y, w, h, col, op, glow, (float)th.sel_width, (float)th.sel_bracket);
+        md_sel_edges(cv, x, y, w, h, col, glow_col, op, glow, (float)th.sel_width, (float)th.sel_bracket);
     else if (style == MD_SEL_BORDER)
-        md_sel_border(cv, x, y, w, h, col, op, glow, (float)th.sel_width, th.sel_corners);
+        md_sel_border(cv, x, y, w, h, col, glow_col, op, glow, (float)th.sel_width, th.sel_corners);
     else
-        md_sel_animated(cv, x, y, w, h, th, col, op, glow, t);
+        md_sel_animated(cv, x, y, w, h, th, col, anim_col, glow_col, op, glow, t);
 }
 static void md_checkbox(uint16_t *cv, float x, float y, bool on, md_rgb k, float s = 1.f)
 {
@@ -1986,7 +2009,7 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
     md_fill_rect(cv, x0, ny, panel_w, nav_h, nav, 235.f / 255.f);
     g_md_scale = th.head_scale * menu_scale;
     {
-        const char *name = v.page == 11  ? "SELECTION"
+        const char *name = v.page == 11  ? "SELECTOR"
                            : v.page == 10  ? "BANNER"
                            : v.page == 9   ? "MANAGE THEMES"
                            : v.page == 8 ? "LAYOUT AND SIZE"
@@ -2028,10 +2051,6 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
 
         if (th.icons && it.icon_id >= 0 && it.icon_id < MDI_COUNT)
         {
-            const bool marker = it.icon_id == MDI_ARROW_TURN_DOWN;
-            const float icon_scale = g_md_scale;
-            if (marker)
-                g_md_scale = row_scale * 0.55f;
             const uint32_t cp = MDI_CP[it.icon_id];
             const mf_glyph *g = md_glyph(MF_ICON, cp);
             if (g)
@@ -2045,7 +2064,6 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
                 md_text(cv, MF_ICON, x0 + pad, md_vcenter_glyph(MF_ICON, md_utf8(old), rc), it.icon, fg, 0.f);
                 g_mf_atlas = save;
             }
-            g_md_scale = icon_scale;
         }
 
         int vi = v.vals[i];

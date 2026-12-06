@@ -833,6 +833,8 @@ static bool menu_reset_value(int id)
     case IT_SEL_ANIM: return set(MD_SEL_ANIM_RAINBOW);
     case IT_SEL_ANIM_SPEED: return set(50);
     case IT_SEL_ANIM_STRENGTH: return set(50);
+    case IT_SEL_GLOWCOL: return set(0);
+    case IT_SEL_ANIM_COLOUR: return set(11);
     default: return false;
     }
 }
@@ -1552,6 +1554,8 @@ static void menu_input(uint32_t b, int lx, uint64_t now)
             go_to(10, 0);
         else if (id == IT_SELECTION && go)
             go_to(11, 0);
+        else if (id == IT_SEL_RESET && go)
+            mt_selector_reset(), menu_refresh();
         else if (id == IT_XML && go)
         {
             g_mx_off = 0;
@@ -1611,7 +1615,8 @@ static void menu_input(uint32_t b, int lx, uint64_t now)
              (id >= IT_R_BORDER1 && id <= IT_R_TEXT) || (id >= IT_OPT_SIZE && id <= IT_DESC_SIZE) ||
              (id >= IT_LAY_ANCHOR && id <= IT_LAY_PAD) ||
              (id >= IT_BANNER_TITLE_ALIGN && id <= IT_BANNER_DARKEN) ||
-             (id >= IT_SEL_OPACITY && id <= IT_SEL_ANIM_STRENGTH))
+             (id >= IT_SEL_OPACITY && id <= IT_SEL_ANIM_STRENGTH) ||
+             id == IT_SEL_GLOWCOL || id == IT_SEL_ANIM_COLOUR)
     {
         g_ival[id] = next;
         mt_mark_custom();

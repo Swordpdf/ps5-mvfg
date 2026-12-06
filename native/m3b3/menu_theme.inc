@@ -52,7 +52,8 @@ static const mt_key MT_KEYS[] = {
     {"sel_opacity", IT_SEL_OPACITY}, {"sel_glow", IT_SEL_GLOW}, {"sel_col", IT_SEL_COLOUR},
     {"sel_dir", IT_SEL_DIR}, {"sel_width", IT_SEL_WIDTH}, {"sel_bracket", IT_SEL_BRACKET},
     {"sel_corners", IT_SEL_CORNERS}, {"sel_anim", IT_SEL_ANIM}, {"sel_anim_speed", IT_SEL_ANIM_SPEED},
-    {"sel_anim_strength", IT_SEL_ANIM_STRENGTH},
+    {"sel_anim_strength", IT_SEL_ANIM_STRENGTH}, {"sel_glow_col", IT_SEL_GLOWCOL},
+    {"sel_anim_col", IT_SEL_ANIM_COLOUR},
 };
 #define MT_NIDS ((int)(sizeof(MT_KEYS) / sizeof(MT_KEYS[0])))
 static bool mt_color_id(int id)
@@ -76,6 +77,7 @@ static void mt_defaults(int16_t *v)
     v[IT_GRADIENT] = MD_SEL_GRADIENT;
     v[IT_SEL_OPACITY] = 100;
     v[IT_SEL_GLOW] = 0;
+    v[IT_SEL_GLOWCOL] = 0; /* ACCENT */
     v[IT_SEL_COLOUR] = 0; /* BLUE */
     v[IT_SEL_DIR] = MD_SEL_DIR_LR;
     v[IT_SEL_WIDTH] = 2;
@@ -84,6 +86,7 @@ static void mt_defaults(int16_t *v)
     v[IT_SEL_ANIM] = MD_SEL_ANIM_RAINBOW;
     v[IT_SEL_ANIM_SPEED] = 50;
     v[IT_SEL_ANIM_STRENGTH] = 50;
+    v[IT_SEL_ANIM_COLOUR] = 11; /* WHITE */
     v[IT_R_BORDER1] = 9;  /* magenta */
     v[IT_R_BORDER2] = 10; /* violet */
     v[IT_R_BORDER3] = 16; /* neon cyan */
@@ -332,6 +335,16 @@ static void mt_parse(const char *buf, int16_t *v, char *name, size_t ncap, int *
                 continue;
         }
         else if (id == IT_SEL_COLOUR)
+        {
+            if (x < 0 || x >= MD_COLOR_COUNT)
+                continue;
+        }
+        else if (id == IT_SEL_GLOWCOL)
+        {
+            if (x < 0 || x > MD_COLOR_COUNT)
+                continue;
+        }
+        else if (id == IT_SEL_ANIM_COLOUR)
         {
             if (x < 0 || x >= MD_COLOR_COUNT)
                 continue;
@@ -626,6 +639,7 @@ static md_theme mt_theme(void)
     t.banner_darken = g_ival[IT_BANNER_DARKEN];
     t.sel_opacity = g_ival[IT_SEL_OPACITY];
     t.sel_glow = g_ival[IT_SEL_GLOW];
+    t.sel_glow_col = g_ival[IT_SEL_GLOWCOL];
     t.sel_col = g_ival[IT_SEL_COLOUR];
     t.sel_dir = g_ival[IT_SEL_DIR];
     t.sel_width = g_ival[IT_SEL_WIDTH];
@@ -634,6 +648,7 @@ static md_theme mt_theme(void)
     t.sel_anim = g_ival[IT_SEL_ANIM];
     t.sel_anim_speed = g_ival[IT_SEL_ANIM_SPEED];
     t.sel_anim_strength = g_ival[IT_SEL_ANIM_STRENGTH];
+    t.sel_anim_col = g_ival[IT_SEL_ANIM_COLOUR];
     return t;
 }
 static void mt_apply(int idx)
@@ -696,6 +711,25 @@ static void mt_banner_reset(void)
     g_ival[IT_BANNER_ANIM_SUB] = MD_ANIM_OFF;
     g_ival[IT_BANNER_TINT] = 0;
     g_ival[IT_BANNER_DARKEN] = 0;
+    mt_mark_custom();
+}
+static void mt_selector_reset(void)
+{
+    g_ival[IT_GRADIENT] = MD_SEL_GRADIENT;
+    g_ival[IT_SEL_L] = 0;
+    g_ival[IT_SEL_R] = 15;
+    g_ival[IT_SEL_DIR] = MD_SEL_DIR_LR;
+    g_ival[IT_SEL_WIDTH] = 2;
+    g_ival[IT_SEL_BRACKET] = 35;
+    g_ival[IT_SEL_CORNERS] = MD_SEL_SQUARE;
+    g_ival[IT_SEL_ANIM] = MD_SEL_ANIM_RAINBOW;
+    g_ival[IT_SEL_ANIM_SPEED] = 50;
+    g_ival[IT_SEL_ANIM_STRENGTH] = 50;
+    g_ival[IT_SEL_ANIM_COLOUR] = 11; /* WHITE */
+    g_ival[IT_SEL_OPACITY] = 100;
+    g_ival[IT_SEL_GLOW] = 0;
+    g_ival[IT_SEL_GLOWCOL] = 0; /* ACCENT */
+    g_ival[IT_SEL_COLOUR] = 0;  /* BLUE */
     mt_mark_custom();
 }
 static const char *mt_help(void)
@@ -848,7 +882,7 @@ static void mt_build_pages(void)
     row(10, 10, IT_BANNER_RESET, 0, nullptr, MD_IT[IT_BANNER_RESET].help);
     g_md_rcount[10] = 11;
 
-    /* page 11: the selection's fill, edges, border or animation */
+    /* page 11: the selector's fill, edges, border or animation */
     static const char *const STYLES[MD_SEL_COUNT] = {"GRADIENT", "SOLID", "EDGES", "BORDER", "ANIMATED"};
     static const char *const DIRS[MD_SEL_DIR_COUNT] = {"LEFT→RIGHT", "RIGHT→LEFT", "TOP→BOTTOM"};
     static const char *const ANIMS[MD_SEL_ANIM_COUNT] = {"RAINBOW", "SWEEP", "FLOW", "WAVE"};
@@ -859,38 +893,37 @@ static void mt_build_pages(void)
                                                                                         : MD_SEL_ANIM_RAINBOW;
     int q = 0;
     row(11, q++, IT_GRADIENT, MD_SEL_COUNT, STYLES, MD_IT[IT_GRADIENT].help);
-    auto sub = [&]() { g_md_rows[11][q - 1].icon_id = MDI_ARROW_TURN_DOWN; };
     if (style == MD_SEL_GRADIENT)
     {
         row(11, q++, IT_SEL_L, MD_COLOR_COUNT, cn, MD_IT[IT_SEL_L].help);
-        sub();
         row(11, q++, IT_SEL_R, MD_COLOR_COUNT, cn, MD_IT[IT_SEL_R].help);
         row(11, q++, IT_SEL_DIR, MD_SEL_DIR_COUNT, DIRS, MD_IT[IT_SEL_DIR].help);
     }
     else if (style == MD_SEL_EDGES)
     {
         row(11, q++, IT_SEL_WIDTH, 0, nullptr, MD_IT[IT_SEL_WIDTH].help);
-        sub();
         row(11, q++, IT_SEL_BRACKET, 0, nullptr, MD_IT[IT_SEL_BRACKET].help);
     }
     else if (style == MD_SEL_BORDER)
     {
         row(11, q++, IT_SEL_WIDTH, 0, nullptr, MD_IT[IT_SEL_WIDTH].help);
-        sub();
         row(11, q++, IT_SEL_CORNERS, MD_SEL_CORNER_COUNT, CORNERS, MD_IT[IT_SEL_CORNERS].help);
     }
     else if (style == MD_SEL_ANIMATED)
     {
         row(11, q++, IT_SEL_ANIM, MD_SEL_ANIM_COUNT, ANIMS, MD_IT[IT_SEL_ANIM].help);
-        sub();
         row(11, q++, IT_SEL_ANIM_SPEED, 0, nullptr, MD_IT[IT_SEL_ANIM_SPEED].help);
         if (anim != MD_SEL_ANIM_RAINBOW)
+        {
             row(11, q++, IT_SEL_ANIM_STRENGTH, 0, nullptr, MD_IT[IT_SEL_ANIM_STRENGTH].help);
+            row(11, q++, IT_SEL_ANIM_COLOUR, MD_COLOR_COUNT, cn, MD_IT[IT_SEL_ANIM_COLOUR].help);
+        }
     }
     row(11, q++, IT_SEL_OPACITY, 0, nullptr, MD_IT[IT_SEL_OPACITY].help);
     row(11, q++, IT_SEL_GLOW, 0, nullptr, MD_IT[IT_SEL_GLOW].help);
+    row(11, q++, IT_SEL_GLOWCOL, MD_COLOR_COUNT + 1, glow_names, MD_IT[IT_SEL_GLOWCOL].help);
     if (style != MD_SEL_GRADIENT && !(style == MD_SEL_ANIMATED && anim == MD_SEL_ANIM_RAINBOW))
         row(11, q++, IT_SEL_COLOUR, MD_COLOR_COUNT, cn, MD_IT[IT_SEL_COLOUR].help);
+    row(11, q++, IT_SEL_RESET, 0, nullptr, MD_IT[IT_SEL_RESET].help);
     g_md_rcount[11] = q;
 }
-
