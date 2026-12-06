@@ -47,7 +47,7 @@ FACES = [
     ('MF_ROW', COLOGNE, 42, ASCII + '’×·'),
     ('MF_ROWB', COLOGNE, 42, ASCII + '’×·'),
     ('MF_PILL', COLOGNE, 30, CAPS + '%×-.°'),
-    ('MF_ICON', FA, 42, ICONS),
+    ('MF_ICON', FA, 38, ICONS),
     ('MF_CHEV', BOLD, 56, '›'),
     ('MF_SPARK', REG, 92, '✦'),
     ('MF_HELP', COLOGNE, 30, ASCII + '’×·'),

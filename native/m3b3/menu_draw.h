@@ -1875,7 +1875,7 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
             widget_w = 22.f * row_scale;
 
         char cut[160];
-        const float lx = x0 + pad + (th.icons ? 56.f * row_scale : 0.f);
+        const float lx = x0 + pad + (th.icons ? 52.f * row_scale : 0.f);
         bool slider = false;
         float sx0 = 0.f, sx1 = 0.f, sfrac = 0.f;
         if (it.number)
