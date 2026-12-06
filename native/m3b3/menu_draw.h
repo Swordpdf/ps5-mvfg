@@ -1309,51 +1309,57 @@ static void md_outline_rect(uint16_t *cv, float x, float y, float w, float h, fl
     md_fill_rect(cv, x + w - t, y, t, h, k, a);
 }
 /* a glow sweeping along the banner's thin accent line: a bright head, a fading tail, and a soft halo */
-static void md_banner_accent(uint16_t *cv, float x, float y, float w, float s, md_rgb line_col, md_rgb sweep_col,
+static void md_banner_accent(uint16_t *cv, float x, float y, float ytop, float w, float s, md_rgb line_col,
+                             md_rgb sweep_col,
                              int dir, float t)
 {
     if (w < 2.f || dir < 0 || dir >= MD_ACCENT_OFF)
         return;
-    const float loop = 2.6f;
-    float ph = t / loop;
-    ph -= (float)(int)ph;
+    /* a short sweep, then a pause with only the static accent line */
+    const float sweep_t = 2.6f, cycle = 3.8f;
+    float ct = t - (float)(int)(t / cycle) * cycle;
+    if (ct >= sweep_t)
+        return;
+    const float ph = ct / sweep_t;
     const float margin = w * 0.06f, span = w + margin * 2.f;
     float head = ph * span - margin;
     if (dir == MD_ACCENT_RL)
         head = w - head;
-    const float trail = w * 0.36f + 28.f * s, core = 16.f * s;
-    const md_rgb hot = md_mix(sweep_col, MD_WHITE, 0.45f);
+    /* a long thin streak: shorter ahead, longer behind, both fading to nothing */
+    const float ahead = w * 0.10f + 16.f * s, behind = w * 0.17f + 34.f * s;
+    const md_rgb hot = md_mix(sweep_col, MD_WHITE, 0.80f);
+    const int gy = (int)(y + 0.5f), ytop_i = (int)(ytop + 0.5f);
+    const float sigma = 10.f * s, den = 2.f * sigma * sigma;
     for (int i = 0; i < (int)w; i++)
     {
         const float xx = (float)i + 0.5f;
         const float d = dir == MD_ACCENT_LR ? head - xx : xx - head;
+        const float lim = d >= 0.f ? behind : ahead;
+        const float m = 1.f - md_abs(d) / lim;
         float a = 0.f;
-        if (d >= 0.f)
-        {
-            const float k = d / trail;
-            if (k < 1.f)
-            {
-                const float m = 1.f - k;
-                a = 0.90f * m * (0.35f + 0.65f * m);
-            }
-        }
-        const float c = md_abs(d) / core;
-        if (c < 1.f)
-        {
-            const float m = 1.f - c;
-            a += m * m * 0.70f;
-        }
+        if (m > 0.f)
+            a = 0.90f * m * m * (3.f - 2.f * m);
+        const float c = 1.f - md_abs(d) / (11.f * s);
+        if (c > 0.f)
+            a += c * c * 0.20f;
         if (a < 0.004f)
             continue;
-        a = md_min(0.95f, a);
-        md_fill_rect(cv, x + xx, y, 1.f, 2.f, md_mix(line_col, hot, md_min(1.f, a * 1.5f)), a);
-    }
-    const float hx = x + head;
-    const float edge = md_min(1.f, md_min(head, w - head) / (26.f * s));
-    if (edge > 0.f)
-    {
-        md_capsule(cv, hx, y + 1.f, 7.f * s, 1.f * s, 1.f * s, sweep_col, 0.65f * edge, 14.f * s, 0.f, 0.f, 0.f);
-        md_capsule(cv, hx, y + 1.f, 2.f * s, 1.f * s, 1.f * s, hot, 0.35f * edge, 28.f * s, 0.f, 0.f, 0.f);
+        a = md_min(0.97f, a);
+        md_fill_rect(cv, x + xx, y, 1.f, 2.f, md_mix(line_col, hot, md_min(1.f, a * 1.7f)), a);
+        /* a smooth vertical bloom above the line: tall at the hot spot, fading with the streak */
+        const int gx = (int)(x + xx + 0.5f);
+        const float vs = 0.30f + 0.70f * md_min(1.f, a * 1.15f);
+        for (int j = 1; j <= 40; j++)
+        {
+            const int py = gy - j;
+            if (py < ytop_i)
+                break;
+            const float v = md_exp(-(float)(j * j) / den) * vs;
+            if (v < 0.004f)
+                break;
+            const md_rgb kc = j < 10 ? hot : j < 22 ? md_mix(hot, sweep_col, 0.45f) : sweep_col;
+            md_over(md_px(cv, gx, py), kc, a * v * 0.62f);
+        }
     }
 }
 /* a horizontal gradient rectangle (the selection bar) */
@@ -2204,7 +2210,8 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
         md_rgb sweep_col = accent;
         if (th.banner_accent_col > 0 && th.banner_accent_col <= MD_COLOR_COUNT)
             sweep_col = MD_COLORS[th.banner_accent_col - 1].rgb;
-        md_banner_accent(cv, x0, top + header_h - 2.f, panel_w, 1.f, accent, sweep_col, th.banner_accent_anim, v.anim);
+        md_banner_accent(cv, x0, top + header_h - 2.f, top, panel_w, 1.f, accent, sweep_col,
+                         th.banner_accent_anim, v.anim);
     }
     g_md_scale = menu_scale;
     {
