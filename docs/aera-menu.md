@@ -6,7 +6,7 @@ This fork keeps ps5-mvfg v0.9's behaviour and replaces only the in-game menu's l
 - **Neon palette:** nine neon colours — blue, green, lime, yellow, orange, red, pink, magenta and purple — join NEON CYAN in the Colours, Glow colour and Tint pickers.
 - **Header:** an original 820 x 205 blue palm banner, with `FRAME GEN` in Priceup and `PS5-MVFG` in Cologne over it.
 - **Position:** right side by default; the Aera layout can place it anywhere on the 3840 x 2160 screen. The 1024 x 1664 Aera tile window follows the panel, so the compositor only blends the tiles it needs. Retro keeps its original 1024 x 1152 window.
-- **Rows:** CologneSixty text, the original left icons, right chevrons, value arrows and ON/OFF checkboxes.
+- **Rows:** CologneSixty text, Font Awesome 7 Free Solid icons in Aera (Retro keeps its v0.8 icons), right chevrons, value arrows and ON/OFF checkboxes.
 - **Footer:** `MADE BY SWORDPDF`.
 - **Description:** blue hairline and black box below the list; the panel top stays fixed when the help changes height.
 - **Menu settings:** `Theme` first, then `Layout and Size` (Aera only), then Icons, Banner, Selection, Colours, Font size, Manage themes and Reset. Built-in `LUXURY` is this look; built-in `RETRO` is the original v0.8 neon menu. Changing an Aera setting switches to `CUSTOM`, and `Manage themes > Save current as theme` writes `MY THEME N`. Colours, icons, header image, banner text and the selection gradient are editable. Retro has its own Colours page: border gradient, body top/bottom, selection glow and text; editing them keeps the Retro renderer and marks the theme CUSTOM. Retro's Menu settings page hides Layout and Size, Banner, Selection and Icons (it has none of those), leaving Theme, Colours, Font size, Manage themes and Reset. The v0.9 Upscaling, Game patches and Tuning pages sit alongside these unchanged. Delete appears only for a saved theme, removes its file and manifest entry, and falls back to the built-in theme of the same style.
@@ -21,14 +21,14 @@ No Aera code, GTA sprites or example image are included. The banner is generated
 
 ## Fonts
 
-`menu_font.h` is generated from the user-supplied `Priceup.otf` (banner title), `CologneSixty.ttf` (rows/nav/footer/help) and DejaVu Sans (icons, chevron, stats). Those Priceup/Cologne font files are **not** part of this repository; supply your own licensed copies before regenerating the atlas.
+`menu_font.h` is generated from the user-supplied `Priceup.otf` (banner title), `CologneSixty.ttf` (rows/nav/footer/help), Font Awesome 7 Free Solid (Aera icon column) and DejaVu Sans (chevron, sparkle, stats). The `menu_font_retro.h` atlas keeps the original v0.8 DejaVu glyphs for Retro. The Priceup/Cologne and Font Awesome font files are **not** part of this repository; supply your own licensed copies before regenerating the atlas.
 
 ## Files
 
 - `native/m3b3/menu_draw.h` — the new renderer.
 - `native/m3b3/menu_header.h` — generated banner pixels.
 - `native/m3b3/make_menu_header.py` — regenerates `menu_header.h` (needs Pillow).
-- `native/m3b3/menu_font.h` — generated Aera glyph atlas (Priceup + CologneSixty + DejaVu).
+- `native/m3b3/menu_font.h` — generated Aera glyph atlas (Priceup + CologneSixty + Font Awesome + DejaVu).
 - `native/m3b3/menu_font_retro.h` — the original v0.8 DejaVu atlas for the Retro renderer.
 - `native/m3b3/gen_menu_font.py` — regenerates `menu_font.h`.
 - `native/m3b3/setup.sh` — stages the generated headers for the module build.
@@ -54,11 +54,12 @@ Follow the upstream `BUILD.md`. The banner and glyphs are baked into the module,
 
 ```bash
 python3 native/m3b3/make_menu_header.py
-python3 native/m3b3/gen_menu_font.py /path/to/fonts   # Priceup.otf, CologneSixty.ttf, DejaVuSans*.ttf
+python3 native/m3b3/gen_menu_font.py /path/to/fonts /path/to/"Font Awesome 7 Free-Solid-900.otf"
+# Priceup.otf, CologneSixty.ttf, DejaVuSans*.ttf in fonts/
 ```
 
 ## Licence
 
-The fork remains GPL-3.0-or-later, like ps5-mvfg. The banner and its generator are original work. The Priceup and CologneSixty fonts keep their own licences and are not redistributed here. The Retro atlas is the original v0.8 DejaVu data.
+The fork remains GPL-3.0-or-later, like ps5-mvfg. The banner and its generator are original work. The Priceup and CologneSixty fonts keep their own licences and are not redistributed here. Font Awesome Free icons are by Fonticons, Inc. under CC BY 4.0; the font files are not redistributed here. The Retro atlas is the original v0.8 DejaVu data.
 
 See [`updating-from-upstream.md`](updating-from-upstream.md) for porting this look to a newer ps5-mvfg release.

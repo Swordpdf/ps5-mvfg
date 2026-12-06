@@ -24,31 +24,32 @@ static void xml_samples(bool empty)
     static const char *const NA[4] = {"UNAVAILABLE", "", "", ""};
     static const char *const NONE[4] = {"", "", "", ""};
     int r = 0;
-    auto row = [&](const char *icon, const char *label, int n, const char *const *vals, const char *help, bool info) {
+    auto row = [&](const char *icon, const char *icon_fa, const char *label, int n, const char *const *vals,
+                   const char *help, bool info) {
         md_item &it = g_md_xitems[r++];
-        it.icon = icon, it.label = label, it.nvals = n, it.help = help, it.info = info;
+        it.icon = icon, it.icon_fa = icon_fa, it.label = label, it.nvals = n, it.help = help, it.info = info;
         for (int j = 0; j < MD_MAX_VALS; j++)
             it.vals[j] = j < 4 ? vals[j] : "";
     };
     if (empty)
-        row("◈", "No XML patches found", 0, NONE,
+        row("◈", MDI_FILE_CODE, "No XML patches found", 0, NONE,
             "Put .xml files in /data/ps5-fg-patches/ (or use the PS\nPatch System's file), then launch the game again.",
             true);
     else
     {
-        row("◈", "AP8 - Native 60 - PSSR 35% - 432p output target", 2, ONOFF,
+        row("◈", MDI_FILE_CODE, "AP8 - Native 60 - PSSR 35% - 432p output target", 2, ONOFF,
             "From xml_prospero/PPSA38500.xml.\nApplied at this launch.", false);
-        row("◈", "Full refresh (60 Hz: 60 cap, 120 Hz: uncapped)", 2, ONOFF,
+        row("◈", MDI_FILE_CODE, "Full refresh (60 Hz: 60 cap, 120 Hz: uncapped)", 2, ONOFF,
             "Untested. Flip rate 0 instead of 1: caps at the screen...\nSwitched on: applies at the next launch.", false);
-        row("◈", "PSSR off", 2, ONOFF,
+        row("◈", MDI_FILE_CODE, "PSSR off", 2, ONOFF,
             "From xml_prospero/PPSA38500.xml.\nNot applied at this launch: line 1 (0x9367550) would ...", false);
-        row("◈", "Old camera distance", 1, NA,
+        row("◈", MDI_FILE_CODE, "Old camera distance", 1, NA,
             "From ps5-fg-patches/camera.xml.\nCannot be used: made for version 01.000.000 (this is ...", false);
-        row("◈", "Brighter nights", 2, ONOFF, "Lifts the night ambient a little.\nOff. ON applies it at the next launch.",
+        row("◈", MDI_FILE_CODE, "Brighter nights", 2, ONOFF, "Lifts the night ambient a little.\nOff. ON applies it at the next launch.",
             false);
-        row("◈", "Motion blur off", 2, ONOFF,
+        row("◈", MDI_FILE_CODE, "Motion blur off", 2, ONOFF,
             "From xml_prospero/PPSA38500.xml.\nNot applied at this launch: line 1 (0x4467792) overlaps...", false);
-        row("↻", "More patches", 0, NONE, "The next patches in the list.\nCircle goes back.", false);
+        row("↻", MDI_ARROW_RIGHT, "More patches", 0, NONE, "The next patches in the list.\nCircle goes back.", false);
     }
     g_md_xcount = r;
 }

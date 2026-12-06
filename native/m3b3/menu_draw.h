@@ -265,7 +265,7 @@ static const char *const MD_RENDER_OFF_HELP =
 #define MD_LAY_DEF_PAD 25      /* 26 px of 1024 */
 struct md_item
 {
-    const char *icon, *label;
+    const char *icon, *icon_fa, *label;
     int nvals;                     /* the values a press steps through; 0: an action row */
     const char *vals[MD_MAX_VALS]; /* vals[nvals], when set: shown only (see above) */
     const char *help;              /* one or two lines ('\n') */
@@ -297,113 +297,182 @@ static inline bool md_anim_swap_on(float t)
 {
     return ((int)t & 1) != 0;
 }
+/* Font Awesome 7 Free Solid glyphs for the Aera icon column (Retro keeps the v0.8 icons). */
+#define MDI_ALIGN_CENTER "\uF037"
+#define MDI_ALIGN_LEFT "\uF036"
+#define MDI_ALIGN_RIGHT "\uF038"
+#define MDI_ANCHOR "\uF13D"
+#define MDI_ARROW_LEFT "\uF060"
+#define MDI_ARROW_RIGHT "\uF061"
+#define MDI_ARROW_ROTATE_LEFT "\uF0E2"
+#define MDI_ARROWS_LEFT_RIGHT "\uF07E"
+#define MDI_ARROWS_UP_DOWN "\uF07D"
+#define MDI_BARS_STAGGERED "\uF550"
+#define MDI_BOLT "\uF0E7"
+#define MDI_BORDER_ALL "\uF84C"
+#define MDI_BORDER_NONE "\uF850"
+#define MDI_BORDER_TOP_LEFT "\uF853"
+#define MDI_CARET_DOWN "\uF0D7"
+#define MDI_CARET_UP "\uF0D8"
+#define MDI_CLAPPERBOARD "\uE131"
+#define MDI_CLOSED_CAPTIONING "\uF20A"
+#define MDI_CLOUD_SUN_RAIN "\U0001F326"
+#define MDI_COMPRESS "\uF066"
+#define MDI_DIAMOND "\uF219"
+#define MDI_DISPLAY "\uE163"
+#define MDI_DROPLET "\U0001F4A7"
+#define MDI_EXPAND "\uF065"
+#define MDI_EYE "\U0001F441"
+#define MDI_EYE_DROPPER "\uF1FB"
+#define MDI_FILE_CODE "\uF1C9"
+#define MDI_FLOPPY_DISK "\U0001F5AA"
+#define MDI_FOLDER_OPEN "\U0001F5C1"
+#define MDI_FONT "\uF031"
+#define MDI_FORWARD_FAST "\uF050"
+#define MDI_GAUGE_SIMPLE_HIGH "\uF62A"
+#define MDI_GEAR "\uF013"
+#define MDI_GRIP_LINES "\uF7A4"
+#define MDI_HEADING "\uF1DC"
+#define MDI_HIGHLIGHTER "\uF591"
+#define MDI_ICONS "\uF86D"
+#define MDI_IMAGE "\uF03E"
+#define MDI_INDENT "\uF03C"
+#define MDI_LAYER_GROUP "\uF5FD"
+#define MDI_LIGHTBULB "\U0001F4A1"
+#define MDI_LIST "\uF03A"
+#define MDI_MAGNIFYING_GLASS_PLUS "\uF00E"
+#define MDI_MOON "\U0001F319"
+#define MDI_PALETTE "\U0001F3A8"
+#define MDI_PEN_NIB "\uF5AD"
+#define MDI_RECTANGLE_AD "\uF641"
+#define MDI_ROCKET "\uF135"
+#define MDI_ROTATE_RIGHT "\uF2F9"
+#define MDI_RULER_COMBINED "\uF546"
+#define MDI_RULER_HORIZONTAL "\uF547"
+#define MDI_RULER_VERTICAL "\uF548"
+#define MDI_SCREWDRIVER_WRENCH "\uF7D9"
+#define MDI_SLIDERS "\uF1DE"
+#define MDI_STAR "\uF006"
+#define MDI_SUN "\uF185"
+#define MDI_SWATCHBOOK "\uF5C3"
+#define MDI_TABLE_CELLS_LARGE "\uF009"
+#define MDI_TEXT_HEIGHT "\uF034"
+#define MDI_TEXT_WIDTH "\uF035"
+#define MDI_TRASH_CAN "\uF2ED"
+#define MDI_TV "\uF8E5"
+#define MDI_USER_SHIELD "\uF505"
+#define MDI_WAND_MAGIC_SPARKLES "\uE2CA"
+#define MDI_WAND_SPARKLES "\uF72B"
+#define MDI_WAVE_SQUARE "\uF83E"
+#define MDI_WIND "\uF72E"
+#define MDI_WINDOW_MAXIMIZE "\U0001F5D6"
 static const md_item MD_IT[IT_COUNT] = {
-    {"★", "Preset", 0, {}, ""}, /* values and help from md_state: the built-in presets and the players' own */
-    {"⚡", "Mode", 5, {"40→120", "60→120", "30→60", "UNLOCKED", "OFF", "OTHER"}, ""}, /* help: MD_MODE_HELP */
-    {"✦", "Generator", G6_FSR3 ? 3 : 2, {"MOTION", "LSFG", "FSR3"}, ""},  /* help: MD_GEN_HELP */
-    {"◈", "Sharpness", 4, {"OFF", "LOW", "MED", "HIGH"},
+    {"★", MDI_STAR, "Preset", 0, {}, ""}, /* values and help from md_state: the built-in presets and the players' own */
+    {"⚡", MDI_GAUGE_SIMPLE_HIGH, "Mode", 5, {"40→120", "60→120", "30→60", "UNLOCKED", "OFF", "OTHER"}, ""}, /* help: MD_MODE_HELP */
+    {"✦", MDI_WAND_MAGIC_SPARKLES, "Generator", G6_FSR3 ? 3 : 2, {"MOTION", "LSFG", "FSR3"}, ""},  /* help: MD_GEN_HELP */
+    {"◈", MDI_DIAMOND, "Sharpness", 4, {"OFF", "LOW", "MED", "HIGH"},
      "FidelityFX RCAS sharpening on real & generated frames.\nSkips HUD elements. Applies at once (SDR + HDR)."},
-    {"☀", "Color & contrast", 4, {"OFF", "SUBTLE", "VIVID", "CINEMA"},
+    {"☀", MDI_PALETTE, "Color & contrast", 4, {"OFF", "SUBTLE", "VIVID", "CINEMA"},
      "Vibrance & highlight-safe contrast in the RCAS pass.\nApplies at once (SDR + HDR; free when RCAS is on)."},
-    {"☰", "Tuning", 0, {}, "The HUD, Anti-Lag, scene changes, character guard, LSFG\nsettings - and saving your own preset."},
-    {"⚙", "Game patches", 0, {}, "Overlay, blur, intro, weather, view, auto-launch and\nyour own XML patches: no PS Patch System needed."},
-    {"▣", "HUD", 3, {"DETECT", "ALWAYS", "SOFT", "OTHER"}, ""}, /* help: MD_HUD_HELP */
-    {"▦", "UI masks", 3, {"ON", "OFF", "SHOW"},
+    {"☰", MDI_SLIDERS, "Tuning", 0, {}, "The HUD, Anti-Lag, scene changes, character guard, LSFG\nsettings - and saving your own preset."},
+    {"⚙", MDI_SCREWDRIVER_WRENCH, "Game patches", 0, {}, "Overlay, blur, intro, weather, view, auto-launch and\nyour own XML patches: no PS Patch System needed."},
+    {"▣", MDI_BARS_STAGGERED, "HUD", 3, {"DETECT", "ALWAYS", "SOFT", "OTHER"}, ""}, /* help: MD_HUD_HELP */
+    {"▦", MDI_LAYER_GROUP, "UI masks", 3, {"ON", "OFF", "SHOW"},
      "ON: the game’s own UI layer keeps all HUD and subtitles\nsharp. OFF: the HUD setting above. SHOW tints it."},
-    {"✂", "Scene changes", 2, {"REAL", "BLEND", "MIXED"},
+    {"✂", MDI_CLAPPERBOARD, "Scene changes", 2, {"REAL", "BLEND", "MIXED"},
      "Menus, pauses and camera cuts: REAL shows the real\nframe, BLEND generates frames across them anyway."},
-    {"◉", "Character guard", 2, {"ON", "OFF"},
+    {"◉", MDI_USER_SHIELD, "Character guard", 2, {"ON", "OFF"},
      "The player from the real frame inside their outline:\nno ghosting around them. MOTION (SDR) and LSFG."},
-    {"≋", "LSFG flow scale", 4, {"AUTO", "50%", "75%", "100%"},
+    {"≋", MDI_WAVE_SQUARE, "LSFG flow scale", 4, {"AUTO", "50%", "75%", "100%"},
      "LSFG’s optical-flow resolution: lower is faster.\nApplies at the next launch."},
-    {"☀", "LSFG in HDR", 2, {"OFF", "ON"}, "Lets LSFG run with HDR output.\nExperimental: tested on a base PS5 only."},
-    {"✚", "Save as preset", 0, {}, ""}, /* help from md_state */
-    {"▤", "Overlay", 4, {"OFF", "STATS", "GAME FPS", "BOTH"},
+    {"☀", MDI_SUN, "LSFG in HDR", 2, {"OFF", "ON"}, "Lets LSFG run with HDR output.\nExperimental: tested on a base PS5 only."},
+    {"✚", MDI_FLOPPY_DISK, "Save as preset", 0, {}, ""}, /* help from md_state */
+    {"▤", MDI_DISPLAY, "Overlay", 4, {"OFF", "STATS", "GAME FPS", "BOTH"},
      "STATS: fps, temperatures, clocks, fan, APU watts (at once).\nGAME FPS: the game’s own counter (next launch)."},
-    {"≈", "Motion blur", 2, {"ON", "OFF"}, "OFF: no blur smearing the generated frames.\nApplies at the next launch."},
-    {"⇥", "Skip intro logos", 2, {"OFF", "ON"},
+    {"≈", MDI_WIND, "Motion blur", 2, {"ON", "OFF"}, "OFF: no blur smearing the generated frames.\nApplies at the next launch."},
+    {"⇥", MDI_FORWARD_FAST, "Skip intro logos", 2, {"OFF", "ON"},
      "Skips the logo movie at startup (ZiZc3’s patch).\nApplies at the next launch."},
-    {"☀", "Dynamic weather", 2, {"OFF", "ON"},
+    {"☀", MDI_CLOUD_SUN_RAIN, "Dynamic weather", 2, {"OFF", "ON"},
      "Rain, clouds & storms instead of always sunny.\nHSgod’s fix (experimental). At the next launch."},
-    {"▦", "Launch res.", 4, {"QUALITY 1440P", "BALANCED 1260P", "FAST 1188P", "PERF 1116P"},
+    {"▦", MDI_TV, "Launch res.", 4, {"QUALITY 1440P", "BALANCED 1260P", "FAST 1188P", "PERF 1116P"},
      "The game’s launch render resolution, upscaled to 4K:\nlower is faster (GPU headroom). At the next launch."},
-    {"⚡", "Auto-launch", 2, {"ON", "OFF"},
+    {"⚡", MDI_ROCKET, "Auto-launch", 2, {"ON", "OFF"},
      "With the auto-launcher ELF. OFF: launches run without\nframe generation until it is started again."},
-    {"◈", "Your XML patches", 0, {},
+    {"◈", MDI_FILE_CODE, "Your XML patches", 0, {},
      "Your own patches in the PS Patch System's XML format,\nfrom /data/ps5-fg-patches/ or its xml_prospero folder."},
-    {"▦", "Output", 2, {"1440P", "4K"}, ""}, /* help: MD_OUT_HELP */
-    {"◷", "Render resolution", 3, {"1440P", "1080P", "720P"}, /* from the launch render down (md_page_set) */
+    {"▦", MDI_DISPLAY, "Output", 2, {"1440P", "4K"}, ""}, /* help: MD_OUT_HELP */
+    {"◷", MDI_COMPRESS, "Render resolution", 3, {"1440P", "1080P", "720P"}, /* from the launch render down (md_page_set) */
      "Below the output, the game’s TAA upscales: more fps, a\nsofter picture. Applies at once (a short hitch)."},
-    {"▦", "Upscaling", 0, {}, "The game’s upscaler, its output (1440p / 4K) and the\nresolution it renders at."},
-    {"✦", "Upscaler", MD_UPS_PICK, {}, ""}, /* values and help: MD_UPS_NAMES / MD_UPS_HELP (md_page_set) */
-    {"⚡", "Anti-Lag", 2, {"OFF", "ON"},
+    {"▦", MDI_EXPAND, "Upscaling", 0, {}, "The game’s upscaler, its output (1440p / 4K) and the\nresolution it renders at."},
+    {"✦", MDI_ARROWS_UP_DOWN, "Upscaler", MD_UPS_PICK, {}, ""}, /* values and help: MD_UPS_NAMES / MD_UPS_HELP (md_page_set) */
+    {"⚡", MDI_BOLT, "Anti-Lag", 2, {"OFF", "ON"},
      "Paces controller input just before GPU/frame deadlines\n(-11 to -20 ms latency, no FPS drop). Applies at once."},
-    {"✦", "Upscaler", 2, {"PSSR 35%", "GAME TAA"}, /* a Pro's Upscaler row (md_build_pages) */
+    {"✦", MDI_ARROWS_UP_DOWN, "Upscaler", 2, {"PSSR 35%", "GAME TAA"}, /* a Pro's Upscaler row (md_build_pages) */
      "PSSR 35%: sharpest; small dots can flicker on foliage\nagainst bright sky. GAME TAA: none, softer. Next launch."},
-    {"↻", "Keep after restart", 2, {"OFF", "ON"},
+    {"↻", MDI_ROTATE_RIGHT, "Keep after restart", 2, {"OFF", "ON"},
      "ON: these picks come back each launch (one short hitch\nonce loaded)."},
-    {"◈", "Texture detail", 2, {"OFF", "AUTO"},
+    {"◈", MDI_MAGNIFYING_GLASS_PLUS, "Texture detail", 2, {"OFF", "AUTO"},
      "The game’s own texture LOD bias. AUTO: textures as\nsharp as the render size allows. Applies at once."},
-    {"◉", "Field of view", 5, {"OFF", "110 %", "120 %", "130 %", "140 %"},
+    {"◉", MDI_EYE, "Field of view", 5, {"OFF", "110 %", "120 %", "130 %", "140 %"},
      "Wider third-person view (ZiZc3’s VI-Patch FOV);\nfirst person as shipped. Applies at the next launch."},
-    {"▦", "Menu settings", 0, {}, "The menu's theme, layout, colours, icons, header and saved themes."},
-    {"✦", "Theme", 0, {}, ""}, /* values and help from the theme list */
-    {"◈", "Icons", 2, {"ON", "OFF"}, "Show the icon column on the left of each row."},
-    {"▤", "Header", 2, {"IMAGE", "TEXT"}, "The palm banner, or a plain gradient header."},
-    {"≋", "Selection", 2, {"GRADIENT", "SOLID"}, "The selected row: a blue gradient or one solid colour."},
-    {"☀", "Colours", 0, {}, "Accent, navbar, selection, body, text and description colours."},
-    {"✚", "Font size", 0, {}, "Option, footer, header and description text sizes."},
-    {"▦", "Manage themes", 0, {}, "Save or delete your menu themes."},
-    {"✚", "Save as theme", 0, {}, ""}, /* help from the theme state */
-    {"✕", "Delete theme", 0, {}, ""}, /* help from the theme state */
-    {"↻", "Reset to Luxury", 0, {}, "Restore the built-in Luxury look."},
-    {"☀", "Accent", 0, {}, "The accent line and the header title."},
-    {"▣", "Navbar", 0, {}, "The page bar between the banner and the rows."},
-    {"◈", "Selection left", 0, {}, "The left end of the selection gradient."},
-    {"◈", "Selection right", 0, {}, "The right end of the selection gradient."},
-    {"▤", "Row body", 0, {}, "The translucent background behind the rows."},
-    {"★", "Text", 0, {}, "The row, navbar and footer text."},
-    {"☰", "Description", 0, {}, "The help box behind the description."},
-    {"◈", "Border 1", 0, {}, "The first colour of the neon border gradient."},
-    {"◈", "Border 2", 0, {}, "The middle colour of the neon border gradient."},
-    {"◈", "Border 3", 0, {}, "The last colour of the neon border gradient."},
-    {"▤", "Body top", 0, {}, "The top of the Retro panel body."},
-    {"▤", "Body bottom", 0, {}, "The bottom of the Retro panel body."},
-    {"☀", "Selection glow", 0, {}, "The glow and capsule around the selected row."},
-    {"★", "Text", 0, {}, "The Retro title, row text and values."},
-    {"★", "Preset", 4, {"DEFAULT", "SMALL", "MEDIUM", "LARGE", "CUSTOM"}, "Sets all four font sizes together; changing one below shows CUSTOM."},
-    {"▤", "Option text", 4, {"DEFAULT", "SMALL", "MEDIUM", "LARGE"}, "The row labels, values and their icons."},
-    {"▤", "Footer text", 4, {"DEFAULT", "SMALL", "MEDIUM", "LARGE"}, "The MADE BY SWORDPDF footer."},
-    {"▤", "Header text", 4, {"DEFAULT", "SMALL", "MEDIUM", "LARGE"}, "The page name, version and row counter."},
-    {"▤", "Description text", 4, {"DEFAULT", "SMALL", "MEDIUM", "LARGE"}, "The help box below the list."},
-    {"▦", "Layout and Size", 0, {}, "The panel's anchor, position, width, rows and heights.\nAera theme only."},
-    {"◈", "Anchor", 3, {"LEFT", "CENTER", "RIGHT"},
+    {"▦", MDI_GEAR, "Menu settings", 0, {}, "The menu's theme, layout, colours, icons, header and saved themes."},
+    {"✦", MDI_SWATCHBOOK, "Theme", 0, {}, ""}, /* values and help from the theme list */
+    {"◈", MDI_ICONS, "Icons", 2, {"ON", "OFF"}, "Show the icon column on the left of each row."},
+    {"▤", MDI_IMAGE, "Header", 2, {"IMAGE", "TEXT"}, "The palm banner, or a plain gradient header."},
+    {"≋", MDI_HIGHLIGHTER, "Selection", 2, {"GRADIENT", "SOLID"}, "The selected row: a blue gradient or one solid colour."},
+    {"☀", MDI_PALETTE, "Colours", 0, {}, "Accent, navbar, selection, body, text and description colours."},
+    {"✚", MDI_TEXT_HEIGHT, "Font size", 0, {}, "Option, footer, header and description text sizes."},
+    {"▦", MDI_FOLDER_OPEN, "Manage themes", 0, {}, "Save or delete your menu themes."},
+    {"✚", MDI_FLOPPY_DISK, "Save as theme", 0, {}, ""}, /* help from the theme state */
+    {"✕", MDI_TRASH_CAN, "Delete theme", 0, {}, ""}, /* help from the theme state */
+    {"↻", MDI_ARROW_ROTATE_LEFT, "Reset to Luxury", 0, {}, "Restore the built-in Luxury look."},
+    {"☀", MDI_PEN_NIB, "Accent", 0, {}, "The accent line and the header title."},
+    {"▣", MDI_WINDOW_MAXIMIZE, "Navbar", 0, {}, "The page bar between the banner and the rows."},
+    {"◈", MDI_ARROW_LEFT, "Selection left", 0, {}, "The left end of the selection gradient."},
+    {"◈", MDI_ARROW_RIGHT, "Selection right", 0, {}, "The right end of the selection gradient."},
+    {"▤", MDI_TABLE_CELLS_LARGE, "Row body", 0, {}, "The translucent background behind the rows."},
+    {"★", MDI_FONT, "Text", 0, {}, "The row, navbar and footer text."},
+    {"☰", MDI_ALIGN_LEFT, "Description", 0, {}, "The help box behind the description."},
+    {"◈", MDI_BORDER_ALL, "Border 1", 0, {}, "The first colour of the neon border gradient."},
+    {"◈", MDI_BORDER_TOP_LEFT, "Border 2", 0, {}, "The middle colour of the neon border gradient."},
+    {"◈", MDI_BORDER_NONE, "Border 3", 0, {}, "The last colour of the neon border gradient."},
+    {"▤", MDI_CARET_UP, "Body top", 0, {}, "The top of the Retro panel body."},
+    {"▤", MDI_CARET_DOWN, "Body bottom", 0, {}, "The bottom of the Retro panel body."},
+    {"☀", MDI_SUN, "Selection glow", 0, {}, "The glow and capsule around the selected row."},
+    {"★", MDI_FONT, "Text", 0, {}, "The Retro title, row text and values."},
+    {"★", MDI_STAR, "Preset", 4, {"DEFAULT", "SMALL", "MEDIUM", "LARGE", "CUSTOM"}, "Sets all four font sizes together; changing one below shows CUSTOM."},
+    {"▤", MDI_FONT, "Option text", 4, {"DEFAULT", "SMALL", "MEDIUM", "LARGE"}, "The row labels, values and their icons."},
+    {"▤", MDI_TEXT_HEIGHT, "Footer text", 4, {"DEFAULT", "SMALL", "MEDIUM", "LARGE"}, "The MADE BY SWORDPDF footer."},
+    {"▤", MDI_HEADING, "Header text", 4, {"DEFAULT", "SMALL", "MEDIUM", "LARGE"}, "The page name, version and row counter."},
+    {"▤", MDI_ALIGN_LEFT, "Description text", 4, {"DEFAULT", "SMALL", "MEDIUM", "LARGE"}, "The help box below the list."},
+    {"▦", MDI_RULER_COMBINED, "Layout and Size", 0, {}, "The panel's anchor, position, width, rows and heights.\nAera theme only."},
+    {"◈", MDI_ANCHOR, "Anchor", 3, {"LEFT", "CENTER", "RIGHT"},
      "Snaps the panel to that side; Horizontal position fine-tunes it.\nVertical position is the panel's top edge."},
-    {"◈", "Horizontal position", 0, {}, "The anchor edge across the screen: 0.000 left, 0.500 centre, 1.000 right.\nNegative values move it further left.", false, true, MD_LAY_POS_MIN, MD_LAY_POS_MAX, 5, MD_LAY_DIV},
-    {"◈", "Vertical position", 0, {}, "The panel's top edge down the screen: 0.000 top, 1.000 bottom.", false, true, MD_LAY_POS_MIN, MD_LAY_POS_MAX, 5, MD_LAY_DIV},
-    {"▤", "Menu width", 0, {}, "The panel's width, as a fraction of its 1024-pixel canvas.", false, true, 200, MD_LAY_W_MAX, 5, MD_LAY_DIV},
-    {"▤", "Menu size", 3, {"SMALL", "MEDIUM", "LARGE"},
+    {"◈", MDI_ARROWS_LEFT_RIGHT, "Horizontal position", 0, {}, "The anchor edge across the screen: 0.000 left, 0.500 centre, 1.000 right.\nNegative values move it further left.", false, true, MD_LAY_POS_MIN, MD_LAY_POS_MAX, 5, MD_LAY_DIV},
+    {"◈", MDI_ARROWS_UP_DOWN, "Vertical position", 0, {}, "The panel's top edge down the screen: 0.000 top, 1.000 bottom.", false, true, MD_LAY_POS_MIN, MD_LAY_POS_MAX, 5, MD_LAY_DIV},
+    {"▤", MDI_TEXT_WIDTH, "Menu width", 0, {}, "The panel's width, as a fraction of its 1024-pixel canvas.", false, true, 200, MD_LAY_W_MAX, 5, MD_LAY_DIV},
+    {"▤", MDI_EXPAND, "Menu size", 3, {"SMALL", "MEDIUM", "LARGE"},
      "Scales the whole Aera menu. LARGE is about 1.3x; width still caps at 896 px."},
-    {"▤", "Visible rows", 0, {}, "How many rows fit on screen at once; the rest scroll.", false, true, MD_LAY_ROWS_MIN, MD_LAY_ROWS_MAX, 1, 1},
-    {"▤", "Row height", 0, {}, "The height of one row, as a fraction of the 1152-pixel canvas.", false, true, 20, 100, 1, MD_LAY_DIV},
-    {"▤", "Header height", 0, {}, "The banner's height, as a fraction of the 1152-pixel canvas.", false, true, 50, 300, 2, MD_LAY_DIV},
-    {"▤", "Page strip height", 0, {}, "The page bar between the banner and the rows.", false, true, 15, 120, 1, MD_LAY_DIV},
-    {"▤", "Horizontal padding", 0, {}, "The panel's inner left and right margin.", false, true, 5, 100, 1, MD_LAY_DIV},
-    {"↻", "Reset all positions", 0, {}, "Puts the panel back on the right, where it starts."},
-    {"↻", "Reset all sizes", 0, {}, "Restores the panel's width, rows and heights."},
-    {"▦", "Banner", 0, {}, "The header image, its text alignment, glow, tint and darkness."},
-    {"◈", "Title align", 3, {"LEFT", "CENTER", "RIGHT"}, "Where FRAME GEN sits in the banner."},
-    {"◈", "Subtitle align", 3, {"LEFT", "CENTER", "RIGHT"}, "Where PS5-MVFG sits in the banner."},
-    {"▤", "Subtitle", 2, {"ON", "OFF"}, "Show PS5-MVFG under the title."},
-    {"☀", "Text glow", 0, {}, "How strong the halo around the banner text is.\n0 turns it off; Glow colour sets its colour.", false, true, 0, 100, 1, 1},
-    {"☀", "Glow colour", 0, {}, "The halo's colour. ACCENT follows the theme accent."},
-    {"≋", "Title animation", 5, {"OFF", "WAVE", "PULSE", "RAINBOW", "TWO TONE"},
+    {"▤", MDI_LIST, "Visible rows", 0, {}, "How many rows fit on screen at once; the rest scroll.", false, true, MD_LAY_ROWS_MIN, MD_LAY_ROWS_MAX, 1, 1},
+    {"▤", MDI_RULER_VERTICAL, "Row height", 0, {}, "The height of one row, as a fraction of the 1152-pixel canvas.", false, true, 20, 100, 1, MD_LAY_DIV},
+    {"▤", MDI_RULER_HORIZONTAL, "Header height", 0, {}, "The banner's height, as a fraction of the 1152-pixel canvas.", false, true, 50, 300, 2, MD_LAY_DIV},
+    {"▤", MDI_GRIP_LINES, "Page strip height", 0, {}, "The page bar between the banner and the rows.", false, true, 15, 120, 1, MD_LAY_DIV},
+    {"▤", MDI_INDENT, "Horizontal padding", 0, {}, "The panel's inner left and right margin.", false, true, 5, 100, 1, MD_LAY_DIV},
+    {"↻", MDI_ARROW_ROTATE_LEFT, "Reset all positions", 0, {}, "Puts the panel back on the right, where it starts."},
+    {"↻", MDI_ARROW_ROTATE_LEFT, "Reset all sizes", 0, {}, "Restores the panel's width, rows and heights."},
+    {"▦", MDI_RECTANGLE_AD, "Banner", 0, {}, "The header image, its text alignment, glow, tint and darkness."},
+    {"◈", MDI_ALIGN_CENTER, "Title align", 3, {"LEFT", "CENTER", "RIGHT"}, "Where FRAME GEN sits in the banner."},
+    {"◈", MDI_ALIGN_RIGHT, "Subtitle align", 3, {"LEFT", "CENTER", "RIGHT"}, "Where PS5-MVFG sits in the banner."},
+    {"▤", MDI_CLOSED_CAPTIONING, "Subtitle", 2, {"ON", "OFF"}, "Show PS5-MVFG under the title."},
+    {"☀", MDI_LIGHTBULB, "Text glow", 0, {}, "How strong the halo around the banner text is.\n0 turns it off; Glow colour sets its colour.", false, true, 0, 100, 1, 1},
+    {"☀", MDI_DROPLET, "Glow colour", 0, {}, "The halo's colour. ACCENT follows the theme accent."},
+    {"≋", MDI_WAND_MAGIC_SPARKLES, "Title animation", 5, {"OFF", "WAVE", "PULSE", "RAINBOW", "TWO TONE"},
      "FRAME GEN: WAVE, PULSE, RAINBOW or TWO TONE.\nTWO TONE swaps white and Glow colour."},
-    {"≋", "Subtitle animation", 5, {"OFF", "WAVE", "PULSE", "RAINBOW", "TWO TONE"},
+    {"≋", MDI_WAND_SPARKLES, "Subtitle animation", 5, {"OFF", "WAVE", "PULSE", "RAINBOW", "TWO TONE"},
      "PS5-MVFG: WAVE, PULSE, RAINBOW or TWO TONE.\nTWO TONE swaps white and Glow colour."},
-    {"☀", "Tint", 0, {}, "Blends a palette colour over the banner image."},
-    {"▤", "Darken", 0, {}, "Darkens the banner image behind the text.", false, true, 0, 100, 1, 1},
-    {"↻", "Reset banner", 0, {}, "Restores the banner's default look."},
+    {"☀", MDI_EYE_DROPPER, "Tint", 0, {}, "Blends a palette colour over the banner image."},
+    {"▤", MDI_MOON, "Darken", 0, {}, "Darkens the banner image behind the text.", false, true, 0, 100, 1, 1},
+    {"↻", MDI_ARROW_ROTATE_LEFT, "Reset banner", 0, {}, "Restores the banner's default look."},
 };
 /* the Render resolution row's values, the highest first: the row starts at the one the game launched with */
 static const char *const MD_RENDER_VALS[3] = {"1440P", "1080P", "720P"};
@@ -1726,11 +1795,11 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
         }
         const md_rgb fg = it.greyed ? md_rgb{140, 146, 168} : text;
 
-        if (th.icons && it.icon && *it.icon)
+        const char *icon = it.icon_fa && *it.icon_fa ? it.icon_fa : it.icon;
+        if (th.icons && icon && *icon)
         {
-            const char *ic = it.icon;
-            const uint32_t cp = md_utf8(ic);
-            md_text(cv, MF_ICON, x0 + pad, md_vcenter_glyph(MF_ICON, cp, rc), it.icon, fg, 0.f);
+            const uint32_t cp = md_utf8(icon);
+            md_text(cv, MF_ICON, x0 + pad, md_vcenter_glyph(MF_ICON, cp, rc), icon, fg, 0.f);
         }
 
         int vi = v.vals[i];
@@ -1777,7 +1846,7 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
             widget_w = 22.f * row_scale;
 
         char cut[160];
-        const float lx = x0 + pad + (th.icons ? 52.f * row_scale : 0.f);
+        const float lx = x0 + pad + (th.icons ? 56.f * row_scale : 0.f);
         bool slider = false;
         float sx0 = 0.f, sx1 = 0.f, sfrac = 0.f;
         if (it.number)

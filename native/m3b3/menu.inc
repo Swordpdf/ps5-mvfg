@@ -187,11 +187,11 @@ static int mx_shown(void)
         return g_mx_n;
     return g_mx_n - g_mx_off < MX_PER ? g_mx_n - g_mx_off : MX_PER;
 }
-static void mx_row(int r, const char *icon, const char *label, int nvals, const char *const *vals, const char *help,
-                   bool info)
+static void mx_row(int r, const char *icon, const char *icon_fa, const char *label, int nvals, const char *const *vals,
+                   const char *help, bool info)
 {
     md_item &it = g_md_xitems[r];
-    it.icon = icon, it.label = label, it.nvals = nvals, it.help = help, it.info = info;
+    it.icon = icon, it.icon_fa = icon_fa, it.label = label, it.nvals = nvals, it.help = help, it.info = info;
     for (int j = 0; j < MD_MAX_VALS; j++)
         it.vals[j] = j < 4 ? vals[j] : "";
 }
@@ -199,7 +199,7 @@ static void mx_build_rows(void)
 {
     int r = 0;
     if (!g_mx_n)
-        mx_row(r++, "◈", "No XML patches found", 0, MX_NONE,
+        mx_row(r++, "◈", MDI_FILE_CODE, "No XML patches found", 0, MX_NONE,
                "Put .xml files in /data/ps5-fg-patches/ (or use the PS\nPatch System's file), then launch the game again.",
                true);
     const int shown = mx_shown();
@@ -207,11 +207,11 @@ static void mx_build_rows(void)
     {
         const int k = g_mx_off + i;
         const mx_entry &e = g_mx[k];
-        mx_row(r++, "◈", e.label, e.usable ? 2 : 1, e.usable ? MX_ONOFF : MX_NA, e.help[e.usable && g_mx_on[k] ? 1 : 0],
+        mx_row(r++, "◈", MDI_FILE_CODE, e.label, e.usable ? 2 : 1, e.usable ? MX_ONOFF : MX_NA, e.help[e.usable && g_mx_on[k] ? 1 : 0],
                false);
     }
     if (g_mx_n > MX_FIT)
-        mx_row(r++, "↻", "More patches", 0, MX_NONE, "The next patches in the list.\nCircle goes back.", false);
+        mx_row(r++, "↻", MDI_ARROW_RIGHT, "More patches", 0, MX_NONE, "The next patches in the list.\nCircle goes back.", false);
     g_md_xcount = r;
 }
 /* the value page 3's row i shows */
