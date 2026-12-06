@@ -78,6 +78,8 @@ static volatile bool g_fsr3_shmove = false;
  * the motion used is another object's - thrown out (a second exhaust, a sign pasted on the background beside it).
  * Starts false so the first poll logs its state */
 static volatile bool g_fsr3_fillfix = false;
+static volatile bool g_fsr3_crl = false; /* 2026-12-06 (PR #145): the re-light around the car, bit 25 */
+static volatile bool g_fsr3_shold = false; /* 2026-12-06 (PR #145): MOTION's shadow hold in FSR3, bit 24 */
 static uint64_t g_fsr3_last_seq = ~0ull;
 static uint64_t g_fsr3_blocks = 0, g_fsr3_gen_blocks = 0, g_fsr3_switches = 0;
 
@@ -234,6 +236,8 @@ static bool fsr3_pass(VkDevice device, int pass, const VkDescriptorType *types, 
     return rc == VK_SUCCESS;
 }
 
+static bool g_fsr3_sw_tried = false;
+
 static void fsr3_init(VkDevice device, VmaAllocator allocator)
 {
     const char *const L = "/data/ps5-fg/logs/ps5-worker.txt";
@@ -280,8 +284,10 @@ static void fsr3_init(VkDevice device, VmaAllocator allocator)
         fsr3_pass(device, FSR3_P_MV_SKEYS, t_mv_skeys, 2) &&
         fsr3_pass(device, FSR3_P_MV_SWRITE, t_mv_swrite, 4) &&
         fsr3_pass(device, FSR3_P_MV_DOWN4, t_mv_down4, 5) &&
-        fsr3_pass(device, FSR3_P_FI_RESOLVE_HW, t_fi_resolve, 9) &&
-        fsr3_pass(device, FSR3_P_FI_RESOLVE_SW, t_fi_resolve, 9);
+        fsr3_pass(device, FSR3_P_FI_RESOLVE_HW, t_fi_resolve, 9);
+    /* 2026-12-01 (13.60 Pro): the SW HDR resolve (pass 16, the biggest shader) is built only when a block first needs
+     * it (fsr3_record) - the console's shader compiler died on a bigger build of it at bring-up, while the HW path
+     * (pass 15) is the one this game uses on the Pro */
     /* not part of ok_fi: without it FSR3 reads the live images, as before */
     g_fsr3_snap_ok = ok_fi && fsr3_pass(device, FSR3_P_MV_PREP_SNAP, t_mv_prep_snap, 7);
     flog(L, "fsr3: %d FSR 3.1 (OF + Fast Tiled FI HW/SW) pipelines -> OF %s, FI %s (%llu ms)\n",
@@ -789,6 +795,20 @@ static void fsr3_poll(void)
                  fillfix ? "ON (holes from A's own vectors, other objects' samples thrown out; /data/ps5-fg/switches/fsr3-nofillfix = off)"
                          : "OFF: the old fill (/data/ps5-fg/switches/fsr3-nofillfix)");
         }
+        const bool crl = !sw_on("/data/ps5-fg/switches/fsr3-nocarrelight");
+        if (crl != g_fsr3_crl)
+        {
+            g_fsr3_crl = crl;
+            flog("/data/ps5-fg/logs/ps5-worker.txt", "live: FSR3 re-light around the car %s\n",
+                 crl ? "ON in a car (/data/ps5-fg/switches/fsr3-nocarrelight = off)" : "OFF (/data/ps5-fg/switches/fsr3-nocarrelight)");
+        }
+        const bool shold = !sw_on("/data/ps5-fg/switches/fsr3-noshadowhold");
+        if (shold != g_fsr3_shold)
+        {
+            g_fsr3_shold = shold;
+            flog("/data/ps5-fg/logs/ps5-worker.txt", "live: FSR3 shadow hold (MOTION's r17/r18) %s\n",
+                 shold ? "ON (/data/ps5-fg/switches/fsr3-noshadowhold = off)" : "OFF (/data/ps5-fg/switches/fsr3-noshadowhold)");
+        }
         const bool shmove = sw_on("/data/ps5-fg/switches/fsr3-shadowmove");
         if (shmove != g_fsr3_shmove)
         {
@@ -962,6 +982,10 @@ static bool fsr3_record(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, uint32
             pc.flags |= 131072u; /* bit 17: fi_resolve's shadow_move() */
         if (g_fsr3_fillfix)
             pc.flags |= 262144u; /* bit 18: fi_resolve's fill_fix() */
+        if (g_fsr3_crl)
+            pc.flags |= 33554432u; /* bit 25: fi_resolve's car_relight() (fsr3-nocarrelight switch) */
+        if (g_fsr3_shold)
+            pc.flags |= 16777216u; /* bit 24: fi_resolve's shadow_hold() (fsr3-noshadowhold switch) */
         if (g_fg_shadow_edge)
             pc.flags |= 2097152u; /* bit 21: fi_resolve's shadow_edge() (TEST 5H; mvfg.inc's noshadowedge switch) */
         if (g_fg_no_exitfix)
@@ -1056,6 +1080,21 @@ static bool fsr3_record(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, uint32
         }
 
         const int res_pass = sw_hdr ? FSR3_P_FI_RESOLVE_SW : FSR3_P_FI_RESOLVE_HW;
+        if (res_pass == FSR3_P_FI_RESOLVE_SW && g_fsr3_pipe[res_pass] == VK_NULL_HANDLE)
+        {
+            if (!g_fsr3_sw_tried)
+            {
+                g_fsr3_sw_tried = true;
+                const VkDescriptorType CS = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, SI = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
+                                       SB = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, ST = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+                const VkDescriptorType t_fi_resolve[] = {CS, CS, CS, SI, SI, SI, SB, ST, SB};
+                flog("/data/ps5-fg/logs/ps5-worker.txt", "fsr3: SW HDR resolve (pass 16) needed - building it now\n");
+                const bool ok = fsr3_pass(g_fsr3_dev, FSR3_P_FI_RESOLVE_SW, t_fi_resolve, 9);
+                flog("/data/ps5-fg/logs/ps5-worker.txt", "fsr3: SW HDR resolve -> %s\n", ok ? "ok" : "FAILED");
+            }
+            if (g_fsr3_pipe[res_pass] == VK_NULL_HANDLE)
+                return false;
+        }
 
         /* Menu / pause (stale) or camera cut: fast passthrough (keeps 120 fps stats counter steady, zero MV/OF work) */
         if (!active)
