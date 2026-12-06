@@ -327,6 +327,7 @@ enum
     MD_SEL_ANIM_SWEEP,
     MD_SEL_ANIM_FLOW,
     MD_SEL_ANIM_WAVE,
+    MD_SEL_ANIM_BUBBLES,
     MD_SEL_ANIM_COUNT
 };
 enum
@@ -544,7 +545,7 @@ static const md_item MD_IT[IT_COUNT] = {
     {"", "Edge/Border width", MDI_RULER_HORIZONTAL, 0, {}, "How thick the brackets or border are.", false, true, 1, 6, 1, 1},
     {"", "Bracket length", MDI_GRIP_LINES, 0, {}, "How far the bracket arms reach in.", false, true, 10, 100, 1, 1},
     {"", "Border corners", MDI_BORDER_TOP_LEFT, 2, {"SQUARE", "ROUNDED"}, "The shape of the selector border."},
-    {"", "Animation", MDI_WAND_MAGIC_SPARKLES, 4, {"RAINBOW", "SWEEP", "FLOW", "WAVE"}, "The selector animation."},
+    {"", "Animation", MDI_WAND_MAGIC_SPARKLES, 5, {"RAINBOW", "SWEEP", "FLOW", "WAVE", "BUBBLES"}, "The selector animation."},
     {"", "Animation speed", MDI_GAUGE_SIMPLE_HIGH, 0, {}, "0 is slowest, 100 is fastest.", false, true, 0, 100, 1, 1},
     {"", "Animation strength", MDI_BOLT, 0, {}, "How strong the sweep, flow or wave is.", false, true, 0, 100, 1, 1},
     {"", "Glow colour", MDI_DROPLET, 0, {}, "The glow's colour. ACCENT follows the theme accent."},
@@ -1615,6 +1616,16 @@ static void md_sel_border(uint16_t *cv, float x, float y, float w, float h, md_r
         md_outline_rect(cv, bx, by, bw, bh, sw, col, op);
     }
 }
+static inline uint32_t md_sel_hash(int i)
+{
+    uint32_t x = (uint32_t)i * 2654435761u + 0x9e3779b9u;
+    x ^= x >> 16;
+    x *= 0x7feb352du;
+    x ^= x >> 15;
+    x *= 0x846ca68bu;
+    x ^= x >> 16;
+    return x;
+}
 static void md_sel_animated(uint16_t *cv, float x, float y, float w, float h, const md_theme &th, md_rgb col,
                             md_rgb anim_col, md_rgb glow_col, float op, float glow, float t)
 {
@@ -1629,6 +1640,46 @@ static void md_sel_animated(uint16_t *cv, float x, float y, float w, float h, co
         for (float px = x; px < x + w; px += step)
             md_fill_rect(cv, px, y, md_min(step, x + w - px), h,
                          md_rainbow01(tt * 0.08f + (px - x) / w * 0.7f), op);
+    }
+    else if (anim == MD_SEL_ANIM_BUBBLES)
+    {
+        const float margin = 6.f * s;
+        const float amp = (1.f + 2.f * strength) * s;
+        auto surface = [&](float px) {
+            return y + margin + amp * md_sin01((px - x) / w * 1.6f + tt * 0.16f);
+        };
+        for (float px = x; px < x + w; px += step)
+        {
+            const float sy = surface(px);
+            md_fill_rect(cv, px, sy, md_min(step, x + w - px), y + h - sy, col, op);
+        }
+        const int count = 26;
+        for (int i = 0; i < count; i++)
+        {
+            const uint32_t hs = md_sel_hash(i + 7);
+            const float fx = (float)(hs & 0xffffu) / 65535.f;
+            const float fs = (float)((hs >> 16) & 0xffu) / 255.f;
+            const float fp = (float)((hs >> 24) & 0xffu) / 255.f;
+            const float fr = (float)((hs >> 8) & 0xffu) / 255.f;
+            const float r = (2.f + 5.f * fs) * (0.65f + 0.35f * strength) * s;
+            const float px = x + 8.f * s + fx * (w - 16.f * s) +
+                             md_sin01(tt * (0.10f + 0.20f * fr) + (float)i * 0.37f) * 3.f * s;
+            float phase = tt * (0.18f + 0.42f * fr) + fp;
+            phase -= (float)(int)phase;
+            float cy = surface(px) + r * 0.25f - phase * (margin + r * 0.85f);
+            if (cy < y + r + s)
+                cy = y + r + s;
+            const float a = op * (1.f - phase * phase * phase);
+            if (a <= 0.004f)
+                continue;
+            md_capsule(cv, px, cy, r, r, r, col, 0.f, 0.f, a, 0.f, 0.f);
+            if (strength > 0.03f)
+            {
+                const float hr = r * (0.22f + 0.20f * strength);
+                md_capsule(cv, px - r * 0.28f, cy - r * 0.28f, hr, hr, hr, md_mix(col, anim_col, 0.55f), 0.f,
+                           0.f, a * (0.45f + 0.35f * strength), 0.f, 0.f);
+            }
+        }
     }
     else
     {
@@ -1656,11 +1707,18 @@ static void md_sel_animated(uint16_t *cv, float x, float y, float w, float h, co
         }
         else if (anim == MD_SEL_ANIM_WAVE)
         {
+            const float base1 = y + h * 0.28f, base2 = y + h * 0.45f;
+            const float amp1 = h * (0.10f + 0.20f * strength);
+            const float amp2 = h * (0.08f + 0.16f * strength);
+            const md_rgb c1 = md_mix(col, anim_col, 0.55f);
+            const md_rgb c2 = md_mix(col, anim_col, 0.85f);
             for (float px = x; px < x + w; px += step)
             {
-                const float v = 0.5f + 0.5f * md_sin01(tt * 0.55f + (px - x) / w * 2.f);
-                md_fill_rect(cv, px, y, md_min(step, x + w - px), h,
-                             md_mix(col, anim_col, 0.02f + 0.20f * strength * v), op);
+                const float y1 = base1 + amp1 * md_sin01((px - x) / w * 1.4f + tt * 0.18f);
+                const float y2 = base2 + amp2 * md_sin01((px - x) / w * 1.9f - tt * 0.30f + 0.27f);
+                const float sw = md_min(step, x + w - px);
+                md_fill_rect(cv, px, y, sw, y1 - y, c1, 0.48f * op);
+                md_fill_rect(cv, px, y, sw, y2 - y, c2, 0.34f * op);
             }
         }
     }
