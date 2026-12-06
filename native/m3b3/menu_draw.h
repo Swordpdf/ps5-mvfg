@@ -99,6 +99,7 @@ enum
     IT_THEME,
     IT_ICONS,
     IT_HEADER,
+    IT_BANNER_DESIGN,
     IT_GRADIENT,
     IT_COLOURS, /* -> the colours page */
     IT_FONT_SIZE, /* -> the font size page */
@@ -354,6 +355,12 @@ enum
     MD_ACCENT_OFF,
     MD_ACCENT_COUNT
 };
+enum
+{
+    MD_BANNER_PALM = 0,
+    MD_BANNER_VICE,
+    MD_BANNER_DESIGN_COUNT
+};
 /* Font Awesome 7 Free Solid glyphs for the Aera icon column (Retro keeps the v0.8 icons). */
 enum
 {
@@ -493,7 +500,8 @@ static const md_item MD_IT[IT_COUNT] = {
     {"▦", "Menu settings", MDI_GEAR, 0, {}, "The menu's theme, layout, colours, icons, header and saved themes."},
     {"✦", "Theme", MDI_SWATCHBOOK, 0, {}, ""}, /* values and help from the theme list */
     {"◈", "Icons", MDI_ICONS, 2, {"ON", "OFF"}, "Show the icon column on the left of each row."},
-    {"▤", "Header", MDI_IMAGE, 2, {"IMAGE", "TEXT"}, "The palm banner, or a plain gradient header."},
+    {"▤", "Header", MDI_IMAGE, 2, {"IMAGE", "TEXT"}, "The banner art, or a plain gradient header."},
+    {"▤", "Banner design", MDI_PALETTE, MD_BANNER_DESIGN_COUNT, {"PALM", "VICE"}, "The banner artwork."},
     {"", "Selector style", MDI_HIGHLIGHTER, 5, {"GRADIENT", "SOLID", "EDGES", "BORDER", "ANIMATED"}, "How the selector looks."},
     {"☀", "Colours", MDI_PALETTE, 0, {}, "Accent, navbar, selection, body, text and description colours."},
     {"✚", "Font size", MDI_TEXT_HEIGHT, 0, {}, "Option, footer, header and description text sizes."},
@@ -805,6 +813,7 @@ struct md_theme
     md_layout layout;
     int banner_title_align, banner_sub_align, banner_subtitle;
     int banner_glow, banner_glow_col, banner_tint, banner_darken;
+    int banner_design;
     int banner_anim_title, banner_anim_sub;
     int banner_accent_anim, banner_accent_col;
     int sel_opacity, sel_glow, sel_glow_col, sel_col, sel_dir, sel_width, sel_bracket, sel_corners;
@@ -835,6 +844,7 @@ static inline md_theme md_theme_default()
     t.body_alpha = 180, t.desc_alpha = 220;
     t.opt_scale = t.foot_scale = t.head_scale = t.desc_scale = 1.f;
     t.layout = md_layout_default();
+    t.banner_design = MD_BANNER_PALM;
     t.banner_title_align = t.banner_sub_align = 1;
     t.banner_subtitle = 1;
     t.banner_glow = t.banner_glow_col = t.banner_tint = t.banner_darken = 0;
@@ -1233,10 +1243,12 @@ static inline md_rgb md_retro_col(const md_theme &t, int idx)
 }
 
 /* the banner's RGB pixels, opaque, scaled into (x, y, w, h) - the layout can resize the panel */
-static void md_banner(uint16_t *cv, float x, float y, float w, float h)
+static void md_banner(uint16_t *cv, float x, float y, float w, float h, int design)
 {
     if (w < 1.f || h < 1.f)
         return;
+    const uint32_t *art =
+        g_ac_headers[design > 0 && design < MD_BANNER_DESIGN_COUNT ? design : MD_BANNER_PALM];
     const int iw = (int)(w + 0.5f), ih = (int)(h + 0.5f);
     for (int j = 0; j < ih; j++)
     {
@@ -1257,10 +1269,10 @@ static void md_banner(uint16_t *cv, float x, float y, float w, float h)
                 sx = (float)(AC_HDR_W - 1);
             const int x0 = (int)sx, x1 = x0 + 1 < AC_HDR_W ? x0 + 1 : x0;
             const float fx = sx - (float)x0;
-            const uint32_t p00 = g_ac_header[(size_t)y0 * AC_HDR_W + x0];
-            const uint32_t p10 = g_ac_header[(size_t)y0 * AC_HDR_W + x1];
-            const uint32_t p01 = g_ac_header[(size_t)y1 * AC_HDR_W + x0];
-            const uint32_t p11 = g_ac_header[(size_t)y1 * AC_HDR_W + x1];
+            const uint32_t p00 = art[(size_t)y0 * AC_HDR_W + x0];
+            const uint32_t p10 = art[(size_t)y0 * AC_HDR_W + x1];
+            const uint32_t p01 = art[(size_t)y1 * AC_HDR_W + x0];
+            const uint32_t p11 = art[(size_t)y1 * AC_HDR_W + x1];
             float rgb[3];
             for (int k = 0; k < 3; k++)
             {
@@ -2179,7 +2191,7 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
     g_md_scale = 1.f;
     const bool banner_image = th.header != 0;
     if (banner_image)
-        md_banner(cv, x0, top, panel_w, header_h);
+        md_banner(cv, x0, top, panel_w, header_h, th.banner_design);
     else
         md_fill_hgrad(cv, x0, top, panel_w, header_h, accent, nav);
     if (banner_image && th.banner_tint > 0 && th.banner_tint <= MD_COLOR_COUNT)

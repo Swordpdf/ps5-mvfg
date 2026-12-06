@@ -46,7 +46,8 @@ static const mt_key MT_KEYS[] = {
     {"lay_size", IT_LAY_SIZE}, {"lay_rows", IT_LAY_ROWS}, {"lay_row_h", IT_LAY_ROW_H}, {"lay_head_h", IT_LAY_HEAD_H},
     {"lay_strip_h", IT_LAY_STRIP_H}, {"lay_pad", IT_LAY_PAD},
     {"banner_title_align", IT_BANNER_TITLE_ALIGN}, {"banner_sub_align", IT_BANNER_SUB_ALIGN},
-    {"banner_sub", IT_BANNER_SUB}, {"banner_glow", IT_BANNER_GLOW}, {"banner_glow_col", IT_BANNER_GLOWCOL},
+    {"banner_sub", IT_BANNER_SUB}, {"banner_design", IT_BANNER_DESIGN},
+    {"banner_glow", IT_BANNER_GLOW}, {"banner_glow_col", IT_BANNER_GLOWCOL},
     {"banner_anim_title", IT_BANNER_ANIM_TITLE}, {"banner_anim_sub", IT_BANNER_ANIM_SUB},
     {"banner_accent_anim", IT_BANNER_ACCENT_ANIM}, {"banner_accent_col", IT_BANNER_ACCENT_COLOUR},
     {"banner_tint", IT_BANNER_TINT}, {"banner_darken", IT_BANNER_DARKEN},
@@ -109,6 +110,7 @@ static void mt_defaults(int16_t *v)
     v[IT_LAY_HEAD_H] = MD_LAY_DEF_HEAD_H;
     v[IT_LAY_STRIP_H] = MD_LAY_DEF_STRIP_H;
     v[IT_LAY_PAD] = MD_LAY_DEF_PAD;
+    v[IT_BANNER_DESIGN] = MD_BANNER_PALM;
     v[IT_BANNER_TITLE_ALIGN] = 1; /* CENTER */
     v[IT_BANNER_SUB_ALIGN] = 1;   /* CENTER */
     v[IT_BANNER_SUB] = 0;         /* ON */
@@ -300,6 +302,11 @@ static void mt_parse(const char *buf, int16_t *v, char *name, size_t ncap, int *
         else if (id == IT_BANNER_ANIM_TITLE || id == IT_BANNER_ANIM_SUB)
         {
             if (x < 0 || x >= MD_ANIM_COUNT)
+                continue;
+        }
+        else if (id == IT_BANNER_DESIGN)
+        {
+            if (x < 0 || x >= MD_BANNER_DESIGN_COUNT)
                 continue;
         }
         else if (id == IT_BANNER_ACCENT_ANIM)
@@ -641,6 +648,7 @@ static md_theme mt_theme(void)
     t.layout.header_h = (float)g_ival[IT_LAY_HEAD_H] / MD_LAY_DIV;
     t.layout.strip_h = (float)g_ival[IT_LAY_STRIP_H] / MD_LAY_DIV;
     t.layout.pad = (float)g_ival[IT_LAY_PAD] / MD_LAY_DIV;
+    t.banner_design = g_ival[IT_BANNER_DESIGN];
     t.banner_title_align = g_ival[IT_BANNER_TITLE_ALIGN];
     t.banner_sub_align = g_ival[IT_BANNER_SUB_ALIGN];
     t.banner_subtitle = g_ival[IT_BANNER_SUB] == 0;
@@ -717,6 +725,7 @@ static void mt_layout_reset_sizes(void)
 static void mt_banner_reset(void)
 {
     g_ival[IT_HEADER] = 0;
+    g_ival[IT_BANNER_DESIGN] = MD_BANNER_PALM;
     g_ival[IT_BANNER_TITLE_ALIGN] = 1;
     g_ival[IT_BANNER_SUB_ALIGN] = 1;
     g_ival[IT_BANNER_SUB] = 0;
@@ -885,8 +894,11 @@ static void mt_build_pages(void)
     for (int k = 0; k < MD_COLOR_COUNT && k + 1 < MD_MAX_VALS; k++)
         glow_names[k + 1] = MD_COLORS[k].name;
     static const char *const ACCENT_DIRS[MD_ACCENT_COUNT] = {"LEFT→RIGHT", "RIGHT→LEFT", "OFF"};
+    static const char *const DESIGNS[MD_BANNER_DESIGN_COUNT] = {"PALM", "VICE"};
     int bq = 0;
     row(10, bq++, IT_HEADER, 2, MD_IT[IT_HEADER].vals, MD_IT[IT_HEADER].help);
+    if (g_ival[IT_HEADER] == 0)
+        row(10, bq++, IT_BANNER_DESIGN, MD_BANNER_DESIGN_COUNT, DESIGNS, MD_IT[IT_BANNER_DESIGN].help);
     row(10, bq++, IT_BANNER_TITLE_ALIGN, 3, ALIGN, MD_IT[IT_BANNER_TITLE_ALIGN].help);
     row(10, bq++, IT_BANNER_SUB_ALIGN, 3, ALIGN, MD_IT[IT_BANNER_SUB_ALIGN].help);
     row(10, bq++, IT_BANNER_SUB, 2, ONOFF, MD_IT[IT_BANNER_SUB].help);

@@ -819,6 +819,7 @@ static bool menu_reset_value(int id)
     case IT_BANNER_SUB: return set(0);
     case IT_BANNER_GLOW: return set(0);
     case IT_BANNER_GLOWCOL: return set(0);
+    case IT_BANNER_DESIGN: return set(MD_BANNER_PALM);
     case IT_BANNER_ANIM_TITLE: return set(MD_ANIM_OFF);
     case IT_BANNER_ANIM_SUB: return set(MD_ANIM_OFF);
     case IT_BANNER_ACCENT_ANIM: return set(MD_ACCENT_OFF);
