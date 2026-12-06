@@ -1028,13 +1028,14 @@ void main()
  * filtered reads, q and 10.5 px away on the diagonals (a 23 x 23 px patch: the road's grain averages out, an edge of
  * light keeps its place within ~20 px). 8-bit buffers only (a filtered read of packed 10-bit words is garbage). */
 float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
-float lum5(sampler2D s, vec2 q, vec2 fsz)
+vec3 rgb5(sampler2D s, vec2 q, vec2 fsz)
 {
     vec3 a = textureLod(s, q / fsz, 0.0).rgb;
     for (int k = 0; k < 4; ++k)
         a += textureLod(s, (q + vec2((k & 1) == 0 ? 10.5 : -10.5, k < 2 ? 10.5 : -10.5)) / fsz, 0.0).rgb;
-    return luma(a) * 51.0;
+    return a * 51.0;
 }
+float lum5(sampler2D s, vec2 q, vec2 fsz) { return luma(rgb5(s, q, fsz)); }
 /* 1: the two are the same lighting; 0: clearly not. In 8-bit levels with a floor, not a ratio alone: in the deep
  * shadow under the car two patches of the same dark road, 12 and 16, are a third apart and counted as different
  * (on the console the rule stood back exactly there) */
@@ -1591,12 +1592,15 @@ void main()
     }
     else if (sl && flat5 && !hudBoth)
     {
-        const float sA0 = lum5(frameA, c, fsz), sB0 = lum5(frameB, c, fsz);
+        const vec3 vA0 = rgb5(frameA, c, fsz), vB0 = rgb5(frameB, c, fsz);
+        const float sA0 = luma(vA0), sB0 = luma(vB0);
         /* the place's own change of light between A and B: every test below is against it, so a shadow whose edge
          * shifts a few pixels with the chase camera still counts as staying put (asking for the same light
          * within 10 % stood back along the shadow's edge at speed) */
         const float L0 = mix(sA0, sB0, pc.t), e0 = abs(sA0 - sB0);
-        const float sA = visA ? lum5(frameA, qA, fsz) : L0, sB = visB ? lum5(frameB, qB, fsz) : L0;
+        const vec3 V0 = mix(vA0, vB0, pc.t);
+        const vec3 vA = visA ? rgb5(frameA, qA, fsz) : V0, vB = visB ? rgb5(frameB, qB, fsz) : V0;
+        const float sA = luma(vA), sB = luma(vB);
         /* the place itself: its own pixel's light (the two real frames' mean), and whether its light stays put */
         /* (stays put: by the patch. Pixel against pixel, the road's own grain is over 2x apart in one pixel in
          * a few, and the rule skipped exactly those - the carried shadow's edge came out as a dotted line) */
@@ -1665,7 +1669,11 @@ void main()
              * ~1.8x and leaves the pixel near the place's patch; past it (sunlit road from the deep shadow under the
              * car: 6x and more, and its noise with it) the nearer real frame. */
             const float rr = (L0 + 8.0) / (mix(sB, sA, pick) + 8.0);
-            const vec3 cand = mix(cB.rgb, cA.rgb, pick) * rr;
+            /* channel by channel, each within 1.6x of the brightness factor: what stays put on the screen may be a
+             * colour as well as a shade (the red veil of low health, a vignette, a shadow lit blue by the sky), and
+             * one factor for the three channels left the sample's own tint there - a vivid red block where the veil
+             * is strongest, a washed-out one beside it */
+            const vec3 cand = mix(cB.rgb, cA.rgb, pick) * clamp((V0 + 8.0) / (mix(vB, vA, pick) + 8.0), rr / 1.6, rr * 1.6);
             /* (bit 17, in the exit band only - elsewhere, seen from the front, the whole road has one sample and
              * a stone on it was drawn twice: with one sample only, the real frame from 1.12-1.3x already. A patch on the carried
              * shadow's edge is half lit, the factor it gives is wrong for every pixel of it - a pale line outside
@@ -1686,7 +1694,13 @@ void main()
          * sample lit like the place is the one to show. A lane mark is lit alike in both samples: untouched. */
         if (visA && visB)
         {
-            const float pa = luma(cA.rgb), pb = luma(cB.rgb), kp = lit_far(pa, pb) * same0;
+            /* (the place's light stays put by its patch, or by its own pixel: the same within 1.3x in A and B.
+             * Along a shadow's edge that shifts a few pixels with the chase camera the patch changes between
+             * the two frames, the rules stood back there, and the sunlit sample showed through: a pale line a
+             * few pixels inside the edge, the edge itself reading as a dark rim - rear view at town speed) */
+            const float pr0 = (luma(a0.rgb) + 8.0) / (luma(b0.rgb) + 8.0);
+            const float pa = luma(cA.rgb), pb = luma(cB.rgb),
+                        kp = lit_far(pa, pb) * max(same0, 1.0 - smoothstep(1.3, 1.7, max(pr0, 1.0 / pr0)));
             if (kp > 0.0)
             {
                 /* and where even that one is lit far from the place (both samples are something else -
