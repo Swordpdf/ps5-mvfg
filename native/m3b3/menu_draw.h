@@ -89,6 +89,8 @@ enum
     IT_PROGFX,   /* upscaling, a Pro (PSSR or, since V0.10 TEST 5I, GAME TAA): the base PS5's graphics preset (the default) or
                   * the Pro's own (/data/ps5-fg/switches/patch-ps5-preset-off: native/one/patches.inc leaves "ps5-preset" out,
                   * or the same 22 places of "ps5-preset-taa"; next launch) */
+    IT_OBJSHADOWS, /* game patches: Fix object shadows - the game's hidden Soft Shadows and Deep Surface Quality at Low
+                    * (/data/ps5-fg/switches/patch-objshadows; native/one/patches.inc, next launch) */
     IT_COUNT
 };
 /* the rows' values (a row's last name, past the ones a press steps through, is shown only: switches set by hand that
@@ -199,7 +201,7 @@ static const char *const MD_UPS_STUCK_HELP =
 static const char *const MD_RENDER_OFF_HELP =
     "Upscaler OFF: the game renders as it launched. Pick\nGAME TAA above to change the render resolution.";
 #define MD_PAGES 5     /* 0 main, 1 tuning, 2 game patches, 3 your XML patches, 4 upscaling */
-#define MD_MAX_ITEMS 9 /* rows on a page, at most (game patches) */
+#define MD_MAX_ITEMS 10 /* rows on a page, at most (game patches) */
 #define MD_MAX_VALS 16
 struct md_item
 {
@@ -269,6 +271,8 @@ static const md_item MD_IT[IT_COUNT] = {
     {"▤", "Frame time graph", 2, {"OFF", "ON"},
      "The time between frames on screen, live, in the stats\noverlay’s place. A spike is a stutter. Applies at once."},
     {"◈", "Graphics", 2, {"PS5", "PS5 PRO"}, ""}, /* help: MD_PROGFX_HELP (md_page_set) */
+    {"▤", "Fix object shadows", 2, {"OFF", "ON"},
+     "Cleaner shadows, less grain: the game’s hidden Soft\nShadows and Deep Surface at Low. Next launch."},
 };
 /* the Graphics row (a Pro): [the value], with PSSR / with GAME TAA (V0.10 TEST 5I, owner: "we should also allow pro
  * graphics when on taa": the TAA patch without the PS5 preset's 22 places, native/one/patches.inc gp_pro_taa_skip) */
@@ -423,7 +427,7 @@ static void md_build_pages(const md_state &s)
      * picks the render live - live changes only go down from the launch size, so a lower launch only took sizes
      * away. /data/ps5-fg/switches/profile-balanced / -fast / -perf set by hand still work (patches.inc); the menu clears them
      * when it writes the settings. */
-    static const int PATCHES[] = {IT_OVERLAY, IT_BLUR, IT_LIGHTGFX, IT_SKIPINTRO, IT_WEATHER, IT_WSTORY, IT_FOV, IT_AUTO, IT_XML};
+    static const int PATCHES[] = {IT_OVERLAY, IT_BLUR, IT_LIGHTGFX, IT_OBJSHADOWS, IT_SKIPINTRO, IT_WEATHER, IT_WSTORY, IT_FOV, IT_AUTO, IT_XML};
     const int npatches = (int)(sizeof(PATCHES) / sizeof(PATCHES[0]));
     const int gen = s.v[IT_GEN];
     int tuning[MD_MAX_ITEMS], n = 0;
@@ -931,12 +935,12 @@ static void md_render_classic(uint16_t *cv, const md_view &v)
     }
     md_hline(cv, MD_INSET + 252, 1.2f, L - 10, MD_W - L + 10, MD_WHITE, 0.7f, true);
 
-    /* the rows (nine fit at 71 px a row, eight at 80, seven at 90, six at the mock-up's 98) */
+    /* the rows (ten fit at 64 px a row, nine at 71, eight at 80, seven at 90, six at the mock-up's 98) */
     int count = 0;
     const md_item *items = md_page_items(v.page, &count);
     if (count > MD_MAX_ITEMS)
         count = MD_MAX_ITEMS;
-    const float row_h = count > 8 ? 71.f : count > 7 ? 80.f : count > 6 ? 90.f : (float)MD_ROW_H;
+    const float row_h = count > 9 ? 64.f : count > 8 ? 71.f : count > 7 ? 80.f : count > 6 ? 90.f : (float)MD_ROW_H;
     for (int i = 0; i < count; i++)
     {
         const md_item &it = items[i];

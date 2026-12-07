@@ -1079,6 +1079,7 @@ static void menu_read_switches(void)
     g_ival[IT_SKIPINTRO] = flag_on("patch-skipintro") ? 1 : 0;
     g_ival[IT_WEATHER] = flag_on("patch-weather") ? 1 : 0;
     g_ival[IT_WSTORY] = flag_on("patch-weather-story") ? 1 : 0;
+    g_ival[IT_OBJSHADOWS] = flag_on("patch-objshadows") ? 1 : 0;
     g_ival[IT_LIGHTGFX] = flag_on("patch-lightgfx-off") ? LGFX_OFF : flag_on("patch-lightgfx") ? LGFX_ON : LGFX_AUTO;
     g_ival[IT_FOV] = flag_on("patch-fov-140")   ? 4
                      : flag_on("patch-fov-130") ? 3
@@ -1179,6 +1180,7 @@ static void menu_write_switches(void)
     flag_set("patch-skipintro", g_ival[IT_SKIPINTRO] == 1);
     flag_set("patch-weather", g_ival[IT_WEATHER] == 1);
     flag_set("patch-weather-story", g_ival[IT_WSTORY] == 1);
+    flag_set("patch-objshadows", g_ival[IT_OBJSHADOWS] == 1);
     flag_set("patch-lightgfx", g_ival[IT_LIGHTGFX] == LGFX_ON); /* AUTO: neither (the payload decides by the model) */
     flag_set("patch-lightgfx-off", g_ival[IT_LIGHTGFX] == LGFX_OFF);
     flag_set("patch-fov-110", g_ival[IT_FOV] == 1); /* one at a time (native/one/patches.inc gp_is_fov) */
