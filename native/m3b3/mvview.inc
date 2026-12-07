@@ -464,29 +464,9 @@ static void mvview_init(VkDevice device, VmaAllocator allocator)
     g_mv_views[2] = mv_dummy_view(device, allocator, VK_FORMAT_R16G16B16A16_SFLOAT);
     if (!g_mv_views[0] || !g_mv_views[1] || !g_mv_views[2])
         return;
-    VkBuffer buffer = VK_NULL_HANDLE;
-    {
-        VkBufferCreateInfo bci = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
-        bci.size = MV_BYTES;
-        bci.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
-        VmaAllocationCreateInfo aci = {};
-        aci.usage = VMA_MEMORY_USAGE_CPU_TO_GPU;
-        aci.flags = VMA_ALLOCATION_CREATE_MAPPED_BIT;
-        VmaAllocation alloc = VK_NULL_HANDLE;
-        VmaAllocationInfo info = {};
-        r = vmaCreateBuffer(allocator, &bci, &aci, &buffer, &alloc, &info);
-        g_mv_mapped = info.pMappedData;
-        flog(L, "mvview: buffer %zu bytes -> %d, mapped %p\n", MV_BYTES, (int)r, g_mv_mapped);
-        if (r != VK_SUCCESS || !g_mv_mapped)
-            return;
-        /* item 45's all-zero first capture: this memory is CPU-cached (type 12) and may still hold DIRTY lines from an
-         * earlier use of the pool; the save's flush after the GPU write then wrote those stale bytes back over the
-         * GPU's. Clean them out now, before the GPU ever writes here (after this the CPU only reads the buffer, so its
-         * lines stay clean and the save's flush only invalidates). */
-        const uint64_t f0 = tsc();
-        ps5vk_flush_cpu_cache(g_mv_mapped, MV_BYTES);
-        flog(L, "mvview: buffer's CPU cache lines flushed once (%llu us)\n", (unsigned long long)(TSC_NS(f0, tsc()) / 1000ull));
-    }
+    /* car-edges r5: the capture buffer (MV_BYTES, 14.7 MB) is no longer made here - it was held all session although only
+     * mv-capture / ui-capture use it; each of their arms carves it from the staging arena (mvcalib.inc stg_get,
+     * mv_buf_arm below) and it is handed back when the captures are saved. */
     {
         VkDescriptorPoolSize ps[2] = {{VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 3}, {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1}};
         VkDescriptorPoolCreateInfo ci = {VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
@@ -519,14 +499,7 @@ static void mvview_init(VkDevice device, VmaAllocator allocator)
             w[i].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
             w[i].pImageInfo = &ii[i];
         }
-        VkDescriptorBufferInfo dbi = {buffer, 0, MV_BYTES};
-        w[3].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        w[3].dstSet = g_mv_set;
-        w[3].dstBinding = 3;
-        w[3].descriptorCount = 1;
-        w[3].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-        w[3].pBufferInfo = &dbi;
-        vkUpdateDescriptorSets(device, 4, w, 0, nullptr);
+        vkUpdateDescriptorSets(device, 3, w, 0, nullptr); /* binding 3 (the buffer): at each arm, mv_buf_arm */
     }
     if (!mv_install_hook())
         return;
@@ -539,12 +512,53 @@ static void mvview_init(VkDevice device, VmaAllocator allocator)
 }
 
 
+/* car-edges r5: the capture buffer from the staging arena, for one arm (the worker thread) */
+static bool mv_buf_arm(void)
+{
+    if (!stg_get(STG_MVCAP, MV_BYTES))
+    {
+        flog("/data/ps5-fg/logs/ps5-worker.txt", "mvview: no capture buffer - not armed\n");
+        return false;
+    }
+    g_mv_mapped = g_stg;
+    /* item 45's rule: no DIRTY CPU lines (the arena may hold another capture's bytes) before the GPU writes here; after
+     * this the CPU only reads the buffer */
+    ps5vk_flush_cpu_cache(g_mv_mapped, MV_BYTES);
+    VkDescriptorBufferInfo dbi = {g_stg_buf, 0, MV_BYTES};
+    VkWriteDescriptorSet w = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+    w.dstSet = g_mv_set;
+    w.dstBinding = 3;
+    w.descriptorCount = 1;
+    w.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+    w.pBufferInfo = &dbi;
+    vkUpdateDescriptorSets(g_cal_device, 1, &w, 0, nullptr);
+    return true;
+}
+
 /* with the live switches (twice a second) */
 static bool g_mv_arm_pending = false; /* the worker takes the misses baseline at its next look (it sees the counter) */
 static void mvview_poll(void)
 {
+    {
+        /* car-edges r5: the capture buffer handed back half a second after the captures are done */
+        static uint64_t idle_t0 = 0;
+        if (g_stg_owner == STG_MVCAP && __atomic_load_n(&g_mv_left, __ATOMIC_ACQUIRE) <= 0 &&
+            __atomic_load_n(&g_mv_state, __ATOMIC_ACQUIRE) == MV_IDLE)
+        {
+            if (idle_t0 == 0)
+                idle_t0 = tsc();
+            else if (TSC_NS(idle_t0, tsc()) >= 500000000ull)
+            {
+                g_mv_mapped = nullptr;
+                stg_put(STG_MVCAP, "the mv/ui capture");
+                idle_t0 = 0;
+            }
+        }
+        else
+            idle_t0 = 0;
+    }
     const bool want = sw_on("/data/ps5-fg/switches/mv-capture");
-    if (want && !g_mv_flag_seen && g_mv_ready)
+    if (want && !g_mv_flag_seen && g_mv_ready && mv_buf_arm())
     {
         int fd = open("/data/ps5-fg/captures/ps5-mv-index.txt", O_WRONLY | O_CREAT | O_TRUNC, 0777);
         if (fd >= 0)
@@ -566,7 +580,7 @@ static void mvview_poll(void)
     /* the UI-layer capture: consecutive frames, with the real frames captured alongside */
     const bool ui_want = sw_on("/data/ps5-fg/switches/ui-capture"); /* the cached switch (no /data I/O on the worker) */
     if (ui_want && !g_mv_ui_flag_seen && g_mv_ready && __atomic_load_n(&g_mv_left, __ATOMIC_ACQUIRE) == 0 &&
-        __atomic_load_n(&g_mv_state, __ATOMIC_ACQUIRE) == MV_IDLE)
+        __atomic_load_n(&g_mv_state, __ATOMIC_ACQUIRE) == MV_IDLE && mv_buf_arm())
     {
         FILE *const f = fopen("/data/ps5-fg/switches/uidesc.txt", "r");
         if (f)
