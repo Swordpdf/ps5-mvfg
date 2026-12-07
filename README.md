@@ -25,7 +25,7 @@ under the GPL-3.0.
 | ✦ **A clean picture where it counts** | The HUD and menus come from the real frame through exact masks of the game's own UI layer. The character guard keeps the player free of ghosting, and menus, pauses and camera cuts show real frames. |
 | ☰ **An in-game menu** | **L1 + R1 + touchpad.** Presets, modes, sharpening and colour, upscaling and game patches, all while you play. |
 | ▦ **Upscaling under your control** | On a Pro: PSSR at 35 % or the game's own TAA. Output 1440p or 4K, render 1440p / 1080p / 720p changed live, and texture detail that follows the render. |
-| ⚙ **Game patches built in** | Frame rate and 120 Hz output, motion blur off, skip intro logos, the story-mode seasons or dynamic weather, field of view and the close-game fix, plus your own PS Patch System XML patches. No PS Patch System needed. |
+| ⚙ **Game patches built in** | Frame rate and 120 Hz output, motion blur off, lighter shadows (more GPU time for frame generation), skip intro logos, the story-mode seasons or dynamic weather, field of view and the close-game fix, plus your own PS Patch System XML patches. No PS Patch System needed. |
 | ★ **One file, any firmware** | One ELF for PS5 and PS5 Pro. A resident auto-launcher arms every launch, and a firmware without its own row runs the generic recipe. |
 | ▤ **Stats overlay** | Real and total fps, CPU and GPU temperature, CPU use, GPU clock, fan and APU power. |
 
@@ -56,7 +56,7 @@ Every change is saved at once and kept for the next launch.
 | **Main** | Preset (`AUTO` / `QUALITY` (Pro) / `BALANCED` / `PERFORMANCE` / yours), Mode (`40→120`, `60→120`, `30→60`, `UNLOCKED`, `OFF`), Generator, Sharpness, Color & contrast |
 | **Tuning** | HUD, UI masks, Scene changes, Character guard, LSFG flow scale, LSFG in HDR, Anti-Lag, Save as preset |
 | **Upscaling** | Upscaler, Output (1440p / 4K), Render resolution, Texture detail, Keep after restart |
-| **Game patches** | Overlay, Motion blur, Skip intro logos, Dynamic weather, Story Mode Weather Fix, Field of view, Auto-launch, Your XML patches |
+| **Game patches** | Overlay, Motion blur, Lighter shadows (`AUTO` / `ON` / `OFF`), Skip intro logos, Dynamic weather, Story Mode Weather Fix, Field of view, Auto-launch, Your XML patches |
 
 A small banner in the top-right corner says when frame generation starts and when a resolution change is applied.
 
@@ -132,6 +132,9 @@ the payload writes is checked against the game's own bytes first and skipped if 
 - **Your own XML patches:** PS Patch System XML files in `/data/ps5-fg/patches/` (and the PS Patch System's own
   file) show up on the menu's **Your XML patches** page. An entry is applied whole or not at all, and never over the
   mod's own code.
+- **FM radio mod:** [mastersword64](https://github.com/mastersword64)'s in-game radio shows its panel and
+  now-playing widget through this build, and its controls work (the game gets no buttons while its panel is open). On
+  when the radio's own folder is in `/data` at game start (it makes it on its first run): about 10 MiB more memory.
 - **Something wrong?** Close the game and send `/data/ps5-fg/report.zip` with your console, firmware and mode. It holds
   the session's logs and your settings, nothing else.
 
@@ -141,6 +144,7 @@ the payload writes is checked against the game's own bytes first and skipped if 
 |---|---|---|
 | Frame rate, 120 Hz output | The game's frame step for 40, 60 or unlocked, and 120 Hz output (the Mode row) | illusionyy (the 120 Hz call) |
 | Motion blur off | No blur smearing what frame generation interpolates | leomars32012-cyber, Lilpez |
+| Lighter shadows | Simpler shadows and fog (volumetrics): GPU time for frame generation. `AUTO`: on by itself on a base PS5, off on a Pro; next launch | Lilpez (LPZ Framegen), Roospi22 |
 | Skip intro logos | Straight to the title screen | ZiZc3 |
 | Dynamic weather | Rain, clouds and storms again: the weather picks from all 181 of the game's cycles (experimental) | HSgod, arctco |
 | Story Mode Weather Fix | The season follows the story chapter (winter, spring, summer, autumn) instead of winter all game; one weather patch at a time | ZiZc3, TaPiOn-, idarius |
@@ -213,13 +217,18 @@ This project is built on its contributors' work. Thank you:
 - **[@unsuns06](https://github.com/unsuns06)**: base PS5 on 5.50 and the vblank fit (#100).
 - **[@iliyanpetevpetrov](https://github.com/iliyanpetevpetrov)**: firmware 13.40 and waiting for the hook's result
   (#130).
+- **[@Aznracer](https://github.com/Aznracer)**: 13.60 Pro tuning and packed HDR on 13.60 (#34); FSR3 on the 13.60 Pro
+  in HDR (#145): MOTION's shadow hold in FSR3, the re-light around the car, the road behind the car at speed, the
+  phone and vehicle stats panels, the compass bar and subtitles, and the SW HDR resolve built only when needed.
 - **[@JMUtechnologies](https://github.com/JMUtechnologies)** (4.50, #53), **[@Alez36](https://github.com/Alez36)**
-  (base PS5 13.60 report, #56), **[@Dreh42](https://github.com/Dreh42)** (base PS5 13.60 memory findings, #5),
-  **[@emrankha97](https://github.com/emrankha97)** (13.60 Pro with PSSR, #33) and
-  **[@Aznracer](https://github.com/Aznracer)** (13.60 Pro tuning and packed HDR on 13.60, #34).
+  (base PS5 13.60 report, #56), **[@Dreh42](https://github.com/Dreh42)** (base PS5 13.60 memory findings, #5) and
+  **[@emrankha97](https://github.com/emrankha97)** (13.60 Pro with PSSR, #33).
 - **[@Lilpez](https://github.com/Lilpez)** ([LPZ Framegen](https://github.com/Lilpez/LPZ-Framegen), GPL-3.0): the
-  motion-blur-off patch as applied there, the launch-time GPU-memory cut and its base PS5 13.60 results, the Guard
-  method behind the character guard, and ideas this project adopted (launcher, crash fallback, in-game menu).
+  motion-blur-off patch as applied there, the "Lighter shadows" patch sites (its GFX_FIX), the launch-time GPU-memory
+  cut and its base PS5 13.60 results, the Guard method behind the character guard, and ideas this project adopted
+  (launcher, crash fallback, in-game menu).
+- **[@Roospi22](https://github.com/Roospi22)**: the "Lighter shadows and volumetrics" game patch, on by itself on a
+  base PS5 (#170, from LPZ Framegen's GFX_FIX).
 - **[@ZiZc3](https://github.com/ZiZc3)** ([VI-Patch](https://github.com/ZiZc3/VI-Patch), GPL-3.0): the "Skip intro
   logos" patch, the "Field of view" code (VI-Patch's view cave) and the "Story Mode Weather Fix" (VI-Patch's Weather
   fix 3.3 with TaPiOn-'s chapter findings and idarius), their bytes as VI-Patch publishes them.
@@ -230,6 +239,8 @@ This project is built on its contributors' work. Thank you:
 - **[@Eizovoid](https://github.com/Eizovoid)**: the "Close game fix" patch.
 - **[@leomars32012-cyber](https://github.com/leomars32012-cyber)**: the game-patch sites for motion blur (no code
   included).
+- **[@mastersword64](https://github.com/mastersword64)** (FM radio mod, GPL-3.0): the shared block its overlay and
+  pad go through, in its layout (no code included).
 - **[@X1NONs](https://github.com/X1NONs)** ([PrefBar](https://github.com/X1NONs/PrefBar), GPL-3.0): how the stats
   overlay reads the console's sensors (no code included).
 - **Tombons** (Discord): the base PS5 L3 + R3 findings behind the automatic fix there.

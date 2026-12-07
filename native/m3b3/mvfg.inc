@@ -60,6 +60,8 @@
 #define FG_TAG_UISTAT 64 /* 64..223: its brightness sums, 5 floats per invocation (HDR's check) */
 #define FG_TAG_MVC 224 /* 224..226: #153's 3-slot motion-corruption counters (PASS 0 / fi_mv_prep) - its 24..26 are
                        * UI motion's on main */
+#define FG_TAG_STATS 227 /* TEST 5S (PR #145): pass 7's sixth grid, the vehicle stats panel's votes (FSR3 only); cleared by
+                          * pass 7 half 0 with 4..8; read by fi_resolve.comp */
 
 struct fg_push
 {
@@ -75,7 +77,8 @@ struct fg_push
 static volatile bool g_fg_hud_mask = true;
 /* The HUD boxes only while the minimap / compass is seen on screen (#27's check): the default again since the owner's
  * test of main with #92 (2026-11-30, Pro 13.00 SDR: DETECT judged best). /data/ps5-fg/switches/hudalways (live) keeps them always
- * on with the minimap's full rectangle (the earlier default: one test saw #27's check miss the minimap in a moving
+ * on with the minimap's own panel shape (TEST 5N; before: the full 40..720 x 1720..2150 rectangle, which held a box of the
+ * road at the game's rate; the earlier default: one test saw #27's check miss the minimap in a moving
  * scene). The old opt-in /data/ps5-fg/switches/huddetect now means the default. */
 static volatile bool g_fg_hud_always = false;
 /* the extra HUD rectangles (mvfg.comp, hud_mask bit 2): status bars, money, vehicle-name popup. On unless
@@ -212,6 +215,21 @@ static volatile bool g_fg_no_fillfix = false;
 /* /data/ps5-fg/switches/notemporal: without the temporal check (mvfg.comp r17, hud_mask bit 20 - it was bit 15, which is
  * also ARC_HUD, #153's FSR3-only HUD rules, then bit 16, which TEST 5J's shadow edge took) */
 static volatile bool g_fg_no_temporal = false;
+/* /data/ps5-fg/switches/noexitfix: without TEST 5O's exit-band fix (mvfg.comp, hud_mask bit 21): the band at the
+ * screen's edge whose B sample is off the screen - at speed the bottom of the screen - takes the scattered texel's vector
+ * again, the seam's depth, and r5 / fill_fix (2) against this frame's motion */
+static volatile bool g_fg_no_exitfix = false;
+/* /data/ps5-fg/switches/exitdebug: TEST 5O's exit band tinted by the rule that drew it (mvfg.comp, hud_mask bit 22) */
+static volatile bool g_fg_exit_debug = false;
+/* /data/ps5-fg/switches/noedgetol: TEST 5Q2's edge tolerance for B's sample off (mvfg.comp, hud_mask bit 24; FSR3: fsr3.inc, flags bit 24) */
+static volatile bool g_fg_no_edgetol = false;
+/* /data/ps5-fg/switches/noseamfeather: TEST 5Q3/5Q5's exit-band seam off - feather and brightness match (mvfg.comp, hud_mask bit 25; FSR3: flags bit 25) */
+static volatile bool g_fg_no_seamfeather = false;
+/* /data/ps5-fg/switches/nobandgain: TEST 5Q5's exit-band brightness match alone off (mvfg.comp, hud_mask bit 26; FSR3: flags bit 26) */
+static volatile bool g_fg_no_bandgain = false;
+/* /data/ps5-fg/switches/nominimapring: r17/r18 skip nearhud's whole bottom-left corner again (x < 850, y > 1600), not only the
+ * minimap panel and 40 px around it (car-edges: a box beside the minimap at speed; mvfg.comp, hud_mask bit 27) */
+static volatile bool g_fg_no_minimapring = false;
 /* /data/ps5-fg/switches/noshadowhold: without r18, the same check where one sample alone is visible (the chase camera's
  * shadow under the bumper; mvfg.comp, hud_mask bit 17) - its round 2 (the 4-tap means, the UI-over rule left out where
  * r17 / r18 held the pixel) included */
@@ -329,6 +347,11 @@ static uint64_t g_fg_uim_none = 0;
  * the last one there (unless /data/ps5-fg/switches/uidesc.txt names one). */
 #define UIM_SEARCH_AFTER 120u /* ~3 s of generated blocks */
 #define UIM_SEARCHES 3
+/* TEST 5N: the chain scan (dcbprobe.inc uiauto_*, ~0.2-0.3 ms on one flip) again every 20 polls (~10 s), not once a
+ * session: whatever made the game remake its images - our Upscaling rows, its own reset, a 120 Hz or HDR change - the
+ * layer in use is checked against the one its UI compose draw reads, and a move is followed (the masks off meanwhile,
+ * as for the first find). Before, only our own upscaler's resets (g_ul_resets_done) looked again. */
+#define UIM_RESCAN_POLLS 20u
 static volatile bool g_fg_uim_search_want = false;
 static volatile bool g_fg_uim_newlayer = false; /* the worker took another layer: the present thread starts its streaks over */
 static uint32_t g_fg_uim_fail_run = 0;          /* present thread: checks in a row that did not agree */
@@ -355,28 +378,39 @@ static uint8_t uim_okmodes(uint64_t base)
             m |= g_fg_uim_okmode[i];
     return m;
 }
-/* present thread: a check that did not agree (too little UI, or disagreeing). Masks off: after UIM_SEARCH_AFTER in a
- * row, ask the worker to look for the game's UI layer. Masks on from FG_UIMASK_OK_FILE and not confirmed this session:
- * after UIM_SEARCH_AFTER in a row, back to the HUD rules until a check agrees - a remembered layer that is not the UI
- * this launch (PSSR switched, another setup) and holds no opaque UI would never disagree, and the masks would stay on
- * empty with the HUD rules off. */
+/* present thread: a check that did not agree (too little UI, or disagreeing), UIM_SEARCH_AFTER in a row:
+ *  - the layer in use is the one the game's own draws read (g_fg_uim_layer_found: the chain scan, every
+ *    UIM_RESCAN_POLLS, or a search named it since the last reset): nothing. "Too little UI" is the HUD hidden - a
+ *    cutscene, the phone, a menu, the world still loading - and says nothing against the layer; only checks that
+ *    disagree (3 in a row, mvfg_after_chain) turn it off.
+ *  - not named yet: ask the worker to look (at most UIM_SEARCHES a session) - a remembered layer that is not the UI
+ *    this launch (PSSR switched, another setup) holds no opaque UI and never disagrees;
+ *  - not named, the searches used up, masks on from FG_UIMASK_OK_FILE and not confirmed this session: back to the HUD
+ *    rules until a check agrees, as before.
+ * TEST 5N (tester Chris, 2026-12-06: "the UI seems to peel away the faster I drive ... all settings end in the same";
+ * the owner: the UI mask breaks after a resolution or 120 Hz change until SHOW -> ON): before, 120 checks of too little
+ * UI turned the remembered masks off whatever the layer - in nearly every session we have a log of (v0.10 TEST 3 on the
+ * Pro: 2555 of 2555 checks too little, the masks off all session; after a render change on v0.9 TEST 7: off for 2900
+ * blocks) - and with them off the HUD rules held the minimap's box from the real frames (HUD ALWAYS: a 680 x 430
+ * rectangle, the road in it a real frame behind at speed). */
 static void uim_no_agreement(void)
 {
     if (++g_fg_uim_fail_run < UIM_SEARCH_AFTER)
         return;
     g_fg_uim_fail_run = 0;
-    if (!g_fg_uimask_on)
+    if (g_fg_uim_layer_found)
+        return; /* the game's own layer: no UI on screen, nothing to search and nothing against it */
+    if (g_fg_uim_searches < UIM_SEARCHES)
     {
-        if (!g_fg_uim_layer_found) /* else: the layer is the game's - no UI on screen, nothing to search */
-            g_fg_uim_search_want = true;
+        g_fg_uim_search_want = true; /* the game's draws decide first */
         return;
     }
-    if (g_fg_uim_confirmed)
+    if (!g_fg_uimask_on || g_fg_uim_confirmed)
         return;
     g_fg_uimask_on = false;
     g_fg_uim_distrust = true; /* the remembered word is not enough again this session: an agreeing check first */
-    flog("/data/ps5-fg/logs/ps5-worker.txt", "uimask: OFF - the remembered layer gave no agreeing check in %u: "
-         "back to the HUD rules until one agrees\n", UIM_SEARCH_AFTER);
+    flog("/data/ps5-fg/logs/ps5-worker.txt", "uimask: OFF - the remembered layer gave no agreeing check in %u and the "
+         "game's draws never named it: back to the HUD rules until one agrees\n", UIM_SEARCH_AFTER);
 }
 static VkSampler g_fg_sampler = VK_NULL_HANDLE;
 
@@ -1150,15 +1184,22 @@ static void mvfg_poll(void)
          * use; the checks then decide, as for the search's layer. The mapping walk below checks it before a mask pass. */
         static bool logged = false;
         static uint64_t logged_base = 0;
+        static uint64_t scan_said = ~0ull; /* TEST 5N: the last scan answer logged (the scan repeats every ~10 s) */
+        static uint32_t scans = 0;
         if (__atomic_load_n(&g_uiauto_state, __ATOMIC_ACQUIRE) == 1)
         {
             const uint64_t ab = uim_base(g_uiauto_words), cur = uim_base(g_mv_ui_words);
             const bool sig = dcbp_is_ui_tsharp(g_uiauto_words);
             __atomic_store_n(&g_uiauto_state, 2, __ATOMIC_RELEASE);
-            flog("/data/ps5-fg/logs/ps5-worker.txt", "uimask: the chain scan found UI layer %#llx (%llu us, %u links, try %u)%s\n",
-                 (unsigned long long)ab, (unsigned long long)g_uiauto_us, g_uiauto_links, g_uiauto_tries,
-                 !sig ? " - not the UI layer's whole descriptor, ignored"
-                      : ab == cur ? " - the one in use" : " - in use now, the checks decide");
+            scans++;
+            const uint64_t said = sig ? ab : 1ull;
+            if (said != scan_said || ab != cur || !g_fg_uim_layer_found)
+                flog("/data/ps5-fg/logs/ps5-worker.txt", "uimask: the chain scan found UI layer %#llx (%llu us, %u links, try %u, "
+                                                         "scan %u)%s\n",
+                     (unsigned long long)ab, (unsigned long long)g_uiauto_us, g_uiauto_links, g_uiauto_tries, scans,
+                     !sig ? " - not the UI layer's whole descriptor, ignored"
+                          : ab == cur ? " - the one in use" : " - in use now, the checks decide");
+            scan_said = said;
             if (sig)
                 g_fg_uim_relocate = false;
             if (sig && ab == cur)
@@ -1173,6 +1214,23 @@ static void mvfg_poll(void)
                 g_fg_uim_layer_found = true;
                 g_fg_uimask_reset = true;
                 g_fg_uim_newlayer = true;
+            }
+        }
+        /* TEST 5N: the scan again every UIM_RESCAN_POLLS polls (above), from fresh kicks (kseq 0: the flip hook waits for
+         * two new ones), unless uidesc.txt named the layer; a scan still trying is left alone, one that gave up (120
+         * tries) starts over */
+        {
+            static uint32_t polls = 0;
+            const int st = __atomic_load_n(&g_uiauto_state, __ATOMIC_ACQUIRE);
+            if (!g_uiauto_manual && ++polls >= UIM_RESCAN_POLLS && (st == 2 || (st == 0 && g_uiauto_tries >= 120u)) &&
+                __atomic_exchange_n(&g_uiauto_lock, 1, __ATOMIC_ACQUIRE) == 0)
+            {
+                polls = 0;
+                g_uiauto_kseq = 0;
+                g_uiauto_flips = 0;
+                g_uiauto_tries = 0;
+                __atomic_store_n(&g_uiauto_state, 0, __ATOMIC_RELEASE);
+                __atomic_store_n(&g_uiauto_lock, 0, __ATOMIC_RELEASE);
             }
         }
         const bool want = !sw_on("/data/ps5-fg/switches/nouimask");
@@ -1259,7 +1317,7 @@ static void mvfg_poll(void)
         g_fg_hud_always = always;
         hud_logged = true;
         flog("/data/ps5-fg/logs/ps5-worker.txt", "live: mvfg HUD boxes %s\n",
-             always ? "always on, the minimap's full rectangle (/data/ps5-fg/switches/hudalways)"
+             always ? "always on, the minimap's own panel shape (/data/ps5-fg/switches/hudalways)"
                     : "only while the minimap / compass is seen on screen (the default)");
     }
     {
@@ -1469,6 +1527,24 @@ static void mvfg_poll(void)
             g_fg_test_nop8 = a, g_fg_test_nofill = b, g_fg_test_lite = c;
             g_fg_no_uiover = sw_on("/data/ps5-fg/switches/nouiover");
             g_fg_no_temporal = sw_on("/data/ps5-fg/switches/notemporal");
+            {
+                const bool x = sw_on("/data/ps5-fg/switches/noexitfix");
+                if (x != g_fg_no_exitfix)
+                    flog("/data/ps5-fg/logs/ps5-worker.txt", "live: MOTION exit-band fix %s\n",
+                         x ? "OFF (/data/ps5-fg/switches/noexitfix)" : "on (the band at speed warped on)");
+                g_fg_no_exitfix = x;
+            }
+            g_fg_exit_debug = sw_on("/data/ps5-fg/switches/exitdebug");
+            {
+                const bool x = sw_on("/data/ps5-fg/switches/noedgetol");
+                if (x != g_fg_no_edgetol)
+                    flog("/data/ps5-fg/logs/ps5-worker.txt", "live: MOTION edge tolerance %s\n",
+                         x ? "OFF (/data/ps5-fg/switches/noedgetol)" : "on (B's sample up to 2 px past the edge)");
+                g_fg_no_edgetol = x;
+            }
+            g_fg_no_seamfeather = sw_on("/data/ps5-fg/switches/noseamfeather");
+            g_fg_no_bandgain = sw_on("/data/ps5-fg/switches/nobandgain");
+            g_fg_no_minimapring = sw_on("/data/ps5-fg/switches/nominimapring");
             g_fg_no_shadowhold = sw_on("/data/ps5-fg/switches/noshadowhold");
             g_fg_no_still_mean = sw_on("/data/ps5-fg/switches/nostillmean");
             g_fg_blend2 = sw_on("/data/ps5-fg/switches/blend2");
@@ -2014,7 +2090,13 @@ static bool mvfg_record(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, uint32
                   (g_fg_no_shadowhold ? 131072u : 0u) /* bit 17: no r18 (one visible sample) */ |
                   (g_fg_no_still_mean ? 262144u : 0u) /* bit 18: no still-pixel mean / r5 blend where the UI is known */ |
                   (g_fg_no_fillfix ? 524288u : 0u) /* bit 19: no fill_fix (#182); 14 = Guard head fix, 15 = ARC_HUD (FSR3) */ |
-                  (g_fg_no_temporal ? 1048576u : 0u) /* bit 20: no temporal check (r17; was 16 before TEST 5J took it) */;
+                  (g_fg_no_temporal ? 1048576u : 0u) /* bit 20: no temporal check (r17; was 16 before TEST 5J took it) */ |
+                  (g_fg_no_exitfix ? 2097152u : 0u) /* bit 21: no exit-band fix (TEST 5O) */ |
+                  (g_fg_exit_debug ? 4194304u : 0u) /* bit 22: the exit band tinted (TEST 5O) */ |
+                  (g_fg_no_edgetol ? 16777216u : 0u) /* bit 24: no edge tolerance for B's sample (TEST 5Q2) */ |
+                  (g_fg_no_seamfeather ? 33554432u : 0u) /* bit 25: the exit band's seam not feathered (TEST 5Q3) */ |
+                  (g_fg_no_bandgain ? 67108864u : 0u) /* bit 26: the exit band's brightness not matched (TEST 5Q5) */ |
+                  (g_fg_no_minimapring ? 134217728u : 0u) /* bit 27: r17/r18 skip nearhud's whole corner (23 unused; 24-26: TEST 5Q5) */;
     /* did the game run its upscaler (new motion) since the last block? The early timing's hook answers it instead
      * (fg_hook_flags) and does not run the block of a menu or a cut frame at all (early.inc) */
     if (!g_gen_early)

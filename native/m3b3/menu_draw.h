@@ -36,7 +36,7 @@
 #define MD_TILE_TEXELS 16384u
 #define MD_BUF_TPR 30u /* tiles in a display-buffer row (3840 / 128) */
 #ifndef MD_VERSION
-#define MD_VERSION "V0.10 TEST 5M"
+#define MD_VERSION "V0.10 TEST 5T"
 #endif
 #ifndef G6_FSR3
 #define G6_FSR3 1 /* PC menu_preview.cpp builds without g6_build_config.h */
@@ -82,6 +82,8 @@ enum
     IT_WSTORY,   /* game patches: Story Mode Weather Fix (VI-Patch's Weather fix 3.3: the season follows the story
                   * chapter; /data/ps5-fg/switches/patch-weather-story, next launch; one weather patch at a time with
                   * IT_WEATHER) */
+    IT_LIGHTGFX, /* game patches: lighter shadows and volumetrics (LGFX_*: /data/ps5-fg/switches/patch-lightgfx,
+                  * /data/ps5-fg/switches/patch-lightgfx-off; native/one/patches.inc, next launch) */
     IT_TIMING,   /* tuning: each block right after its own frame, or a frame later (early.inc, /data/ps5-fg/switches/late) */
     IT_GRAPH,    /* tuning: the live frame time graph in the stats overlay's place (/data/ps5-fg/switches/graph, at once) */
     IT_PROGFX,   /* upscaling, a Pro (PSSR or, since V0.10 TEST 5I, GAME TAA): the base PS5's graphics preset (the default) or
@@ -134,6 +136,12 @@ enum
 {
     BLUR_ON,
     BLUR_OFF
+};
+enum /* Lighter shadows (native/one/patches.inc): AUTO = on for a base PS5 by itself, off on a Pro */
+{
+    LGFX_AUTO,
+    LGFX_ON,  /* /data/ps5-fg/switches/patch-lightgfx */
+    LGFX_OFF  /* /data/ps5-fg/switches/patch-lightgfx-off */
 };
 enum
 {
@@ -191,7 +199,7 @@ static const char *const MD_UPS_STUCK_HELP =
 static const char *const MD_RENDER_OFF_HELP =
     "Upscaler OFF: the game renders as it launched. Pick\nGAME TAA above to change the render resolution.";
 #define MD_PAGES 5     /* 0 main, 1 tuning, 2 game patches, 3 your XML patches, 4 upscaling */
-#define MD_MAX_ITEMS 8 /* rows on a page, at most */
+#define MD_MAX_ITEMS 9 /* rows on a page, at most (game patches) */
 #define MD_MAX_VALS 16
 struct md_item
 {
@@ -212,7 +220,7 @@ static const md_item MD_IT[IT_COUNT] = {
     {"☀", "Color & contrast", 4, {"OFF", "SUBTLE", "VIVID", "CINEMA"},
      "Vibrance & highlight-safe contrast in the RCAS pass.\nApplies at once (SDR + HDR; free when RCAS is on)."},
     {"☰", "Tuning", 0, {}, "The HUD, Anti-Lag, scene changes, character guard, LSFG\nsettings - and saving your own preset."},
-    {"⚙", "Game patches", 0, {}, "Overlay, blur, intro, weather, view, auto-launch and\nyour own XML patches: no PS Patch System needed."},
+    {"⚙", "Game patches", 0, {}, "Overlay, blur, shadows, intro, weather, view, auto-launch\nand your own XML patches: no PS Patch System needed."},
     {"▣", "HUD", 3, {"DETECT", "ALWAYS", "SOFT", "OTHER"}, ""}, /* help: MD_HUD_HELP */
     {"▦", "UI masks", 3, {"ON", "OFF", "SHOW"},
      "ON: the game’s own UI layer keeps all HUD and subtitles\nsharp. OFF: the HUD setting above. SHOW tints it."},
@@ -254,6 +262,8 @@ static const md_item MD_IT[IT_COUNT] = {
      "Wider third-person view (ZiZc3’s VI-Patch FOV);\nfirst person as shipped. Applies at the next launch."},
     {"☀", "Story Mode Weather Fix", 2, {"OFF", "ON"},
      "The season follows the story chapter, not winter all\ngame (VI-Patch’s fix). Next launch; Dynamic weather off."},
+    {"▤", "Lighter shadows", 3, {"AUTO", "ON", "OFF"},
+     "Simpler shadows & fog: GPU time for frame generation.\nAUTO: on for a base PS5, off on a Pro. Next launch."},
     {"◷", "Frame timing", 2, {"EARLY", "LATE"},
      "EARLY: one frame less lag. LATE: a frame of buffer that\nsmooths dips. MOTION and FSR3. Applies at once."},
     {"▤", "Frame time graph", 2, {"OFF", "ON"},
@@ -430,7 +440,7 @@ static void md_build_pages(const md_state &s)
      * picks the render live - live changes only go down from the launch size, so a lower launch only took sizes
      * away. /data/ps5-fg/switches/profile-balanced / -fast / -perf set by hand still work (patches.inc); the menu clears them
      * when it writes the settings. */
-    static const int PATCHES[] = {IT_OVERLAY, IT_BLUR, IT_SKIPINTRO, IT_WEATHER, IT_WSTORY, IT_FOV, IT_AUTO, IT_XML};
+    static const int PATCHES[] = {IT_OVERLAY, IT_BLUR, IT_LIGHTGFX, IT_SKIPINTRO, IT_WEATHER, IT_WSTORY, IT_FOV, IT_AUTO, IT_XML};
     const int npatches = (int)(sizeof(PATCHES) / sizeof(PATCHES[0]));
     const int gen = s.v[IT_GEN];
     int tuning[MD_MAX_ITEMS], n = 0;
@@ -448,8 +458,8 @@ static void md_build_pages(const md_state &s)
         tuning[n++] = IT_TIMING;
     tuning[n++] = IT_ANTILAG;
     /* the frame time graph: on every page but LSFG in HDR (experimental), whose eight rows fill it - the switch still
-     * works there (/data/ps5-fg/switches/graph) */
-    if (n < MD_MAX_ITEMS - 1)
+     * works there (/data/ps5-fg/switches/graph). Eight rows at most here, as before the Game patches page took nine */
+    if (n < 7)
         tuning[n++] = IT_GRAPH;
     tuning[n++] = IT_SAVE;
     md_page_set(0, MAIN, (int)(sizeof(MAIN) / sizeof(MAIN[0])), s);
@@ -938,12 +948,12 @@ static void md_render_classic(uint16_t *cv, const md_view &v)
     }
     md_hline(cv, MD_INSET + 252, 1.2f, L - 10, MD_W - L + 10, MD_WHITE, 0.7f, true);
 
-    /* the rows (eight fit at 80 px a row, seven at 90, six at the mock-up's 98) */
+    /* the rows (nine fit at 71 px a row, eight at 80, seven at 90, six at the mock-up's 98) */
     int count = 0;
     const md_item *items = md_page_items(v.page, &count);
     if (count > MD_MAX_ITEMS)
         count = MD_MAX_ITEMS;
-    const float row_h = count > 7 ? 80.f : count > 6 ? 90.f : (float)MD_ROW_H;
+    const float row_h = count > 8 ? 71.f : count > 7 ? 80.f : count > 6 ? 90.f : (float)MD_ROW_H;
     for (int i = 0; i < count; i++)
     {
         const md_item &it = items[i];
@@ -1363,6 +1373,64 @@ static void md_convert(const uint16_t *cv, uint32_t *col, uint8_t *alpha, bool h
             col[idx] = last_col = pq[0] | (pq[1] << 10) | (pq[2] << 20);
             alpha[idx] = last_a = (uint8_t)a8;
         }
+    }
+}
+
+/* the FM radio mod's picture (fmradio.inc) -> our display format, texel for texel (both in the display buffers' tile
+ * order). Its texels: premultiplied 8-bit sRGB, either widened to 10 bits in a 2:10:10:10 word (src_wide; the radio's
+ * "HDR", which is still sRGB codes) or RGBA8, with the alpha in its own byte array. Out as md_convert's: RGBA8 with
+ * the alpha on top (SDR), or PQ BT.2020 premultiplied + an alpha byte (HDR) - so it shows at our menu's brightness. */
+static void md_convert_fm(const uint32_t *src, const uint8_t *src_a, size_t texels, bool src_wide, uint32_t *col,
+                          uint8_t *alpha, bool hdr)
+{
+    uint32_t last_key = 0, last_col = 0;
+    uint8_t last_ka = 0;
+    bool have_last = false;
+    for (size_t i = 0; i < texels; i++)
+    {
+        const uint32_t a8 = src_a[i];
+        if (!a8)
+        {
+            col[i] = 0;
+            if (hdr)
+                alpha[i] = 0;
+            continue;
+        }
+        const uint32_t w = src[i];
+        const uint32_t r = src_wide ? (w & 0x3ffu) >> 2 : w & 0xffu, g = src_wide ? ((w >> 10) & 0x3ffu) >> 2 : (w >> 8) & 0xffu,
+                       b = src_wide ? ((w >> 20) & 0x3ffu) >> 2 : (w >> 16) & 0xffu;
+        if (!hdr)
+        {
+            col[i] = (r > a8 ? a8 : r) | ((g > a8 ? a8 : g) << 8) | ((b > a8 ? a8 : b) << 16) | (a8 << 24);
+            continue;
+        }
+        const uint32_t key = r | (g << 8) | (b << 16);
+        if (have_last && key == last_key && (uint8_t)a8 == last_ka) /* text and panels repeat along the rows */
+        {
+            col[i] = last_col;
+            alpha[i] = (uint8_t)a8;
+            continue;
+        }
+        /* unpremultiply -> sRGB code -> linear -> BT.2020 -> PQ code, premultiplied again (as md_convert) */
+        const uint32_t c8[3] = {r, g, b};
+        float lin[3];
+        for (int k = 0; k < 3; k++)
+        {
+            const uint32_t code = (c8[k] * 255u + a8 / 2u) / a8;
+            lin[k] = g_mf_srgb_lin[code > 255u ? 255u : code];
+        }
+        const float l2020[3] = {0.6274f * lin[0] + 0.3293f * lin[1] + 0.0433f * lin[2],
+                                0.0691f * lin[0] + 0.9195f * lin[1] + 0.0114f * lin[2],
+                                0.0164f * lin[0] + 0.0880f * lin[1] + 0.8956f * lin[2]};
+        uint32_t pq[3];
+        for (int k = 0; k < 3; k++)
+        {
+            const int j = (int)(md_sqrt(md_clip01(l2020[k])) * 4095.f + 0.5f);
+            pq[k] = (uint32_t)g_mf_pq[j > 4095 ? 4095 : j] * a8 / 255u;
+        }
+        col[i] = last_col = pq[0] | (pq[1] << 10) | (pq[2] << 20);
+        alpha[i] = (uint8_t)a8;
+        last_key = key, last_ka = (uint8_t)a8, have_last = true;
     }
 }
 
