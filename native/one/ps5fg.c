@@ -110,6 +110,9 @@ static int g_lay_mods = 0; /* 1 = beside other code mods */
 _Static_assert(VA_COUNT_MODS + 8u <= REG_DATA_VA, "the stub counter overlaps reg_shared");
 _Static_assert(REG_DATA_VA + sizeof(struct reg_shared) <= ALLOC_DATA_VA, "reg_shared overlaps alloc_shared");
 _Static_assert(ALLOC_DATA_VA + sizeof(struct alloc_shared) <= 0xe7c6000u, "alloc_shared runs into VI-Patch's state");
+/* the FM radio mod's block (m3b3/fmradio.inc, 112 bytes): +0xe7c5800 is inside reg_shared here, so it goes after alloc_shared */
+_Static_assert(ALLOC_DATA_VA + sizeof(struct alloc_shared) <= 0xe7c5e00u && 0xe7c5e00u + 112u <= 0xe7c6000u,
+               "the FM radio block (+0xe7c5e00) overlaps alloc_shared or VI-Patch's state");
 /* main's layout: reg_shared, alloc_shared, then the counter in the image's last 8 bytes */
 _Static_assert(REG_DATA_VA_MAIN + sizeof(struct reg_shared) <= ALLOC_DATA_VA_MAIN, "reg_shared overlaps alloc_shared");
 _Static_assert(ALLOC_DATA_VA_MAIN + sizeof(struct alloc_shared) <= VA_COUNT_MAIN, "alloc_shared overlaps the counter");
