@@ -393,6 +393,18 @@ int main(void) {
     const uint64_t entry_offset = eh->e_entry - min_vaddr;
     out("e_entry %#lx min_vaddr %#lx -> entry_offset %#lx, total_size %#lx\n", (unsigned long)eh->e_entry,
         (unsigned long)min_vaddr, (unsigned long)entry_offset, (unsigned long)total_size);
+    /* the region holds the module and, past it, a tail the includer may ask for (M3B3C_TAIL_BYTES: the one payload's
+     * settings labels, native/one/labels.inc): it is built into the same image, so the game's own thread reads it in
+     * with the module - nothing writes the region from outside. Only with the in-process load. */
+#if defined(M3B3C_TAIL_BYTES) && G6_INPROC_LOAD
+    const uint64_t tail_bytes = align_up(M3B3C_TAIL_BYTES(), 0x4000);
+#else
+    const uint64_t tail_bytes = 0;
+#endif
+    const uint64_t region_size = total_size + tail_bytes;
+    if (tail_bytes)
+        out("region: the module's %#lx bytes + a %#lx-byte tail (labels) = %#lx\n", (unsigned long)total_size,
+            (unsigned long)tail_bytes, (unsigned long)region_size);
 
     /* ---- parse the dynamic table ---- */
     uint64_t strtab = 0, strsz = 0, symtab = 0, syment = 24, rela = 0, relasz = 0, init_array = 0, init_arraysz = 0;
@@ -545,7 +557,7 @@ dyn_done:
         (unsigned long)s.fn_cpu_usage, (unsigned long)s.fn_thread_name, (unsigned long)s.fn_soc_clock,
         (unsigned long)s.fn_soc_power);
     s.thread_entry_addr = cave + THREAD_ENTRY_OFF;
-    s.alloc_size = total_size;
+    s.alloc_size = region_size;
     s.entry_offset = entry_offset;
     s.run = 1;
     /* 13.00: the SetFlip hook (a_sf, the game's flip thread) allocates this device-memory pool late,
@@ -596,7 +608,7 @@ dyn_done:
     s.fn_close = close_fn;
     /* total_size is known already; set it now so the thread (which tests image_size right after it
      * allocates) always takes the file-load path and waits for image_ready. */
-    s.image_size = total_size;
+    s.image_size = region_size;
     {
         const char *p = IMAGE_PATH;
         size_t k = 0;
@@ -616,12 +628,12 @@ dyn_done:
         struct reg_shared rs;
         if (rd(pid, base + VA_REG_DATA, &rs, sizeof(rs)) == 0 && rs.magic == REG_MAGIC) {
             s.dms = (uint64_t)rs.dms;
-            if (rs.mod_region != 0 && rs.mod_region_bytes >= total_size) {
+            if (rs.mod_region != 0 && rs.mod_region_bytes >= region_size) {
                 s.alloc_pre = rs.mod_region;
                 s.pool_base = rs.pool_base;   /* the driver's device-memory pool (mapped early) */
                 s.pool_bytes = rs.pool_bytes;
                 out("  using the reghook's pre-allocated module region: %#lx (%#lx bytes, need %#lx); pool %#lx (%#lx)\n",
-                    (unsigned long)rs.mod_region, (unsigned long)rs.mod_region_bytes, (unsigned long)total_size,
+                    (unsigned long)rs.mod_region, (unsigned long)rs.mod_region_bytes, (unsigned long)region_size,
                     (unsigned long)rs.pool_base, (unsigned long)rs.pool_bytes);
             } else {
                 out("  no pre-allocated module region (region %#lx bytes %#lx) -> late alloc with dms %#llx\n",
@@ -676,10 +688,10 @@ dyn_done:
     /* in-process load: the region is filled by the in-game thread, not by a cross-process write, so
      * any load address is fine. Build the fully-relocated image in our own memory first. */
     out("in-process load: assembling the relocated image locally for ldbase %#lx\n", (unsigned long)ldbase);
-    uint8_t *const img = (uint8_t *)calloc(1, total_size);
+    uint8_t *const img = (uint8_t *)calloc(1, region_size);
     if (!img) {
         out("ABORT: no memory for the local image (%#lx bytes); nothing written\nm3b2c: done\n",
-            (unsigned long)total_size);
+            (unsigned long)region_size);
         goto restore;
     }
 #define IMG_AT(dst) (img + ((uintptr_t)(dst) - ldbase))
@@ -851,27 +863,31 @@ dyn_done:
             free(img);
             goto restore;
         }
+#ifdef M3B3C_TAIL_FILL
+        if (tail_bytes) /* the tail's content, for where it will be: right after the module in the game's region */
+            M3B3C_TAIL_FILL(img + total_size, (uint64_t)ldbase + total_size, tail_bytes, (uint64_t)base);
+#endif
         uint64_t woff = 0;
-        while (woff < total_size) {
-            const ssize_t w = write(fd, img + woff, (size_t)(total_size - woff));
+        while (woff < region_size) {
+            const ssize_t w = write(fd, img + woff, (size_t)(region_size - woff));
             if (w <= 0)
                 break;
             woff += (uint64_t)w;
         }
         close(fd);
-        if (woff != total_size) {
-            out("ABORT: short image write (%lu/%lu)\n", (unsigned long)woff, (unsigned long)total_size);
+        if (woff != region_size) {
+            out("ABORT: short image write (%lu/%lu)\n", (unsigned long)woff, (unsigned long)region_size);
             free(img);
             goto restore;
         }
         uint64_t sum = 1469598103934665603ULL; /* fnv1a-64 of the image */
-        for (uint64_t i = 0; i < total_size; i++) {
+        for (uint64_t i = 0; i < region_size; i++) {
             sum ^= (uint64_t)img[i];
             sum *= 1099511628211ULL;
         }
         free(img);
         out("  image: %lu bytes -> %s, fnv1a %#lx; signalling the thread to read it\n",
-            (unsigned long)total_size, IMAGE_PATH, (unsigned long)sum);
+            (unsigned long)region_size, IMAGE_PATH, (unsigned long)sum);
         const uint64_t one = 1;
         wr(pid, data + __builtin_offsetof(struct alloc_shared, image_ready), &one, 8, NULL);
         int w2 = 0;
@@ -906,11 +922,15 @@ dyn_done:
 
     /* ---- permissions: whole-region RWX (data writable AND executable, for the driver's globals) ---- */
     {
-        const int mp = kernel_mprotect(pid, (intptr_t)ldbase, total_size, PROT_READ | PROT_WRITE | PROT_EXEC);
+        const int mp = kernel_mprotect(pid, (intptr_t)ldbase, region_size, PROT_READ | PROT_WRITE | PROT_EXEC);
         out("  mprotect whole region %#lx..%#lx RWX -> %d\n", (unsigned long)ldbase,
-            (unsigned long)(ldbase + total_size), mp);
+            (unsigned long)(ldbase + region_size), mp);
         if (mp != 0)
             out("  WARNING: whole-region mprotect failed\n");
+#ifdef M3B3C_TAIL_DONE
+        if (tail_bytes && mp == 0) /* the tail is in the game and readable: tell the game where (labels.inc) */
+            M3B3C_TAIL_DONE(pid, (uint64_t)base);
+#endif
     }
 
 #if RUN_ENTRY

@@ -205,6 +205,70 @@ weather_story = [(0x0936a400, "00" * 506, "803d49c9820400752e833d58c98204ff75258
 light_gfx = [(0x04374417, "8b83640c0000", "b80100000090"),   # shadow map tier -> 1
              (0x043741b9, "8b83a80d0000", "31c090909090"),   # volumetrics raymarch tier -> 0
              (0x043741c5, "8b83a40d0000", "31c090909090")]   # volumetrics light tier -> 0
+# HIDDEN GRAPHICS AND DEV SETTINGS TABS: the settings menu builds its tabs in 0x51d1f00 (eboot), one inlined block per
+# tab: a 0x40-byte object (new 0x6b700, base ctor 0xab31a0, vtables 0xa0dd8c0 / +0x10 0xa0ccf00) gets {category, name,
+# title, layout} at +0x28 from a 16-byte constant (Display: 0x9ab6680 = 8cb118f1 17d82a47 c399a717 e4df46d5), +0x38 =
+# "this is the tab to open" ([[rbp-0x58]] == the list's count, vtable +0x80), and 0x21c6600(list, tab) adds it. The
+# game never adds Graphics (7a62ca2d) or Dev (ea7b6536). ReVIctory's graphics_menu.rs (the Xbox build, where the same
+# list is filled by calls to one function) registers both right after Display; here Display's "call 0x21c6600" goes to
+# a cave that adds Display and then builds the two blocks the same way. Graphics' title (9a46cdb1, "Graphics") is a
+# native label; Dev probably has none (ReVIctory supplies its text), nor do many Graphics rows (the same): those may
+# show without names.
+# 500 bytes of code in the text padding at 0x0936bc00, clear of VI-Patch's pieces (cave_layout.h CL_KNOWN and its
+# others at 0x8f6b954..0x8f6b992, 0x8f6be00..) and of frame generation's usual places; cave.inc places frame generation
+# around it as around every built-in patch written at this launch. The hashes are immediates ("mov dword
+# [tab+0x28..0x34], imm32"), never a table in the cave: the game's code pages are execute-only, and the first version,
+# which read its table from the cave, stopped the game with SYSTEM_XO_VIOLATION as Settings opened (2026-12-06).
+#   +0x000 the tab blocks: Graphics (title 9a46cdb1) and Dev (title 71000010, ReVIctory's synthetic Dev title).
+#   +0x170 the label fallback: the game's text lookup (0x1f6b340: esi = the label hash, returns its text entry or 0)
+#          is entered at 0x1f6b348 - after "push rbp; mov rbp, rsp; push r15; push r14", the place VI-Patch's own
+#          lookup hook (on 0x1f6b340, its "Unlock hidden settings") jumps back to, so both work together. The code
+#          undoes those four, calls the function through a copy of its prologue (+0x1aa, then 0x1f6b351) and, only
+#          when the game has no text, looks the hash up in the table whose address the payload writes to 0xe7c7fc0
+#          (the eboot's zero tail page; 0 = no table: the game's answer stands). The function reads no stack
+#          arguments (0x1f6b340..0x1f6b8b0), so the extra frame is safe.
+#   +0x1e0 get_text (vtable slot 2 of an entry {vtable, text}: the text pointer to the caller's +0x18, return 1 - as
+#          VI-Patch's entries on this build), +0x1f0 "return 0" (the other slots).
+# The table and its entries live in the frame generation module's region (m3b3c.c M3B3C_TAIL: the tail of the image
+# the game's own thread reads in; native/one/labels.inc), so the labels show once frame generation has loaded.
+gfx_menu = [(0x0936bc00, "00" * 500,
+             "5341544155415641574989fde8efa925f9498b45004c89efff908000000089c3bf40000000e8d6fa0ff74885c00f84850000004989c44889"
+             "c7c5f857c0c5f8110048c7401000000000e85275b4f749c74424180000000041c74424200000000041c644242400488d05531c1701498904"
+             "24488d0588121601498944241041c74424282dca627a41c744242cd98e09bc41c7442430b1cd469a41c7442434d546dfe4488b4da8391941"
+             "0f944424384c89ef4c89e6e848a925f9498b45004c89efff908000000089c3bf40000000e82ffa0ff74885c00f84850000004989c44889c7"
+             "c5f857c0c5f8110048c7401000000000e8ab74b4f749c74424180000000041c74424200000000041c644242400488d05ac1b170149890424"
+             "488d05e1111601498944241041c744242836657bea41c744242c120359a141c74424301000007141c7442434d546dfe4488b4da83919410f"
+             "944424384c89ef4c89e6e8a1a825f9415f415e415d415c5bc300000000000000415e415f5d5389f3e82d0000004885c07526488b0d37c285"
+             "054885c9741a8b114883c10885d27410391974084883c110ffcaebf0488b41085bc3554889e54157415641554154534883ec48e991f5fff8"
+             "0000000000000000000000000000000000000000000000000000000000000000488b470848894218b801000000c3000031c0c300"),
+            (0x055d22bd, "e83e43fffc", "e83e99d903"),                # Display's "call 0x21c6600" -> call the cave
+            (0x0236b348, "415541545348 83ec48".replace(" ", ""), "e9230a0007cccccccc"),   # the text lookup -> +0x170
+            # the widget filter (ReVIctory's widget_vis_filter): in front of the game's settings widget visibility check
+            # (0x52e95d0: rdi = the widget, +0x40 -> +8 -> +0x18 its field's name hash, +0x1c / +0x20 title / description,
+            # +0x38 = 2 hidden - the Xbox layout; VI-Patch's "Unlock hidden settings" patches a byte inside it, 0x52e964a,
+            # not these). Hides uiOverlay, Graphics Adapter, Output Monitor, the lens flare exponent and imposterQuality;
+            # titles Motion Blur, Image Sharpening, Water SSR, Unclamped Volumetrics, and - kept visible, with a warning
+            # (owner, 2026-12-06: raising the texture caps crashed the game) - the three texture caps and the water
+            # reflection's width and height. And notes each field's widget the first time it is seen - {field, title,
+            # description, 0, widget vtable} in the label block's log (+0x4000) - for the payload to print (which field each
+            # row really is). 408 bytes at 0x0936ba00, between VI-Patch's piece (..0x8f6b992) and the cave.
+            (0x0936ba00, "00" * 408,
+             "488b47404885c00f8475010000488b40084885c00f84680100008b4018488b0d9cc585054885c974404881c1c03f00008b114c8d410885d2"
+             "740d413900742a4983c018ffcaebef8139c0000000731a4189008b571c418950048b572041895008488b1749895010ff013d909f1f090f84"
+             "1d0100003dac4c9e7c0f84120100003d027066e60f84070100003d7d37f30a0f84fc0000003d7f1eba6c0f84f1000000837f1c000f85d800"
+             "00003d4b2e937d7513c7471c01000071c7472002000071e9be0000003dee65909f7513c7471c03000071c7472004000071e9a40000003d4f"
+             "9a40317513c7471c05000071c7472006000071e98a0000003d9598c88a7510c7471c07000071c7472008000071eb733d81e6d2a87510c747"
+             "1c20000071c7472021000071eb5c3de05149b47510c7471c22000071c7472023000071eb453d4c3de9f47510c7471c24000071c747202500"
+             "0071eb2e3d29673ae67510c7471c26000071c7472027000071eb173d975b71e07510c7471c28000071c7472029000071eb00554889e54157"
+             "41564154e949da37fcc647380231c0c3"),
+            (0x056e95d0, "554889e5415741564154", "e92b24c803cccccccccc")]   # the visibility check -> the filter
+# SETTINGS PROBE (diagnostic, with "gfxmenu"): finds the settings object the renderer reads, for mapping the hidden
+# Graphics rows to what they control (2026-12-07). The game's settings apply function (0x3f73560: rdi = the settings
+# object - Graphics fields at +0xc28, Advanced Graphics at +0xca8, Video at +0xbe8 - rsi = a copy to compare with) stores
+# rdi to 0xe7c7fc8 (the eboot's zero tail page) on its way in: 22 bytes at 0x0936bbb0, after the widget filter. The
+# payload (labels.inc gfx_probe_run) logs the object, the shadow rows' values, and the eboot words that point at it.
+gfx_probe = [(0x0936bbb0, "00" * 22, "48893d11c48505554889e5415741564155e9a47900fb"),
+             (0x04373560, "554889e5415741564155", "e94b86ff04cccccccccc")]   # the apply function -> the probe
 variants = [
   ("60 FPS", "Criminal's original. Requires 120 HZ screen and 120 HZ forced on in settings menu of PS Patch System.", "Criminal", fps),
   ("Full refresh (60 Hz: 60 cap, 120 Hz: uncapped)", "Untested. Flip rate 0 instead of 1: caps at the screen refresh. 60 Hz screen = 60 without forcing 120 Hz; 120 HZ forced = no cap below 120, use with VRR (Apply to Unsupported Games). Enable only one the game patch.", "Criminal + flip-rate edit", fps + flip(0)),
@@ -228,6 +292,8 @@ variants = [
   ("Field of view 120 %", "Third person: the view 20 % wider (tan of half the angle x 1.2), proportions kept, cutscenes included; first person and other aspect ratios stay as shipped. Enable only one Field of view entry. ZiZc3's VI-Patch view cave, widen rule from Kemerd's Broadside-RT (GPL-3.0).", "ZiZc3, Kemerd", fov(120)),
   ("Field of view 130 %", "Third person: the view 30 % wider (tan of half the angle x 1.3), proportions kept, cutscenes included; first person and other aspect ratios stay as shipped. Enable only one Field of view entry. ZiZc3's VI-Patch view cave, widen rule from Kemerd's Broadside-RT (GPL-3.0).", "ZiZc3, Kemerd", fov(130)),
   ("Field of view 140 %", "Third person: the view 40 % wider (tan of half the angle x 1.4), proportions kept, cutscenes included; first person and other aspect ratios stay as shipped. Enable only one Field of view entry. ZiZc3's VI-Patch view cave, widen rule from Kemerd's Broadside-RT (GPL-3.0).", "ZiZc3, Kemerd", fov(140)),
+  ("Hidden Graphics and Dev settings tabs", "Experimental. Adds the game's hidden Graphics and Dev tabs to the settings menu, right after Display, as ReVIctory does on the Xbox build. The game has no text for their rows or tab titles: with the ps5-mvfg payload they get English names (ReVIctory's texts) once frame generation has loaded; with the PS Patch System alone they stay blank. PC-only and internal rows are hidden; change the rest with care (the texture caps and the water reflection size can crash the game). Uses 500 bytes at 0x0936bc00 in the code's free tail.", "ps5-mvfg (after ReVIctory)", gfx_menu),
+  ("Settings probe (diagnostic)", "For finding out what the hidden Graphics rows control: notes where the game keeps its settings when it applies them, for the ps5-mvfg payload to log. Does nothing visible. Uses 22 bytes at 0x0936bbb0 in the code's free tail.", "ps5-mvfg", gfx_probe),
   ("Lighter shadows and volumetrics (base PS5 headroom)", "Shadow map at tier 1 (1280, as LPZ Framegen names it) and the volumetrics (raymarch and light) at tier 0: GPU time back for frame generation on a base PS5. The frame generation payload puts it on by itself on a base PS5 (its menu: Game patches, Lighter shadows). Sites and values from LPZ Framegen (Lilpez). Can be combined with the other patches.", "LPZ Framegen (Lilpez)", light_gfx),
 ]
 # the lighter-graphics patch shares no byte with any other built-in patch (it is on by default on a base PS5, so it is
@@ -270,7 +336,7 @@ if len(sys.argv) > 3:
            "PS5 preset on PS5 Pro with TAA": "ps5-preset-taa", "L3+R3 effect image": "fx-lifetime",
            "PS5 preset": "ps5-preset", "Dynamic weather": "weather", "Story Mode Weather Fix": "weather-story",
            "Field of view 110": "fov-110", "Field of view 120": "fov-120", "Field of view 130": "fov-130",
-           "Field of view 140": "fov-140", "Lighter shadows": "lightgfx"}
+           "Field of view 140": "fov-140", "Lighter shadows": "lightgfx", "Hidden Graphics": "gfxmenu", "Settings probe": "gfxprobe"}
     def pid_of(name):
         return next(v for k, v in ids.items() if name.startswith(k))
     def carr(h):

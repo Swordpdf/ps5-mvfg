@@ -4,7 +4,8 @@
  *   fps-unlock | fps-40 | fps-full (one of the three), noblur, pssr-off, fpscounter, weather | weather-story (one of
  *   the two: the story fix wins), gpumem (base PS5),
  *   fov-110 | fov-120 | fov-130 | fov-140 (one of the four: the menu's Field of view), pssr-50 (a Pro with PSSR: in
- *   place of pssr-35, the menu's Upscaler row PSSR 50%); closefix is on unless
+ *   place of pssr-35, the menu's Upscaler row PSSR 50%), gfxmenu (the hidden Graphics and Dev settings tabs, experimental:
+ *   no menu row, settings.txt lists it); closefix is on unless
  *   /data/ps5-fg/switches/patch-closefix-off (v0.7: no menu row); lightgfx is on by itself on a base PS5 unless
  *   /data/ps5-fg/switches/patch-lightgfx-off, on a Pro (or a console not known) only with
  *   /data/ps5-fg/switches/patch-lightgfx (the menu's Lighter shadows: AUTO / ON / OFF).
@@ -582,6 +583,10 @@ int one_patch_game(int pid) {
             }
         }
         out("game patches: %s (%u sites): %s\n", p->name, used, what);
+        if (strcmp(p->id, "gfxmenu") == 0 && (already == used || strcmp(what, "applied") == 0))
+            g_gfx_in_place = 1; /* labels.inc: the cave reads our table once it is built */
+        if (strcmp(p->id, "gfxprobe") == 0 && (already == used || strcmp(what, "applied") == 0))
+            g_gfx_probe = 1; /* labels.inc: gfx_probe_run logs the settings object once the game applies it */
     }
     if (restore)
         gp_pssr_restore((pid_t)pid, base);

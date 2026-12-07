@@ -369,6 +369,7 @@ static void watch_registrations(pid_t pid, uintptr_t base, const char *when) {
 #include "locks.inc" /* the lock files, with the owner's start time (shared with the auto-launcher) */
 static int one_cave_compute(pid_t pid, uintptr_t base); /* cave.inc: where our code goes (checks.inc asks it) */
 #include "checks.inc"
+#include "labels.inc"  /* the names for the hidden Graphics / Dev settings rows (gfxmenu), in the module's region */
 #include "patches.inc" /* the game patches of patches/PPSA38500.xml, applied at launch when switched on */
 #include "cave.inc"    /* v0.6: our code's place in the text padding, around other mods already there */
 #include "profiles.inc" /* settings profiles: a named set of switches, applied at the start (on request, or on a clean console) */
@@ -858,6 +859,7 @@ int main(void) {
             out("registrations seen in total: %lu, ours appended to %lu of them (last rc %ld)\n",
                 (unsigned long)rs.seen_calls, (unsigned long)rs.expand_count, (long)rs.expand_rc);
     }
+    gfx_probe_run(pid, base); /* labels.inc: only with the gfxprobe patch (diagnostic) */
     out("module loader returned %d\nps5-fg: done\n", r);
 #if !ONE_60
     sensors_finish();
