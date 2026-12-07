@@ -78,7 +78,7 @@ static const struct {
     {ST_G_MODE, "nosuspend", "driver speed switch: no suspend point after each submission step"},
     {ST_G_MODE, "nolivestep", "the frame-rate lock no longer follows a Mode changed during play"},
     /* m3b3/mvfg.inc, post_rcas.inc */
-    {ST_G_PICTURE, "hudalways", "HUD boxes (minimap, compass) always on, the minimap's full rectangle"},
+    {ST_G_PICTURE, "hudalways", "HUD boxes (minimap, compass) always on, the minimap's own panel shape"},
     {ST_G_PICTURE, "huddetect", "old opt-in, the default now: HUD boxes only while the minimap / compass is seen"},
     {ST_G_PICTURE, "nohudmask", "the fixed HUD rectangles (minimap, compass) off"},
     {ST_G_PICTURE, "nohudextra", "the extra HUD rectangles (status bars, money, vehicle name) off"},
@@ -89,6 +89,12 @@ static const struct {
     {ST_G_PICTURE, "nostillmean", "MOTION without the still-pixel mean and r5's blend where the UI is known"},
     {ST_G_PICTURE, "motion-nofillfix", "MOTION without #182's fill_fix (holes by frame A's own vectors)"},
     {ST_G_PICTURE, "notemporal", "MOTION without r17's temporal check"},
+    {ST_G_PICTURE, "nominimapring", "MOTION: r17/r18 skip the whole bottom-left corner again (a box beside the minimap)"},
+    {ST_G_PICTURE, "noexitfix", "MOTION and FSR3 without TEST 5O's exit-band fix (the screen's bottom edge at speed)"},
+    {ST_G_PICTURE, "exitdebug", "MOTION and FSR3: the exit band tinted (green kept, yellow thrown out, orange old band, blue other holes)"},
+    {ST_G_PICTURE, "noedgetol", "MOTION and FSR3 without the exit band's edge tolerance (the 1 px line along its top at speed)"},
+    {ST_G_PICTURE, "noseamfeather", "MOTION and FSR3 without the exit band's seam feather and brightness match"},
+    {ST_G_PICTURE, "nobandgain", "MOTION and FSR3 without the exit band's brightness match alone"},
     {ST_G_PICTURE, "nouimask", "UI masks off"},
     {ST_G_PICTURE, "uimaskdebug", "UI masks shown: masked pixels magenta in the generated frames"},
     {ST_G_PICTURE, "nouimotion", "UI motion off: all UI is held, none moved with the world"},
@@ -115,6 +121,7 @@ static const struct {
     /* one/patches.inc, user_patches.inc; m3b3/loop_label_inline.inc (patch-120hz) */
     {ST_G_PATCH, "patch-120hz", "120 Hz output (the menu's Mode)"},
     {ST_G_PATCH, "patch-closefix-off", "leaves out \"Close game fix\" (on by default)"},
+    {ST_G_PATCH, "patch-lightgfx-off", "Game patches > Lighter shadows: OFF - leaves out \"Lighter shadows\" (on by itself on a base PS5)"},
     {ST_G_PATCH, "patch-pssr-35-off", "Upscaling > Upscaler: PSSR NATIVE - PSSR at the game's own size (no 35 %, its jitter or texture bias)"},
     {ST_G_PATCH, "patch-pssr-jitter-off", "leaves out the PSSR jitter patch (on by default on a Pro with PSSR)"},
     {ST_G_PATCH, "patch-pssr-lodbias-off", "leaves out the PSSR texture bias patch (on by default on a Pro with PSSR)"},
@@ -177,6 +184,10 @@ static const struct {
     {ST_G_DIAG, "fsr3-dbg", "FSR3: each pixel tinted by the branch that made it (live)"},
     {ST_G_DIAG, "fsr3-shadowmove", "FSR3 A/B: shadows on moving ground (compiled out on the console: changes nothing)"},
     {ST_G_DIAG, "fsr3-nofillfix", "FSR3: the old hole fill, without the car bumper fix (live; the fix is on by default)"},
+    {ST_G_DIAG, "fsr3-noshadowhold", "FSR3: without MOTION's shadow hold (TEST 5S, PR #145; live)"},
+    {ST_G_DIAG, "fsr3-nocarrelight", "FSR3: without the re-light around the car (TEST 5S, PR #145; live)"},
+    {ST_G_DIAG, "fsr3-nocarroad", "FSR3: without the road-behind-the-car fill and re-lit one-warp bands (TEST 5S, PR #145; live)"},
+    {ST_G_DIAG, "fsr3-nohudpanels", "FSR3: without the phone / stats panel, compass bar and subtitle rules (TEST 5S, PR #145; live)"},
 };
 /* a switch found in /data that is not in the list: its group by how its name starts */
 static const struct {

@@ -410,6 +410,7 @@ static const mp_key MP_KEYS[] = {
     {"sharpness", IT_RCAS, {"off", "low", "med", "high", nullptr}},
     {"color", IT_COLOR, {"off", "subtle", "vivid", "cinema", nullptr}},
     {"blur", IT_BLUR, {"on", "off", nullptr, nullptr, nullptr}},
+    {"lightgfx", IT_LIGHTGFX, {"auto", "on", "off", nullptr, nullptr}},
     {"hud", IT_HUD, {"detect", "always", "soft", nullptr, nullptr}},
     {"uimask", IT_UIMASK, {"on", "off", "show", nullptr, nullptr}},
     {"scenes", IT_SCENE, {"real", "blend", nullptr, nullptr, nullptr}},
@@ -471,6 +472,7 @@ static void mp_stock(mp_preset &p)
 {
     memset(p.v, -1, sizeof(p.v));
     p.v[IT_MODE] = MODE_30_60, p.v[IT_GEN] = GEN_MOTION, p.v[IT_RCAS] = 0, p.v[IT_COLOR] = 0, p.v[IT_BLUR] = BLUR_ON;
+    p.v[IT_LIGHTGFX] = LGFX_AUTO;
     p.v[IT_HUD] = HUD_DETECT, p.v[IT_UIMASK] = UIM_ON, p.v[IT_SCENE] = SCENE_REAL, p.v[IT_GUARD] = GUARD_ON;
     p.v[IT_FLOW] = 0, p.v[IT_ANTILAG] = 0, p.v[IT_TIMING] = 0;
 }
@@ -1048,10 +1050,9 @@ static bool menu_hz_wanted(void)
     const int m = g_ival[IT_MODE];
     return m == MODE_OTHER ? flag_on("patch-120hz") : m == MODE_40_120 || m == MODE_60_120;
 }
-/* the rows' values from the switches as they are */
-static void menu_read_switches(void)
+/* the rows' values from the switches as they are (at launch, and each time the menu opens: menu_poll) */
+static void menu_read_values(void)
 {
-    mx_load();
     g_ival[IT_MODE] = menu_mode_from_switches();
 #if G6_FSR3
     g_ival[IT_GEN] = flag_on("fsr3") ? GEN_FSR3 : flag_on("lsfg") ? GEN_LSFG : GEN_MOTION;
@@ -1077,6 +1078,7 @@ static void menu_read_switches(void)
     g_ival[IT_SKIPINTRO] = flag_on("patch-skipintro") ? 1 : 0;
     g_ival[IT_WEATHER] = flag_on("patch-weather") ? 1 : 0;
     g_ival[IT_WSTORY] = flag_on("patch-weather-story") ? 1 : 0;
+    g_ival[IT_LIGHTGFX] = flag_on("patch-lightgfx-off") ? LGFX_OFF : flag_on("patch-lightgfx") ? LGFX_ON : LGFX_AUTO;
     g_ival[IT_FOV] = flag_on("patch-fov-140")   ? 4
                      : flag_on("patch-fov-130") ? 3
                      : flag_on("patch-fov-120") ? 2
@@ -1101,6 +1103,12 @@ static void menu_read_switches(void)
             style = k;
     }
     g_menu_style = style < 0 ? MD_THEME_DEFAULT : style;
+}
+/* at launch: the XML patch list, the rows' values, the player's own presets */
+static void menu_read_switches(void)
+{
+    mx_load();
+    menu_read_values();
     mp_load_user();
 }
 /* the worker: the menu's style, one switch a style (CLASSIC's too: none on is the default, REFINED) - only these
@@ -1176,6 +1184,8 @@ static void menu_write_switches(void)
     flag_set("patch-skipintro", g_ival[IT_SKIPINTRO] == 1);
     flag_set("patch-weather", g_ival[IT_WEATHER] == 1);
     flag_set("patch-weather-story", g_ival[IT_WSTORY] == 1);
+    flag_set("patch-lightgfx", g_ival[IT_LIGHTGFX] == LGFX_ON); /* AUTO: neither (the payload decides by the model) */
+    flag_set("patch-lightgfx-off", g_ival[IT_LIGHTGFX] == LGFX_OFF);
     flag_set("patch-fov-110", g_ival[IT_FOV] == 1); /* one at a time (native/one/patches.inc gp_is_fov) */
     flag_set("patch-fov-120", g_ival[IT_FOV] == 2);
     flag_set("patch-fov-130", g_ival[IT_FOV] == 3);
@@ -1454,6 +1464,7 @@ static uint32_t menu_pad_merge(int32_t handle, uint32_t b, uint64_t now)
             all |= g_mpads[i].b;
     return all;
 }
+static bool fm_pad(uint32_t buttons, bool menu_open, uint64_t now); /* fmradio.inc */
 static int32_t menu_pad_hook(int32_t handle, void *data)
 {
     hitch_pad(tsc()); /* the game's frame starts (TEST 5C), before anti-lag's sleep */
@@ -1471,7 +1482,8 @@ static int32_t menu_pad_hook(int32_t handle, void *data)
     const uint64_t now = tsc();
     const uint32_t b = menu_pad_merge(handle, own & 0x7fffffffu, now);
     menu_input(b, now);
-    const bool mask = g_menu_open || g_mpad_hold || (b & MENU_COMBO) == MENU_COMBO;
+    const bool fm_open = fm_pad(b, g_menu_open, now); /* the FM radio mod's panel (fmradio.inc) */
+    const bool mask = g_menu_open || g_mpad_hold || fm_open || (b & MENU_COMBO) == MENU_COMBO;
     __atomic_store_n(&g_mpad_lock, 0, __ATOMIC_RELEASE);
     if (mask)
     {
@@ -1542,6 +1554,8 @@ static void pic_hide(menu_pic &p)
     if (__atomic_load_n(&p.front, __ATOMIC_SEQ_CST) >= 0)
         __atomic_store_n(&p.front, -1, __ATOMIC_SEQ_CST); /* the next showing starts from a fresh picture */
 }
+
+#include "fmradio.inc" /* the FM radio mod's overlay and pad */
 
 #define MENU_CV_BYTES ((size_t)MD_W * MD_H * 8u)
 #define MENU_COL_BYTES ((size_t)MD_TILES * MD_TILE_TEXELS * 4u)
@@ -1833,6 +1847,7 @@ static void *menu_thread(void *arg)
                 menu_note("CHANGE NOT APPLIED", "RESTART THE GAME", 6000);
             ul_was = ul;
         }
+        fm_update(menu_hdr_now()); /* the FM radio mod's picture, converted when it changes (fmradio.inc) */
         const bool note = menu_note_on();
         const bool open = g_menu_open, stats = menu_ovl_on(), graph = menu_graph_on();
         static int s_drawn_graph = -1;
@@ -1956,9 +1971,9 @@ static void menu_frame_copy(void *dst, const void *src, size_t bytes, bool gpu_s
     }
     g_menu_last_show = tsc();
     const bool hdr = menu_hdr_now();
-    md_layer ly[3];
+    md_layer ly[4];
     int n = 0;
-    bool menu_claimed = false, stats_claimed = false, banner_claimed = false;
+    bool menu_claimed = false, stats_claimed = false, banner_claimed = false, fm_claimed = false;
     if (g_menu_open)
     {
         const int f = pic_claim(g_mpic);
@@ -1980,6 +1995,14 @@ static void menu_frame_copy(void *dst, const void *src, size_t bytes, bool gpu_s
         banner_claimed = true;
         if (f >= 0 && g_bpic.hdr[f] == hdr)
             ly[n++] = md_layer{MS_BTX0, MS_TY0, MS_TW, MS_TH, g_bpic.col[f], g_bpic.alpha[f], hdr};
+    }
+    if (fm_shown()) /* the FM radio mod's picture: last, so ours stay on top where they meet */
+    {
+        const int f = pic_claim(g_fpic);
+        fm_claimed = true;
+        if (f >= 0 && g_fpic.hdr[f] == hdr)
+            ly[n++] = md_layer{g_fm_geo[f][0], g_fm_geo[f][1], g_fm_geo[f][2], g_fm_geo[f][3], g_fpic.col[f],
+                               g_fpic.alpha[f], hdr};
     }
     if (!n)
         frame_copy(dst, src, bytes, gpu_src); /* nothing to blend (yet): the next frame has it */
@@ -2014,6 +2037,8 @@ static void menu_frame_copy(void *dst, const void *src, size_t bytes, bool gpu_s
         pic_release(g_spic);
     if (banner_claimed)
         pic_release(g_bpic);
+    if (fm_claimed)
+        pic_release(g_fpic);
 }
 
 /* the present thread, every shown frame: real and generated fps, once a second (while the menu, the overlay or the
@@ -2161,6 +2186,20 @@ static void menu_poll(void)
              "menu: %s (opens %llu, pad reads %llu, masked %llu, pictures %llu, frames %llu; handle:reads%s)\n",
              open ? "opened" : "closed", (unsigned long long)g_menu_opens, (unsigned long long)g_menu_pad_calls,
              (unsigned long long)g_menu_masked, (unsigned long long)g_mrenders, (unsigned long long)g_mblends, pads);
+        /* TEST 5S: opened - the rows from the switches as they are now. Before, the menu kept what it read at launch,
+         * and its next save put that back over a switch changed from outside it (2026-12-07: FSR3 set over FTP, then a
+         * Sharpness change in the menu - its save wrote generator MOTION and turned FSR3 off). Under the pad hook's
+         * lock, and not while a press is still on its way to the switches (that one wins, as before). */
+        if (open)
+        {
+            mpad_lock();
+            if (g_menu_values == g_menu_values_applied && g_menu_style_req == g_menu_style_done)
+            {
+                menu_read_values();
+                menu_refresh();
+            }
+            mpad_unlock();
+        }
     }
     /* 120 Hz output switched on from the menu: the call at once, the refresh measured again 2 s later (the generated
      * frames per real one follow it). Back to AUTO: the output stays as it is until the next launch. */
@@ -2223,10 +2262,10 @@ static void menu_poll(void)
     flog("/data/ps5-fg/logs/ps5-worker.txt",
          "menu: switches written (preset %s | mode %d generator %d sharpness %d color %d | hud %d uimask %d scenes %d "
          "guard %d flow %d lsfghdr %d antilag %d timing %s graph %d | pro graphics %d | overlay %d noblur %d skipintro %d weather %d wstory %d fov %d "
-         "resolution %d | upscaler %d output %d render %d | your XML patches on %d of %d)\n",
+         "resolution %d lightgfx %d | upscaler %d output %d render %d | your XML patches on %d of %d)\n",
          pr >= 0 && pr < g_mp_n ? g_mp[pr].name : "CUSTOM / STOCK", g_ival[IT_MODE], g_ival[IT_GEN], g_ival[IT_RCAS],
          g_ival[IT_COLOR], g_ival[IT_HUD], g_ival[IT_UIMASK], g_ival[IT_SCENE], g_ival[IT_GUARD], g_ival[IT_FLOW],
          g_ival[IT_LSFGHDR], g_ival[IT_ANTILAG], g_ival[IT_TIMING] ? "late" : "early", g_ival[IT_GRAPH], g_ival[IT_PROGFX], g_ival[IT_OVERLAY], g_ival[IT_BLUR],
-         g_ival[IT_SKIPINTRO], g_ival[IT_WEATHER], g_ival[IT_WSTORY], g_ival[IT_FOV], g_ival[IT_RES], g_ival[IT_UPSCALER],
-         g_out_pick, g_render_size, mx_count_on(), g_mx_n);
+         g_ival[IT_SKIPINTRO], g_ival[IT_WEATHER], g_ival[IT_WSTORY], g_ival[IT_FOV], g_ival[IT_RES], g_ival[IT_LIGHTGFX],
+         g_ival[IT_UPSCALER], g_out_pick, g_render_size, mx_count_on(), g_mx_n);
 }
