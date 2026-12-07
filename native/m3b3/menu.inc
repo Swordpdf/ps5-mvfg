@@ -780,6 +780,7 @@ static bool menu_reset_value(int id)
     case IT_SEL_L: return set(def.col[MD_SEL_L]);
     case IT_SEL_R: return set(def.col[MD_SEL_R]);
     case IT_BODYCOL: return set(def.col[MD_BODY]);
+    case IT_FOOTCOL: return set(def.col[MD_FOOTCOL]);
     case IT_TEXTCOL: return set(def.col[MD_TEXT]);
     case IT_DESCCOL: return set(def.col[MD_DESC]);
     case IT_R_BORDER1: return set(def.retro[MD_R_BORDER1]);

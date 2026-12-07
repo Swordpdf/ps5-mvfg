@@ -2,7 +2,7 @@
 
 This fork keeps ps5-mvfg v0.9's behaviour and replaces only the in-game menu's look.
 
-- **Palette:** Aera-style blue navbar, black translucent rows/footer, white text, and a blue-to-dark-blue gradient on the selected row.
+- **Palette:** Aera-style black navbar, black translucent rows/footer, white text, and a blue-to-dark-blue gradient on the selected row. The navbar and the footer bar each have their own colour and both default to black.
 - **Neon palette:** nine neon colours — blue, green, lime, yellow, orange, red, pink, magenta and purple — join NEON CYAN in the Colours, Glow colour and Tint pickers.
 - **Header:** an original 820 x 205 blue palm banner, with `FRAME GEN` in Priceup and `PS5-MVFG` in Cologne over it.
 - **Position:** right side by default; the Aera layout can place it anywhere on the 3840 x 2160 screen. The 1024 x 1664 Aera tile window follows the panel, so the compositor only blends the tiles it needs. Retro keeps its original 1024 x 1152 window.
@@ -40,6 +40,8 @@ No Aera code, GTA sprites or example image are included. The banner is generated
 Font size page: option text, footer text, header text and description text, each DEFAULT/SMALL/MEDIUM/LARGE. Runtime glyph scaling; the banner title stays fixed.
 
 Layout keys are written with the theme as `lay_anchor`, `lay_x`, `lay_y`, `lay_w`, `lay_size`, `lay_rows`, `lay_row_h`, `lay_head_h`, `lay_strip_h` and `lay_pad`, with `lay_version=2` marking screen-relative positions. Fractional values use thousandths so the file stays plain integers. Version 1 theme files are converted once from the old canvas-relative position; files older than the layout page fall back to the original right-side layout.
+
+Colour keys are written as `accent`, `nav`, `sel_l`, `sel_r`, `body`, `foot_col`, `text` and `desc` (0–27 palette).
 
 Selector keys are written as `gradient` (0 GRADIENT, 1 SOLID, 2 EDGES, 3 BORDER, 4 ANIMATED), `sel_opacity`, `sel_glow`, `sel_glow_col` (0 ACCENT, 1–28 palette), `sel_col`, `sel_dir`, `sel_width`, `sel_bracket`, `sel_corners`, `sel_anim` (0 RAINBOW, 1 SWEEP, 2 FLOW, 3 WAVE, 4 SPARKLE, 5 LAVA LAMP), `sel_anim_speed`, `sel_anim_strength` and `sel_anim_col` (0–27 palette). The existing `sel_l` / `sel_r` colours are the Gradient left/right. They save with the theme; `Reset selector` restores these defaults.
 

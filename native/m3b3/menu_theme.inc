@@ -37,6 +37,7 @@ struct mt_key
 };
 static const mt_key MT_KEYS[] = {
     {"accent", IT_ACCENT},   {"nav", IT_NAV},       {"sel_l", IT_SEL_L},     {"sel_r", IT_SEL_R},
+    {"foot_col", IT_FOOTCOL},
     {"body", IT_BODYCOL},    {"text", IT_TEXTCOL},  {"desc", IT_DESCCOL},    {"icons", IT_ICONS},
     {"header", IT_HEADER},   {"gradient", IT_GRADIENT}, {"r_border1", IT_R_BORDER1},
     {"r_border2", IT_R_BORDER2}, {"r_border3", IT_R_BORDER3}, {"r_body0", IT_R_BODY0},
@@ -68,10 +69,11 @@ static void mt_defaults(int16_t *v)
     for (int i = 0; i < IT_COUNT; i++)
         v[i] = -1;
     v[IT_ACCENT] = 1;  /* cyan */
-    v[IT_NAV] = 14;    /* navy */
+    v[IT_NAV] = 13;    /* black */
     v[IT_SEL_L] = 0;   /* blue */
     v[IT_SEL_R] = 15;  /* dark blue */
     v[IT_BODYCOL] = 13;
+    v[IT_FOOTCOL] = 13; /* black */
     v[IT_TEXTCOL] = 11;
     v[IT_DESCCOL] = 13;
     v[IT_ICONS] = 0;   /* ON */
@@ -618,6 +620,7 @@ static md_theme mt_theme(void)
     md_theme t = md_theme_default();
     t.col[MD_ACCENT] = g_ival[IT_ACCENT];
     t.col[MD_NAV] = g_ival[IT_NAV];
+    t.col[MD_FOOTCOL] = g_ival[IT_FOOTCOL];
     t.col[MD_SEL_L] = g_ival[IT_SEL_L];
     t.col[MD_SEL_R] = g_ival[IT_SEL_R];
     t.col[MD_BODY] = g_ival[IT_BODYCOL];
@@ -830,13 +833,14 @@ static void mt_build_pages(void)
     const char *cn[MD_MAX_VALS] = {};
     for (int k = 0; k < MD_COLOR_COUNT; k++)
         cn[k] = MD_COLORS[k].name;
-    static const int ACOLS[] = {IT_ACCENT, IT_NAV, IT_BODYCOL, IT_TEXTCOL, IT_DESCCOL};
+    static const int ACOLS[] = {IT_ACCENT, IT_NAV, IT_BODYCOL, IT_FOOTCOL, IT_TEXTCOL, IT_DESCCOL};
     static const int RCOLS[] = {IT_R_BORDER1, IT_R_BORDER2, IT_R_BORDER3, IT_R_BODY0,
                                 IT_R_BODY1,   IT_R_GLOW,    IT_R_TEXT};
     const int *cols = g_mt_style == 1 ? RCOLS : ACOLS;
-    for (int i = 0; i < 5; i++)
+    const int ncols = g_mt_style == 1 ? 5 : 6;
+    for (int i = 0; i < ncols; i++)
         row(6, i, cols[i], MD_COLOR_COUNT, cn, MD_IT[cols[i]].help);
-    g_md_rcount[6] = 5;
+    g_md_rcount[6] = ncols;
 
     static const char *const SIZES[4] = {"DEFAULT", "SMALL", "MEDIUM", "LARGE"};
     static const char *const SIZES5[5] = {"DEFAULT", "SMALL", "MEDIUM", "LARGE", "CUSTOM"};

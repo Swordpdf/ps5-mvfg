@@ -142,13 +142,14 @@ static void theme_samples(bool retro)
     static const char *CN[MD_MAX_VALS] = {};
     for (int k = 0; k < MD_COLOR_COUNT; k++)
         CN[k] = MD_COLORS[k].name;
-    static const int ACOLS[] = {IT_ACCENT, IT_NAV, IT_BODYCOL, IT_TEXTCOL, IT_DESCCOL};
+    static const int ACOLS[] = {IT_ACCENT, IT_NAV, IT_BODYCOL, IT_FOOTCOL, IT_TEXTCOL, IT_DESCCOL};
     static const int RCOLS[] = {IT_R_BORDER1, IT_R_BORDER2, IT_R_BORDER3, IT_R_BODY0,
                                 IT_R_BODY1, IT_R_GLOW, IT_R_TEXT};
     const int *cols = retro ? RCOLS : ACOLS;
-    for (int i = 0; i < 5; i++)
+    const int ncols = retro ? 5 : 6;
+    for (int i = 0; i < ncols; i++)
         row(6, i, cols[i], MD_COLOR_COUNT, CN, MD_IT[cols[i]].help);
-    g_md_rcount[6] = 5;
+    g_md_rcount[6] = ncols;
 
     static const char *const SIZES[4] = {"DEFAULT", "SMALL", "MEDIUM", "LARGE"};
     static const char *const SIZES5[5] = {"DEFAULT", "SMALL", "MEDIUM", "LARGE", "CUSTOM"};
@@ -336,8 +337,8 @@ int main(int argc, char **argv)
     v.page = argc > 6 ? atoi(argv[6]) : 0;
     xml_samples(false);
     int ival[IT_COUNT] = {};
-    ival[IT_ACCENT] = 1, ival[IT_NAV] = 14, ival[IT_SEL_L] = 0, ival[IT_SEL_R] = 15;
-    ival[IT_BODYCOL] = 13, ival[IT_TEXTCOL] = 11, ival[IT_DESCCOL] = 13;
+    ival[IT_ACCENT] = 1, ival[IT_NAV] = 13, ival[IT_SEL_L] = 0, ival[IT_SEL_R] = 15;
+    ival[IT_BODYCOL] = 13, ival[IT_FOOTCOL] = 13, ival[IT_TEXTCOL] = 11, ival[IT_DESCCOL] = 13;
     ival[IT_ICONS] = 0, ival[IT_HEADER] = 0, ival[IT_GRADIENT] = MD_SEL_GRADIENT;
     ival[IT_SEL_OPACITY] = 100, ival[IT_SEL_GLOW] = 0, ival[IT_SEL_GLOWCOL] = 0, ival[IT_SEL_COLOUR] = 0;
     ival[IT_SEL_DIR] = MD_SEL_DIR_LR, ival[IT_SEL_WIDTH] = 2, ival[IT_SEL_BRACKET] = 35;
@@ -363,7 +364,8 @@ int main(int argc, char **argv)
     md_theme th = md_theme_default();
     th.col[MD_ACCENT] = ival[IT_ACCENT], th.col[MD_NAV] = ival[IT_NAV];
     th.col[MD_SEL_L] = ival[IT_SEL_L], th.col[MD_SEL_R] = ival[IT_SEL_R];
-    th.col[MD_BODY] = ival[IT_BODYCOL], th.col[MD_TEXT] = ival[IT_TEXTCOL], th.col[MD_DESC] = ival[IT_DESCCOL];
+    th.col[MD_BODY] = ival[IT_BODYCOL], th.col[MD_FOOTCOL] = ival[IT_FOOTCOL];
+    th.col[MD_TEXT] = ival[IT_TEXTCOL], th.col[MD_DESC] = ival[IT_DESCCOL];
     th.sel_style = ival[IT_GRADIENT];
     th.icons = ival[IT_ICONS] != 1, th.header = ival[IT_HEADER] == 0;
     th.sel_opacity = ival[IT_SEL_OPACITY], th.sel_glow = ival[IT_SEL_GLOW], th.sel_glow_col = ival[IT_SEL_GLOWCOL];

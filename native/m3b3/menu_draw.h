@@ -112,6 +112,7 @@ enum
     IT_SEL_L,
     IT_SEL_R,
     IT_BODYCOL,
+    IT_FOOTCOL,
     IT_TEXTCOL,
     IT_DESCCOL,
     IT_R_BORDER1,
@@ -514,6 +515,7 @@ static const md_item MD_IT[IT_COUNT] = {
     {"", "Gradient left", MDI_ARROW_LEFT, 0, {}, "The left end of the gradient."},
     {"", "Gradient right", MDI_ARROW_RIGHT, 0, {}, "The right end of the gradient."},
     {"▤", "Row body", MDI_TABLE_CELLS_LARGE, 0, {}, "The translucent background behind the rows."},
+    {"▤", "Footer bar", MDI_RECTANGLE_AD, 0, {}, "The bar behind MADE BY SWORDPDF."},
     {"★", "Text", MDI_FONT, 0, {}, "The row, navbar and footer text."},
     {"☰", "Description", MDI_ALIGN_LEFT, 0, {}, "The help box behind the description."},
     {"◈", "Border 1", MDI_BORDER_ALL, 0, {}, "The first colour of the neon border gradient."},
@@ -764,6 +766,7 @@ enum
     MD_SEL_L,
     MD_SEL_R,
     MD_BODY,
+    MD_FOOTCOL,
     MD_TEXT,
     MD_DESC,
     MD_COL_COUNT
@@ -823,10 +826,11 @@ static inline md_theme md_theme_default()
 {
     md_theme t = {};
     t.col[MD_ACCENT] = 1;  /* cyan */
-    t.col[MD_NAV] = 14;    /* navy */
+    t.col[MD_NAV] = 13;    /* black */
     t.col[MD_SEL_L] = 0;   /* blue */
     t.col[MD_SEL_R] = 15;  /* dark blue */
     t.col[MD_BODY] = 13;   /* black */
+    t.col[MD_FOOTCOL] = 13; /* black */
     t.col[MD_TEXT] = 11;   /* white */
     t.col[MD_DESC] = 13;   /* black */
     t.retro[MD_R_BORDER1] = 9;  /* magenta */
@@ -2397,7 +2401,7 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
 
     /* footer: a blue hairline and the build name */
     const float fy = ry + list_h;
-    md_fill_rect(cv, x0, fy, panel_w, footer_h, body, 235.f / 255.f);
+    md_fill_rect(cv, x0, fy, panel_w, footer_h, md_theme_col(th, MD_FOOTCOL), 235.f / 255.f);
     md_fill_rect(cv, x0, fy, panel_w, 2.f, accent, 1.f);
     g_md_scale = th.foot_scale * menu_scale;
     {
