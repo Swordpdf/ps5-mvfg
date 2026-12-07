@@ -148,6 +148,7 @@ enum
     IT_BANNER_GLOWCOL,
     IT_BANNER_ANIM_TITLE,
     IT_BANNER_ANIM_SUB,
+    IT_BANNER_ANIM_SPEED,
     IT_BANNER_ACCENT_ANIM,
     IT_BANNER_ACCENT_COLOUR,
     IT_BANNER_TINT,
@@ -316,6 +317,17 @@ static inline bool md_anim_swapping(int a)
 static inline bool md_anim_swap_on(float t)
 {
     return ((int)t & 1) != 0;
+}
+/* the Banner page's text animation speed: 32 is neutral (the old speed) */
+static inline float md_banner_speed(int v)
+{
+    if (v < 0)
+        v = 0;
+    if (v > 100)
+        v = 100;
+    if (v <= 32)
+        return 0.40f + 0.60f * (float)v / 32.f;
+    return 1.f + 1.50f * (float)(v - 32) / 68.f;
 }
 enum
 {
@@ -555,6 +567,7 @@ static const md_item MD_IT[IT_COUNT] = {
      "FRAME GEN: WAVE, PULSE, RAINBOW, TWO TONE or NEON.\nNEON lights the text like a neon tube; TWO TONE swaps white and Glow colour."},
     {"≋", "Subtitle animation", MDI_WAND_SPARKLES, 6, {"OFF", "WAVE", "PULSE", "RAINBOW", "TWO TONE", "NEON"},
      "PS5-MVFG: WAVE, PULSE, RAINBOW, TWO TONE or NEON.\nNEON lights the text like a neon tube; TWO TONE swaps white and Glow colour."},
+    {"≋", "Animation speed", MDI_GAUGE_SIMPLE_HIGH, 0, {}, "Title and subtitle animation speed. 32 is the default.", false, true, 0, 100, 1, 1},
     {"≋", "Accent animation", MDI_WAND_MAGIC_SPARKLES, 3, {"LEFT→RIGHT", "RIGHT→LEFT", "OFF"},
      "A sweeping glow along the banner's accent line.\nOff by default."},
     {"☀", "Accent animation colour", MDI_SWATCHBOOK, 0, {}, "The sweep's colour. ACCENT follows the theme accent."},
@@ -817,7 +830,7 @@ struct md_theme
     int banner_title_align, banner_sub_align, banner_subtitle;
     int banner_glow, banner_glow_col, banner_tint, banner_darken;
     int banner_design;
-    int banner_anim_title, banner_anim_sub;
+    int banner_anim_title, banner_anim_sub, banner_anim_speed;
     int banner_accent_anim, banner_accent_col;
     int sel_opacity, sel_glow, sel_glow_col, sel_col, sel_dir, sel_width, sel_bracket, sel_corners;
     int sel_anim, sel_anim_speed, sel_anim_strength, sel_anim_col;
@@ -853,6 +866,7 @@ static inline md_theme md_theme_default()
     t.banner_subtitle = 1;
     t.banner_glow = t.banner_glow_col = t.banner_tint = t.banner_darken = 0;
     t.banner_anim_title = t.banner_anim_sub = MD_ANIM_OFF;
+    t.banner_anim_speed = 32;
     t.banner_accent_anim = MD_ACCENT_OFF;
     t.banner_accent_col = 0;
     return t;
@@ -2225,15 +2239,17 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
         md_rgb glow_col = accent;
         if (th.banner_glow_col > 0 && th.banner_glow_col <= MD_COLOR_COUNT)
             glow_col = MD_COLORS[th.banner_glow_col - 1].rgb;
-        const float t = v.anim;
+        const float t = v.anim, speed = md_banner_speed(th.banner_anim_speed);
+        const float t_title = t * speed * (th.banner_anim_title == MD_ANIM_NEON ? 0.75f : 1.f);
+        const float t_sub = t * speed * (th.banner_anim_sub == MD_ANIM_NEON ? 0.75f : 1.f);
         const float ty = top + header_h * (72.f / (float)AC_HDR_H);
         md_banner_line(cv, MF_TITLE, "FRAME GEN", x0, panel_w, pad, ta, ty, 0.f, text, glow_col, glow,
-                       th.banner_anim_title, t, 7.f, menu_scale);
+                       th.banner_anim_title, t_title, 7.f, menu_scale);
         if (th.banner_subtitle)
         {
             const float sy = top + header_h * (150.f / (float)AC_HDR_H);
             md_banner_line(cv, MF_SUB, "PS5-MVFG", x0, panel_w, pad, sa, sy, 4.f, text, glow_col, glow,
-                           th.banner_anim_sub, t, 3.5f, menu_scale);
+                           th.banner_anim_sub, t_sub, 3.5f, menu_scale);
         }
     }
     g_md_scale = 1.f;

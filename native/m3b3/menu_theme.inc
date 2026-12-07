@@ -50,6 +50,7 @@ static const mt_key MT_KEYS[] = {
     {"banner_sub", IT_BANNER_SUB}, {"banner_design", IT_BANNER_DESIGN},
     {"banner_glow", IT_BANNER_GLOW}, {"banner_glow_col", IT_BANNER_GLOWCOL},
     {"banner_anim_title", IT_BANNER_ANIM_TITLE}, {"banner_anim_sub", IT_BANNER_ANIM_SUB},
+    {"banner_anim_speed", IT_BANNER_ANIM_SPEED},
     {"banner_accent_anim", IT_BANNER_ACCENT_ANIM}, {"banner_accent_col", IT_BANNER_ACCENT_COLOUR},
     {"banner_tint", IT_BANNER_TINT}, {"banner_darken", IT_BANNER_DARKEN},
     {"sel_opacity", IT_SEL_OPACITY}, {"sel_glow", IT_SEL_GLOW}, {"sel_col", IT_SEL_COLOUR},
@@ -120,6 +121,7 @@ static void mt_defaults(int16_t *v)
     v[IT_BANNER_GLOWCOL] = 0;     /* ACCENT */
     v[IT_BANNER_ANIM_TITLE] = MD_ANIM_OFF;
     v[IT_BANNER_ANIM_SUB] = MD_ANIM_OFF;
+    v[IT_BANNER_ANIM_SPEED] = 32;
     v[IT_BANNER_ACCENT_ANIM] = MD_ACCENT_OFF;
     v[IT_BANNER_ACCENT_COLOUR] = 0; /* ACCENT */
     v[IT_BANNER_TINT] = 0;        /* OFF */
@@ -286,7 +288,7 @@ static void mt_parse(const char *buf, int16_t *v, char *name, size_t ncap, int *
             if (x < 0 || x > 1)
                 continue;
         }
-        else if (id == IT_BANNER_GLOW || id == IT_BANNER_DARKEN)
+        else if (id == IT_BANNER_GLOW || id == IT_BANNER_DARKEN || id == IT_BANNER_ANIM_SPEED)
         {
             if (x < 0 || x > 100)
                 continue;
@@ -659,6 +661,7 @@ static md_theme mt_theme(void)
     t.banner_glow_col = g_ival[IT_BANNER_GLOWCOL];
     t.banner_anim_title = g_ival[IT_BANNER_ANIM_TITLE];
     t.banner_anim_sub = g_ival[IT_BANNER_ANIM_SUB];
+    t.banner_anim_speed = g_ival[IT_BANNER_ANIM_SPEED];
     t.banner_accent_anim = g_ival[IT_BANNER_ACCENT_ANIM];
     t.banner_accent_col = g_ival[IT_BANNER_ACCENT_COLOUR];
     t.banner_tint = g_ival[IT_BANNER_TINT];
@@ -736,6 +739,7 @@ static void mt_banner_reset(void)
     g_ival[IT_BANNER_GLOWCOL] = 0;
     g_ival[IT_BANNER_ANIM_TITLE] = MD_ANIM_OFF;
     g_ival[IT_BANNER_ANIM_SUB] = MD_ANIM_OFF;
+    g_ival[IT_BANNER_ANIM_SPEED] = 32;
     g_ival[IT_BANNER_ACCENT_ANIM] = MD_ACCENT_OFF;
     g_ival[IT_BANNER_ACCENT_COLOUR] = 0;
     g_ival[IT_BANNER_TINT] = 0;
@@ -912,6 +916,8 @@ static void mt_build_pages(void)
         MD_IT[IT_BANNER_ANIM_TITLE].help);
     row(10, bq++, IT_BANNER_ANIM_SUB, MD_ANIM_COUNT, MD_IT[IT_BANNER_ANIM_SUB].vals,
         MD_IT[IT_BANNER_ANIM_SUB].help);
+    if (g_ival[IT_BANNER_ANIM_TITLE] != MD_ANIM_OFF || g_ival[IT_BANNER_ANIM_SUB] != MD_ANIM_OFF)
+        row(10, bq++, IT_BANNER_ANIM_SPEED, 0, nullptr, MD_IT[IT_BANNER_ANIM_SPEED].help);
     row(10, bq++, IT_BANNER_ACCENT_ANIM, MD_ACCENT_COUNT, ACCENT_DIRS, MD_IT[IT_BANNER_ACCENT_ANIM].help);
     if (g_ival[IT_BANNER_ACCENT_ANIM] != MD_ACCENT_OFF)
         row(10, bq++, IT_BANNER_ACCENT_COLOUR, MD_COLOR_COUNT + 1, glow_names,

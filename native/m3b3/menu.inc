@@ -823,6 +823,7 @@ static bool menu_reset_value(int id)
     case IT_BANNER_DESIGN: return set(MD_BANNER_PALM);
     case IT_BANNER_ANIM_TITLE: return set(MD_ANIM_OFF);
     case IT_BANNER_ANIM_SUB: return set(MD_ANIM_OFF);
+    case IT_BANNER_ANIM_SPEED: return set(32);
     case IT_BANNER_ACCENT_ANIM: return set(MD_ACCENT_OFF);
     case IT_BANNER_ACCENT_COLOUR: return set(0);
     case IT_BANNER_TINT: return set(0);
@@ -2084,8 +2085,9 @@ static void *menu_thread(void *arg)
             aera && (md_anim_moving(anim_title) || md_anim_moving(anim_sub) || accent_anim || sel_anim);
         const bool anim_swap = aera && (md_anim_swapping(anim_title) || md_anim_swapping(anim_sub));
         const float anim_s = anim_t0 ? (float)((double)TSC_NS(anim_t0, now) / 1e9) : 0.f;
+        const float anim_swap_s = anim_s * md_banner_speed(g_ival[IT_BANNER_ANIM_SPEED]);
         const bool anim_due = anim_moving ? (drawn_anim == 0 || TSC_NS(drawn_anim, now) >= MENU_ANIM_NS)
-                                          : (anim_swap && md_anim_swap_on(anim_s) != drawn_swap);
+                                          : (anim_swap && md_anim_swap_on(anim_swap_s) != drawn_swap);
         /* the status banner: only when its text changes (it has no numbers of its own to refresh) */
         if (note && (__atomic_load_n(&g_bpic.front, __ATOMIC_SEQ_CST) < 0 || g_note_seq != b_drawn_seq ||
                      (int)hdr != b_drawn_hdr))
@@ -2143,7 +2145,7 @@ static void *menu_thread(void *arg)
             if (anim_moving)
                 drawn_anim = now;
             if (anim_swap)
-                drawn_swap = md_anim_swap_on(anim_s);
+                drawn_swap = md_anim_swap_on(anim_swap_s);
             if (g_mrenders++ < 3)
                 flog("/data/ps5-framegen-logs/ps5-worker.txt", "menu: picture %llu (%s): render %llu ms, convert %llu ms\n",
                      (unsigned long long)g_mrenders, hdr ? "HDR" : "SDR",
