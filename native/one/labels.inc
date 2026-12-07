@@ -23,7 +23,7 @@
 #define LBL_RET0_OFF 0x1f0u
 #define LBL_PTR_VA 0xe7c7fc0u  /* the word the cave reads: our table's address, 0 = none */
 #define LBL_TABLE_OFF 0x40u
-#define LBL_LOG_OFF 0x4000u /* the widget filter's row log: u32 n, u32 0, then {field, title, description, 0, vtable} */
+#define LBL_LOG_OFF 0x6000u /* the widget filter's row log: u32 n, u32 0, then {field, title, description, 0, vtable} */
 #define LBL_LOG_MAX 192u
 #define LBL_LOG_ROW 24u
 
