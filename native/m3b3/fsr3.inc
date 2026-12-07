@@ -222,9 +222,14 @@ static bool fsr3_pass(VkDevice device, int pass, const VkDescriptorType *types, 
         return false;
     VkShaderModuleCreateInfo smi = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
     smi.codeSize = g_fsr3_spv_words[pass] * 4u;
-    smi.pCode = g_fsr3_spv[pass];
+    uint32_t *sized = nullptr; /* car-edges r6: pass 17 reads MOTION's ring at its size (mvfg.inc fg_spv_sized) */
+    smi.pCode = pass == FSR3_P_MV_PREP_SNAP
+                    ? fg_spv_sized(g_fsr3_spv[pass], g_fsr3_spv_words[pass], g_fg_cap_w, g_fg_cap_h, &sized)
+                    : g_fsr3_spv[pass];
     VkShaderModule module = VK_NULL_HANDLE;
-    if (vkCreateShaderModule(device, &smi, nullptr, &module) != VK_SUCCESS)
+    const bool made = smi.pCode && vkCreateShaderModule(device, &smi, nullptr, &module) == VK_SUCCESS;
+    free(sized);
+    if (!made)
         return false;
     VkComputePipelineCreateInfo ci = {VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
     ci.stage.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
@@ -580,7 +585,7 @@ static void fsr3_init(VkDevice device, VmaAllocator allocator)
                 if (g_fsr3_set_mv_prep_snap[s])
                 {
                     w.begin(g_fsr3_set_mv_prep_snap[s]);
-                    w.buffer(g_fg_snap, (VkDeviceSize)FG_RW * FG_RH * 8u * 3u); /* mvfg.inc: 3 slots of uvec2 */
+                    w.buffer(g_fg_snap, g_fg_snap_bytes); /* mvfg.inc: 3 slots of uvec2 (car-edges r6: the ring's size) */
                     w.image(SI, g_mv_views[1]);
                     w.image(ST, g_fsr3_dm[s]);
                     w.image(ST, g_fg_lvl[0][1]);
