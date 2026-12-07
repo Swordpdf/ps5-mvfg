@@ -122,6 +122,7 @@ static inline void mv_desc_size(uint32_t d1, uint32_t d2, uint32_t *w, uint32_t 
 
 #include "upscale_live.inc" /* the output and render, live: slot 10 hook, the game's own reset, the size-change cut */
 #include "lod_bias.inc"     /* the game's own texture LOD bias below the output (/data/ps5-fg/switches/lodbias-auto) */
+#include "gfx_readout.inc"  /* read only: the game's live shadow / volumetrics settings, a log line when they change */
 
 static void es_fallback_insert(void); /* mvfg.inc: the early snapshot with the game's own upscaler */
 
@@ -623,6 +624,7 @@ static void mvview_poll(void)
     cal_poll();
     ul_poll(); /* upscale_live.inc */
     lod_bias_poll(); /* lod_bias.inc */
+    gfx_readout_poll(); /* gfx_readout.inc */
     uimo_poll();
 }
 
