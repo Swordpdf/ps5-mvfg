@@ -1184,7 +1184,7 @@ static void menu_write_switches(void)
     flag_set("patch-skipintro", g_ival[IT_SKIPINTRO] == 1);
     flag_set("patch-weather", g_ival[IT_WEATHER] == 1);
     flag_set("patch-weather-story", g_ival[IT_WSTORY] == 1);
-    flag_set("patch-lightgfx", g_ival[IT_LIGHTGFX] == LGFX_ON); /* AUTO: neither (the payload decides by the model) */
+    flag_set("patch-lightgfx", g_ival[IT_LIGHTGFX] == LGFX_ON); /* AUTO: neither (off: no gain measured yet) */
     flag_set("patch-lightgfx-off", g_ival[IT_LIGHTGFX] == LGFX_OFF);
     flag_set("patch-fov-110", g_ival[IT_FOV] == 1); /* one at a time (native/one/patches.inc gp_is_fov) */
     flag_set("patch-fov-120", g_ival[IT_FOV] == 2);

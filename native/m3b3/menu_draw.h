@@ -82,7 +82,7 @@ enum
     IT_WSTORY,   /* game patches: Story Mode Weather Fix (VI-Patch's Weather fix 3.3: the season follows the story
                   * chapter; /data/ps5-fg/switches/patch-weather-story, next launch; one weather patch at a time with
                   * IT_WEATHER) */
-    IT_LIGHTGFX, /* game patches: lighter shadows and volumetrics (LGFX_*: /data/ps5-fg/switches/patch-lightgfx,
+    IT_LIGHTGFX, /* game patches: lighter volumetrics (fog), experimental (LGFX_*: /data/ps5-fg/switches/patch-lightgfx,
                   * /data/ps5-fg/switches/patch-lightgfx-off; native/one/patches.inc, next launch) */
     IT_TIMING,   /* tuning: each block right after its own frame, or a frame later (early.inc, /data/ps5-fg/switches/late) */
     IT_GRAPH,    /* tuning: the live frame time graph in the stats overlay's place (/data/ps5-fg/switches/graph, at once) */
@@ -137,7 +137,7 @@ enum
     BLUR_ON,
     BLUR_OFF
 };
-enum /* Lighter shadows (native/one/patches.inc): AUTO = on for a base PS5 by itself, off on a Pro */
+enum /* Lighter fog (native/one/patches.inc, experimental): AUTO = off everywhere until a gain is measured */
 {
     LGFX_AUTO,
     LGFX_ON,  /* /data/ps5-fg/switches/patch-lightgfx */
@@ -220,7 +220,7 @@ static const md_item MD_IT[IT_COUNT] = {
     {"☀", "Color & contrast", 4, {"OFF", "SUBTLE", "VIVID", "CINEMA"},
      "Vibrance & highlight-safe contrast in the RCAS pass.\nApplies at once (SDR + HDR; free when RCAS is on)."},
     {"☰", "Tuning", 0, {}, "The HUD, Anti-Lag, scene changes, character guard, LSFG\nsettings - and saving your own preset."},
-    {"⚙", "Game patches", 0, {}, "Overlay, blur, shadows, intro, weather, view, auto-launch\nand your own XML patches: no PS Patch System needed."},
+    {"⚙", "Game patches", 0, {}, "Overlay, blur, fog, intro, weather, view, auto-launch and\nyour own XML patches: no PS Patch System needed."},
     {"▣", "HUD", 3, {"DETECT", "ALWAYS", "SOFT", "OTHER"}, ""}, /* help: MD_HUD_HELP */
     {"▦", "UI masks", 3, {"ON", "OFF", "SHOW"},
      "ON: the game’s own UI layer keeps all HUD and subtitles\nsharp. OFF: the HUD setting above. SHOW tints it."},
@@ -262,8 +262,8 @@ static const md_item MD_IT[IT_COUNT] = {
      "Wider third-person view (ZiZc3’s VI-Patch FOV);\nfirst person as shipped. Applies at the next launch."},
     {"☀", "Story Mode Weather Fix", 2, {"OFF", "ON"},
      "The season follows the story chapter, not winter all\ngame (VI-Patch’s fix). Next launch; Dynamic weather off."},
-    {"▤", "Lighter shadows", 3, {"AUTO", "ON", "OFF"},
-     "Simpler shadows & fog: GPU time for frame generation.\nAUTO: on for a base PS5, off on a Pro. Next launch."},
+    {"▤", "Lighter fog", 3, {"AUTO", "ON", "OFF"},
+     "Experimental: the cheapest fog (volumetrics). No gain\nmeasured yet, so AUTO is off. Next launch."},
     {"◷", "Frame timing", 2, {"EARLY", "LATE"},
      "EARLY: one frame less lag. LATE: a frame of buffer that\nsmooths dips. MOTION and FSR3. Applies at once."},
     {"▤", "Frame time graph", 2, {"OFF", "ON"},
