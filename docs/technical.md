@@ -244,7 +244,8 @@ does not take (three tries), the hook stays in, passing the current sizes throug
 while the game runs. The game always launches at its own 1440p; at 4K the payload's hook sets the upscaler's output
 scale to 1.0 (3840x2160: post effects and HUD at 4K) and the render to 1080p or 720p, through the game's reset like
 the render resolution below. No game code is patched for it. The post chain at 4K costs GPU time (about 30 fps on a
-base PS5). Not while PSSR is kept live.
+base PS5). Not while PSSR is kept live: PSSR sizes its output through its own code (the display size, 3840x2160 on a
+4K display), which the live hook does not touch; the row is greyed and shows that output.
 
 **Render resolution** (the menu's **Upscaling** > **Render resolution**, `/data/ps5-fg/switches/render-1080` / `/data/ps5-fg/switches/render-720`, used with
 Upscaler `GAME TAA`): the game renders below its output and its own TAA upscales, changed while it runs (1440p, 1080p
