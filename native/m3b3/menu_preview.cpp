@@ -115,7 +115,7 @@ static void theme_samples(bool retro)
         g_md_rowid[page][i] = id;
     };
     static const char *const THEMES[] = {"LUXURY", "NIGHT DRIVE", "CUSTOM"};
-    row(5, 0, IT_THEME, 3, THEMES, "LUXURY: the blue palm look, Priceup title and blue gradient selection.");
+    row(5, 0, IT_THEME, 3, THEMES, "LUXURY: the blue palm look, Priceup title and blue gradient selection.\nForged by oko.");
     if (retro)
     {
         row(5, 1, IT_COLOURS, 0, nullptr, MD_IT[IT_COLOURS].help);
@@ -358,7 +358,7 @@ int main(int argc, char **argv)
     ival[IT_BANNER_DESIGN] = MD_BANNER_PALM;
     ival[IT_BANNER_GLOW] = 0, ival[IT_BANNER_GLOWCOL] = 0;
     ival[IT_BANNER_ANIM_TITLE] = MD_ANIM_OFF, ival[IT_BANNER_ANIM_SUB] = MD_ANIM_OFF;
-    ival[IT_BANNER_ANIM_SPEED] = 32;
+    ival[IT_BANNER_ANIM_SPEED] = 50;
     ival[IT_BANNER_ACCENT_ANIM] = MD_ACCENT_OFF, ival[IT_BANNER_ACCENT_COLOUR] = 0;
     ival[IT_BANNER_TINT] = 0, ival[IT_BANNER_DARKEN] = 0;
     for (int i = 0; i < IT_COUNT && argv[3][i]; i++)

@@ -318,16 +318,16 @@ static inline bool md_anim_swap_on(float t)
 {
     return ((int)t & 1) != 0;
 }
-/* the Banner page's text animation speed: 32 is neutral (the old speed) */
+/* the Banner page's text animation speed: 50 is the old speed */
 static inline float md_banner_speed(int v)
 {
     if (v < 0)
         v = 0;
     if (v > 100)
         v = 100;
-    if (v <= 32)
-        return 0.40f + 0.60f * (float)v / 32.f;
-    return 1.f + 1.50f * (float)(v - 32) / 68.f;
+    if (v <= 50)
+        return 0.40f + 0.60f * (float)v / 50.f;
+    return 1.f + 1.50f * (float)(v - 50) / 50.f;
 }
 enum
 {
@@ -567,7 +567,7 @@ static const md_item MD_IT[IT_COUNT] = {
      "FRAME GEN: WAVE, PULSE, RAINBOW, TWO TONE or NEON.\nNEON lights the text like a neon tube; TWO TONE swaps white and Glow colour."},
     {"≋", "Subtitle animation", MDI_WAND_SPARKLES, 6, {"OFF", "WAVE", "PULSE", "RAINBOW", "TWO TONE", "NEON"},
      "PS5-MVFG: WAVE, PULSE, RAINBOW, TWO TONE or NEON.\nNEON lights the text like a neon tube; TWO TONE swaps white and Glow colour."},
-    {"≋", "Animation speed", MDI_GAUGE_SIMPLE_HIGH, 0, {}, "Title and subtitle animation speed. 32 is the default.", false, true, 0, 100, 1, 1},
+    {"≋", "Animation speed", MDI_GAUGE_SIMPLE_HIGH, 0, {}, "Title and subtitle animation speed. 50 is the default.", false, true, 0, 100, 1, 1},
     {"≋", "Accent animation", MDI_WAND_MAGIC_SPARKLES, 3, {"LEFT→RIGHT", "RIGHT→LEFT", "OFF"},
      "A sweeping glow along the banner's accent line.\nOff by default."},
     {"☀", "Accent animation colour", MDI_SWATCHBOOK, 0, {}, "The sweep's colour. ACCENT follows the theme accent."},
@@ -866,7 +866,7 @@ static inline md_theme md_theme_default()
     t.banner_subtitle = 1;
     t.banner_glow = t.banner_glow_col = t.banner_tint = t.banner_darken = 0;
     t.banner_anim_title = t.banner_anim_sub = MD_ANIM_OFF;
-    t.banner_anim_speed = 32;
+    t.banner_anim_speed = 50;
     t.banner_accent_anim = MD_ACCENT_OFF;
     t.banner_accent_col = 0;
     return t;
@@ -2240,8 +2240,7 @@ static void md_render_aera(uint16_t *cv, const md_view &v)
         if (th.banner_glow_col > 0 && th.banner_glow_col <= MD_COLOR_COUNT)
             glow_col = MD_COLORS[th.banner_glow_col - 1].rgb;
         const float t = v.anim, speed = md_banner_speed(th.banner_anim_speed);
-        const float t_title = t * speed * (th.banner_anim_title == MD_ANIM_NEON ? 0.75f : 1.f);
-        const float t_sub = t * speed * (th.banner_anim_sub == MD_ANIM_NEON ? 0.75f : 1.f);
+        const float t_title = t * speed, t_sub = t * speed;
         const float ty = top + header_h * (72.f / (float)AC_HDR_H);
         md_banner_line(cv, MF_TITLE, "FRAME GEN", x0, panel_w, pad, ta, ty, 0.f, text, glow_col, glow,
                        th.banner_anim_title, t_title, 7.f, menu_scale);

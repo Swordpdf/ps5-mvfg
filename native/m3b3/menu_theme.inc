@@ -121,7 +121,7 @@ static void mt_defaults(int16_t *v)
     v[IT_BANNER_GLOWCOL] = 0;     /* ACCENT */
     v[IT_BANNER_ANIM_TITLE] = MD_ANIM_OFF;
     v[IT_BANNER_ANIM_SUB] = MD_ANIM_OFF;
-    v[IT_BANNER_ANIM_SPEED] = 32;
+    v[IT_BANNER_ANIM_SPEED] = 50;
     v[IT_BANNER_ACCENT_ANIM] = MD_ACCENT_OFF;
     v[IT_BANNER_ACCENT_COLOUR] = 0; /* ACCENT */
     v[IT_BANNER_TINT] = 0;        /* OFF */
@@ -739,7 +739,7 @@ static void mt_banner_reset(void)
     g_ival[IT_BANNER_GLOWCOL] = 0;
     g_ival[IT_BANNER_ANIM_TITLE] = MD_ANIM_OFF;
     g_ival[IT_BANNER_ANIM_SUB] = MD_ANIM_OFF;
-    g_ival[IT_BANNER_ANIM_SPEED] = 32;
+    g_ival[IT_BANNER_ANIM_SPEED] = 50;
     g_ival[IT_BANNER_ACCENT_ANIM] = MD_ACCENT_OFF;
     g_ival[IT_BANNER_ACCENT_COLOUR] = 0;
     g_ival[IT_BANNER_TINT] = 0;
@@ -774,7 +774,7 @@ static const char *mt_help(void)
                  "CUSTOM: your changes. Save as theme to keep them; Reset to Luxury goes back.");
     else if (g_mt_pick == 0)
         snprintf(h, sizeof(g_mt_help[0]),
-                 "LUXURY: the blue palm look, Priceup title and blue gradient selection.");
+                 "LUXURY: the blue palm look, Priceup title and blue gradient selection.\nForged by oko.");
     else if (g_mt_pick == 1)
         snprintf(h, sizeof(g_mt_help[0]), "RETRO: the original v0.8 neon panel and DejaVu text.");
     else if (g_mt_pick > 1 && g_mt_pick < g_mt_n)
