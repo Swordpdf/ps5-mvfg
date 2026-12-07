@@ -35,6 +35,8 @@ OWN.update({
 })
 assert not set(OWN) & set(items)
 items.update(OWN)
+# LOD Scale's slider goes to 2.0 with the gfxmenu patch (the console's own max: 1.0)
+items[0x3a79f82a] += "\n\nWARNING: above 1.0 (the console's maximum) costs GPU time and memory."   # lodScale desc
 items[0x71000010] = 'Dev'            # the Dev tab's title (this patch's cave uses ReVIctory's synthetic hash)
 items[0x9a46cdb1] = 'Graphics'       # the Graphics tab's title: a native label on Xbox, none on PS5 (console, 2026-12-06)
 def cstr(t): return '"' + t.replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n') + '"'

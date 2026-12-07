@@ -50,7 +50,7 @@ static const struct gfx_label GFX_LABELS[] = {
     {0x32acbb73u, "Deep Surface Quality"},
     {0x33b70478u, "Enables head bobbing motion while moving in first person."},
     {0x3591e44eu, "Adjusts volumetric fog, clouds, and atmosphere quality."},
-    {0x3a79f82au, "Scales geometry level-of-detail distance across the world."},
+    {0x3a79f82au, "Scales geometry level-of-detail distance across the world.\n\nWARNING: above 1.0 (the console's maximum) costs GPU time and memory."},
     {0x3df56743u, "Water Refraction Quality"},
     {0x3e8c994eu, "Hair Quality"},
     {0x3f5aef60u, "First Person Head Bobbing"},

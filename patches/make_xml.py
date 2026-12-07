@@ -261,7 +261,11 @@ gfx_menu = [(0x0936bc00, "00" * 500,
              "1c20000071c7472021000071eb5c3de05149b47510c7471c22000071c7472023000071eb453d4c3de9f47510c7471c24000071c747202500"
              "0071eb2e3d29673ae67510c7471c26000071c7472027000071eb173d975b71e07510c7471c28000071c7472029000071eb00554889e54157"
              "41564154e949da37fcc647380231c0c3"),
-            (0x056e95d0, "554889e5415741564154", "e92b24c803cccccccccc")]   # the visibility check -> the filter
+            (0x056e95d0, "554889e5415741564154", "e92b24c803cccccccccc"),   # the visibility check -> the filter
+            # LOD Scale's slider: its row (title b95fc799) carries {min 0.75, max 1.0, step 0.05} as floats right before
+            # the title (eboot data 0xab98f38..0xab98f40). The console's max of 1.0 -> 2.0 (owner, 2026-12-07: more shadow
+            # and object detail in the distance). The value is the game's own advancedGraphics +0x40 (settings +0xce8).
+            (0x0af98f3c, "0000803f", "00000040")]
 # SETTINGS PROBE (diagnostic, with "gfxmenu"): finds the settings object the renderer reads, for mapping the hidden
 # Graphics rows to what they control (2026-12-07). The game's settings apply function (0x3f73560: rdi = the settings
 # object - Graphics fields at +0xc28, Advanced Graphics at +0xca8, Video at +0xbe8 - rsi = a copy to compare with) stores
