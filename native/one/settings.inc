@@ -158,6 +158,7 @@ static const struct {
     {ST_G_DIAG, "dcbdump", "one dump of what the game submits to the GPU for a frame (the module removes it)"},
     {ST_G_DIAG, "testpad", "remote camera control for unattended tests (read when the module starts)"},
     {ST_G_DIAG, "nopool", "no device-memory pool, as on a base PS5 (when the console reading is wrong)"},
+    {ST_G_DIAG, "heap-onechunk", "test: one kernel chunk at most for the module heap, as on a console that refuses a second (next launch)"},
     {ST_G_DIAG, "pool", "the device-memory pool, as on a Pro (when the console reading is wrong)"},
     {ST_G_DIAG, "noearlysnap", "the early motion snapshot off (live)"},
     {ST_G_DIAG, "earlysnap-taa", "the early snapshot with the game's own upscaler (read once at start)"},
