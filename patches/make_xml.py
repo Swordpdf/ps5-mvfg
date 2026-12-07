@@ -209,11 +209,14 @@ light_gfx = [(0x04374417, "8b83640c0000", "b80100000090"),   # shadow map tier -
 # Soft Shadows and Deep Surface Quality at Low. Both are settings the game keeps but does not show on a console (its
 # hidden Graphics tab, decoded on the feat/gfx-menu branch): advancedGraphics.shadowSoftShadows at +0xd70 and
 # .deepsurfaceQuality at +0xccc of the settings object (field offsets from the game's settings metadata, checked on the
-# console). The game's settings apply function (0x3f73560; rdi = the settings object, called at load and after every
-# menu change) gets both written as 0 (Low) on its way in, then runs its own first five instructions and goes on. Soft
-# Shadows alone is not picked up until Deep Surface Quality is applied too - hence both. 35 bytes at 0x0936ba00 in the
+# console). The game's settings apply function (0x3f73560; rdi = the settings object, rsi = the settings to apply - the
+# menu's working copy, called at load and after every menu change) first copies rsi into the object's settings struct
+# (object+0x808, 0x6a0 bytes: 0x3f73070, the advanced block by memcpy). So both are written as 0 (Low) into rsi on its
+# way in - rsi+0x568 and rsi+0x4c4 - and the game copies and applies them itself (the first version wrote the object
+# and the copy overwrote it: no effect on the console). Soft Shadows alone is not picked up until Deep Surface Quality
+# is applied too - hence both. 35 bytes at 0x0936ba00 in the
 # text padding, clear of VI-Patch's pieces (cave_layout.h CL_KNOWN and 0x8f6b954..0x8f6b992, 0x8f6be00..).
-fix_shadows = [(0x0936ba00, "00" * 35, "c787700d000000000000c787cc0c000000000000554889e5415741564155e9477b00fb"),
+fix_shadows = [(0x0936ba00, "00" * 35, "c7866805000000000000c786c404000000000000554889e5415741564155e9477b00fb"),
                (0x04373560, "554889e5415741564155", "e99b84ff04cccccccccc")]   # the apply function -> the cave
 variants = [
   ("60 FPS", "Criminal's original. Requires 120 HZ screen and 120 HZ forced on in settings menu of PS Patch System.", "Criminal", fps),

@@ -238,7 +238,7 @@
   </Metadata>
   <Metadata Title="the game" Name="Fix object shadows (cleaner shadows with frame generation)" Note="Sets the game's hidden Soft Shadows and Deep Surface Quality settings to Low every time the game applies its settings: cleaner, less grainy shadows, which frame generation otherwise blends into visible noise. Tested on a base PS5. Uses 35 bytes at 0x0936ba00 in the code's free tail." Author="ps5-mvfg" PatchVer="1.0" AppVer="01.002.001" AppElf="eboot.bin">
     <PatchList>
-      <Line Type="bytes" Address="0x0936ba00" Value="c787700d000000000000c787cc0c000000000000554889e5415741564155e9477b00fb" />
+      <Line Type="bytes" Address="0x0936ba00" Value="c7866805000000000000c786c404000000000000554889e5415741564155e9477b00fb" />
       <Line Type="bytes" Address="0x04373560" Value="e99b84ff04cccccccccc" />
     </PatchList>
   </Metadata>
