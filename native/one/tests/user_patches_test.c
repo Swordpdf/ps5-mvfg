@@ -139,13 +139,13 @@ static void test_repo_xml(const char *path) {
     CHECK(n == 23, "%d entries in the repo's XML (23 expected: with pssr-35, pssr-50, its jitter and texture bias, both ps5-presets, fx-lifetime, both weather patches, the four Field of view and lightgfx)", n);
     /* every built-in patch is one of the repo XML's entries, line for line (make_xml.py made both) */
     free(b);
-    /* lighter shadows: on by default on a base PS5, so combined with everything - it shares no byte with frame
-     * generation's own sites (UP_KEEP), the game check's regions, or another built-in patch */
+    /* lighter volumetrics (fog): can be combined with everything - it shares no byte with frame generation's own sites
+     * (UP_KEEP), the game check's regions, or another built-in patch. Two lines: the shadow site is out (make_xml.py) */
     int lg = -1;
     for (int i = 0; i < GP_COUNT; i++)
         if (strcmp(GP_PATCHES[i].id, "lightgfx") == 0)
             lg = i;
-    CHECK(lg >= 0 && GP_PATCHES[lg].nlines == 3, "lightgfx: %d", lg);
+    CHECK(lg >= 0 && GP_PATCHES[lg].nlines == 2, "lightgfx: %d", lg);
     for (uint32_t j = 0; lg >= 0 && j < GP_PATCHES[lg].nlines; j++) {
         const struct gp_line *x = &GP_PATCHES[lg].lines[j];
         const uint32_t va = x->addr - GP_BASE;
