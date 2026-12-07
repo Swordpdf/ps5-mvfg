@@ -31,6 +31,17 @@
  * ~64 MB for three), and a frame whose motion texture is larger than that is not captured (logged; the buffers are
  * kept once allocated, so a resolution change needs a game restart to size them again). */
 static size_t g_cal_mv_bytes = CAL_MV_BYTES;
+/* 2026-12-06 (car-edges r4): with sharpening on there was still no room for one 4K frame ("buffer 0/1 (33423360 bytes)
+ * -> no room" on r3). Where the 4K frames do not fit, each slot keeps the frame at 1920x1080 instead: linear RGBA8
+ * (or the 2:10:10:10 words), each pixel the mean of its 2x2 block of the 4K frame, read tile by tile from the ring
+ * image - 8.3 MB a slot, not 33.4 MB. The index says "colour 1920x1080" (fetch_calib.py and load.py go by the file's
+ * size: 8294400 bytes = half, otherwise the tiled 4K image). */
+#define CAL_HALF_W 1920u
+#define CAL_HALF_H 1080u
+#define CAL_HALF_BYTES ((size_t)CAL_HALF_W * CAL_HALF_H * 4u)
+#define CAL_TILED_4K_BYTES ((size_t)3840u * 2176u * 4u)
+static bool g_cal_half = false;
+static size_t cal_frame_bytes(void) { return g_cal_half ? CAL_HALF_BYTES : (size_t)g_buf_bytes; }
 static uint32_t g_cal_cap_w = CAL_MAX_W, g_cal_cap_h = CAL_MAX_H;
 #define CAL_FLIPS 16
 
@@ -232,7 +243,23 @@ static bool cap_alloc(void)
 }
 
 /* the buffers: CAL_N motion/depth slots (GPU-written) + CAL_N final-frame slots (CPU-written), from the pool */
+static bool cal_alloc_one(void);
 static bool cal_alloc(void)
+{
+    g_cal_half = false;
+    if (cal_alloc_one())
+        return true;
+    if ((size_t)g_buf_bytes != CAL_TILED_4K_BYTES) /* the half-size copy knows the 4K tiling only */
+        return false;
+    g_cal_half = true;
+    flog("/data/ps5-fg/logs/ps5-worker.txt", "mvcalib: no room for 4K frames - trying 1920x1080 colour (%zu bytes a slot)\n",
+         CAL_HALF_BYTES);
+    if (cal_alloc_one())
+        return true;
+    g_cal_half = false;
+    return false;
+}
+static bool cal_alloc_one(void)
 {
     if (g_cal_allocator == VK_NULL_HANDLE || g_cal_device == VK_NULL_HANDLE) /* before cal_init: nothing to allocate with */
         return false;
@@ -258,7 +285,7 @@ static bool cal_alloc(void)
         for (int kind = 0; kind < 2; kind++)
         {
             VkBufferCreateInfo bci = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
-            bci.size = kind == 0 ? (VkDeviceSize)g_cal_mv_bytes : (VkDeviceSize)g_buf_bytes;
+            bci.size = kind == 0 ? (VkDeviceSize)g_cal_mv_bytes : (VkDeviceSize)cal_frame_bytes();
             bci.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
             VmaAllocationCreateInfo aci = {};
             aci.usage = VMA_MEMORY_USAGE_CPU_TO_GPU;
@@ -334,8 +361,8 @@ static bool cal_alloc(void)
                 g_cal_frame[i] = info.pMappedData;
         }
     }
-    flog(L, "mvcalib: %u x (%zu (%ux%u) + %llu) bytes allocated in %llu ms\n", g_cal_n, g_cal_mv_bytes, g_cal_cap_w, g_cal_cap_h,
-         (unsigned long long)g_buf_bytes, (unsigned long long)(TSC_NS(t0, tsc()) / 1000000ull));
+    flog(L, "mvcalib: %u x (%zu (%ux%u) + %llu%s) bytes allocated in %llu ms\n", g_cal_n, g_cal_mv_bytes, g_cal_cap_w, g_cal_cap_h,
+         (unsigned long long)cal_frame_bytes(), g_cal_half ? " (1920x1080 colour)" : "", (unsigned long long)(TSC_NS(t0, tsc()) / 1000000ull));
     return true;
 }
 
@@ -434,6 +461,54 @@ static bool cal_armed(void)
     return st == CAL_ARMED || st == CAL_RECORDED;
 }
 
+/* the 4K ring image (64KB_R_X tiles of 128x128, as fetch_calib.py detiles it) -> 1920x1080 linear, 2x2 means per
+ * channel (8-bit RGBA, or the 10-bit fields of 2:10:10:10 words). A tile at a time: one sequential 64 KB read. */
+static uint32_t cal_tile_x(uint32_t x)
+{
+    x &= 127u;
+    return ((x << 2) & 0x0Cu) ^ ((x << 5) & 0x380u) ^ ((x << 4) & 0x400u) ^ ((x << 6) & 0x800u) ^ ((x << 9) & 0xA000u);
+}
+static uint32_t cal_tile_y(uint32_t y)
+{
+    y &= 127u;
+    return ((y << 4) & 0x70u) ^ ((y << 5) & 0xF00u) ^ ((y << 9) & 0x1000u) ^ ((y << 8) & 0x4000u);
+}
+static void cal_half_copy(uint32_t *dst, const uint8_t *src, bool hdr)
+{
+    static uint32_t tx[128], ty[128];
+    static bool init = false;
+    static uint32_t tile[16384]; /* the present thread only */
+    if (!init)
+    {
+        for (uint32_t i = 0; i < 128u; i++)
+            tx[i] = cal_tile_x(i), ty[i] = cal_tile_y(i);
+        init = true;
+    }
+    for (uint32_t by = 0; by < (2160u + 127u) / 128u; by++)
+        for (uint32_t bx = 0; bx < 3840u / 128u; bx++)
+        {
+            memcpy(tile, src + ((size_t)by * 30u + bx) * 65536u, 65536u);
+            const uint32_t rows = by * 128u + 128u <= 2160u ? 64u : (2160u - by * 128u) / 2u;
+            for (uint32_t y = 0; y < rows; y++)
+                for (uint32_t x = 0; x < 64u; x++)
+                {
+                    const uint32_t w0 = tile[(tx[2 * x] ^ ty[2 * y]) >> 2], w1 = tile[(tx[2 * x + 1] ^ ty[2 * y]) >> 2];
+                    const uint32_t w2 = tile[(tx[2 * x] ^ ty[2 * y + 1]) >> 2], w3 = tile[(tx[2 * x + 1] ^ ty[2 * y + 1]) >> 2];
+                    uint32_t o = 0;
+                    if (hdr)
+                    {
+                        for (uint32_t sh = 0; sh < 30u; sh += 10u)
+                            o |= ((((w0 >> sh) & 1023u) + ((w1 >> sh) & 1023u) + ((w2 >> sh) & 1023u) + ((w3 >> sh) & 1023u) + 2u) >> 2) << sh;
+                        o |= w0 & 0xC0000000u;
+                    }
+                    else
+                        for (uint32_t sh = 0; sh < 32u; sh += 8u)
+                            o |= ((((w0 >> sh) & 255u) + ((w1 >> sh) & 255u) + ((w2 >> sh) & 255u) + ((w3 >> sh) & 255u) + 2u) >> 2) << sh;
+                    dst[(size_t)(by * 64u + y) * CAL_HALF_W + bx * 64u + x] = o;
+                }
+        }
+}
+
 static void cal_after_present(uint64_t seq, bool ran, const void *frame, bool hdr)
 {
     const int st = __atomic_load_n(&g_cal_state, __ATOMIC_ACQUIRE);
@@ -444,7 +519,9 @@ static void cal_after_present(uint64_t seq, bool ran, const void *frame, bool hd
     {
         if (g_cal_seq[i] + g_cal_shift != seq)
             continue;
-        if (frame)
+        if (frame && g_cal_half)
+            cal_half_copy((uint32_t *)g_cal_frame[i], (const uint8_t *)frame, hdr);
+        else if (frame)
             memcpy(g_cal_frame[i], frame, (size_t)g_buf_bytes);
         for (int k = 0; k < 2; k++)
         {
@@ -533,11 +610,11 @@ static void cal_save(void)
         snprintf(path, sizeof(path), "/data/ps5-fg/captures/ps5-cal-mv-%d-%llu.bin", i, (unsigned long long)g_cal_seq[i]);
         cal_write_file(path, g_cal_mv[i], (size_t)g_cal_w[i] * g_cal_h[i] * 8u);
         snprintf(path, sizeof(path), "/data/ps5-fg/captures/ps5-cal-frame-%d-%llu.raw", i, (unsigned long long)g_cal_seq[i]);
-        cal_write_file(path, g_cal_frame[i], (size_t)g_buf_bytes);
+        cal_write_file(path, g_cal_frame[i], cal_frame_bytes());
         char line[1600];
-        int n = snprintf(line, sizeof(line), "%d seq %llu ran %d size %ux%u hdr %d frame %llu | motion", i,
+        int n = snprintf(line, sizeof(line), "%d seq %llu ran %d size %ux%u hdr %d frame %llu%s | motion", i,
                          (unsigned long long)g_cal_seq[i], (int)g_cal_ran[i], g_cal_w[i], g_cal_h[i], (int)g_cal_hdr[i],
-                         (unsigned long long)g_cal_frame_seq[i]);
+                         (unsigned long long)g_cal_frame_seq[i], g_cal_half ? " colour 1920x1080" : "");
         for (int k = 0; k < 8; k++)
             n += snprintf(line + n, sizeof(line) - (size_t)n, " %08x", g_cal_words[i][0][k]);
         n += snprintf(line + n, sizeof(line) - (size_t)n, " | depth");
