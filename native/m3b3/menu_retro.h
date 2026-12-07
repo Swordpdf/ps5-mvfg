@@ -1,4 +1,4 @@
-/* menu_retro.h - the original v0.8 neon renderer, kept separate from the Aera menu so upstream menu changes
+/* menu_retro.h - the original v0.8 neon renderer, kept separate from the Riviera menu so upstream menu changes
  * conflict with fewer files. Included by menu_draw.h after the drawing helpers and the font atlases. */
 #pragma once
 

@@ -9,7 +9,7 @@
  *                  top byte) for SDR; packed 2:10:10:10 PQ BT.2020 (1.0 = 203 cd/m2) plus an alpha byte a texel for HDR.
  *   md_copy_frame: a whole frame copied into a display buffer (streaming stores), the region's tiles blended with the
  *                  menu on the way (dst = menu + frame * (1 - alpha)); the display buffer itself is never read.
- * The look is the Aera palette: an original blue palm banner, blue navbar and selection, black translucent rows.
+ * The look is the Riviera palette: an original blue palm banner, blue navbar and selection, black translucent rows.
  * Text: DejaVu Sans (menu_font.h, gen_menu_font.py; license third_party/dejavu-fonts/LICENSE). */
 #pragma once
 #include <immintrin.h>
@@ -28,13 +28,13 @@ struct mf_atlas
     const uint8_t *bits;
     const mf_image *glow, *xlogo;
 };
-static const mf_atlas g_atlas_aera = {g_mf_fonts, g_mf_glyphs, g_mf_bits, &g_mf_glow, &g_mf_xlogo};
+static const mf_atlas g_atlas_riviera = {g_mf_fonts, g_mf_glyphs, g_mf_bits, &g_mf_glow, &g_mf_xlogo};
 #include "menu_font_retro.h"
 static const mf_atlas g_atlas_retro = {g_mf_r_fonts, g_mf_r_glyphs, g_mf_r_bits, &g_mf_glow, &g_mf_xlogo};
-static const mf_atlas *g_mf_atlas = &g_atlas_aera;
+static const mf_atlas *g_mf_atlas = &g_atlas_riviera;
 
 #define MD_W 1024
-#define MD_H 1664 /* the Aera canvas: 13 tiles, enough for 12 larger rows and a four-line help */
+#define MD_H 1664 /* the Riviera canvas: 13 tiles, enough for 12 larger rows and a four-line help */
 #define MD_LAY_H 1152 /* the height the layout values are normalised to */
 #define MD_INSET 34
 #define MD_RAD 46
@@ -44,7 +44,7 @@ static const mf_atlas *g_mf_atlas = &g_atlas_aera;
 #define MD_TX0 20u /* the legacy right-side region: first tile column (x 2560) */
 #define MD_TY0 4u  /* its first tile row (y 512: the panel centred on the 2160 lines) */
 #define MD_TW 8u
-#define MD_TH 13u       /* the Aera canvas and layer: 13 tiles high */
+#define MD_TH 13u       /* the Riviera canvas and layer: 13 tiles high */
 #define MD_RETRO_TH 9u  /* the Retro window keeps its original 9 tiles */
 #define MD_TILES (MD_TW * MD_TH)
 #define MD_TILE_TEXELS 16384u
@@ -374,7 +374,7 @@ enum
     MD_BANNER_VICE,
     MD_BANNER_DESIGN_COUNT
 };
-/* Font Awesome 7 Free Solid glyphs for the Aera icon column (Retro keeps the v0.8 icons). */
+/* Font Awesome 7 Free Solid glyphs for the Riviera icon column (Retro keeps the v0.8 icons). */
 enum
 {
     MDI_ALIGN_CENTER,
@@ -521,7 +521,7 @@ static const md_item MD_IT[IT_COUNT] = {
     {"▦", "Manage themes", MDI_FOLDER_OPEN, 0, {}, "Save or delete your menu themes."},
     {"✚", "Save as theme", MDI_FLOPPY_DISK, 0, {}, ""}, /* help from the theme state */
     {"✕", "Delete theme", MDI_TRASH_CAN, 0, {}, ""}, /* help from the theme state */
-    {"↻", "Reset to Luxury", MDI_ARROW_ROTATE_LEFT, 0, {}, "Restore the built-in Luxury look."},
+    {"↻", "Reset to Riviera", MDI_ARROW_ROTATE_LEFT, 0, {}, "Restore the built-in Riviera look."},
     {"☀", "Accent", MDI_PEN_NIB, 0, {}, "The accent line and the header title."},
     {"▣", "Navbar", MDI_WINDOW_MAXIMIZE, 0, {}, "The page bar between the banner and the rows."},
     {"", "Gradient left", MDI_ARROW_LEFT, 0, {}, "The left end of the gradient."},
@@ -542,14 +542,14 @@ static const md_item MD_IT[IT_COUNT] = {
     {"▤", "Footer text", MDI_TEXT_HEIGHT, 4, {"DEFAULT", "SMALL", "MEDIUM", "LARGE"}, "The MADE BY SWORDPDF footer."},
     {"▤", "Header text", MDI_HEADING, 4, {"DEFAULT", "SMALL", "MEDIUM", "LARGE"}, "The page name, version and row counter."},
     {"▤", "Description text", MDI_ALIGN_LEFT, 4, {"DEFAULT", "SMALL", "MEDIUM", "LARGE"}, "The help box below the list."},
-    {"▦", "Layout and Size", MDI_RULER_COMBINED, 0, {}, "The panel's anchor, position, width, rows and heights.\nAera theme only."},
+    {"▦", "Layout and Size", MDI_RULER_COMBINED, 0, {}, "The panel's anchor, position, width, rows and heights.\nRiviera theme only."},
     {"◈", "Anchor", MDI_ANCHOR, 3, {"LEFT", "CENTER", "RIGHT"},
      "Snaps the panel to that side; Horizontal position fine-tunes it.\nVertical position is the panel's top edge."},
     {"◈", "Horizontal position", MDI_ARROWS_LEFT_RIGHT, 0, {}, "The anchor edge across the screen: 0.000 left, 0.500 centre, 1.000 right.\nNegative values move it further left.", false, true, MD_LAY_POS_MIN, MD_LAY_POS_MAX, 5, MD_LAY_DIV},
     {"◈", "Vertical position", MDI_ARROWS_UP_DOWN, 0, {}, "The panel's top edge down the screen: 0.000 top, 1.000 bottom.", false, true, MD_LAY_POS_MIN, MD_LAY_POS_MAX, 5, MD_LAY_DIV},
     {"▤", "Menu width", MDI_TEXT_WIDTH, 0, {}, "The panel's width, as a fraction of its 1024-pixel canvas.", false, true, 200, MD_LAY_W_MAX, 5, MD_LAY_DIV},
     {"▤", "Menu size", MDI_EXPAND, 3, {"SMALL", "MEDIUM", "LARGE"},
-     "Scales the whole Aera menu. LARGE is about 1.3x; width still caps at 896 px."},
+     "Scales the whole Riviera menu. LARGE is about 1.3x; width still caps at 896 px."},
     {"▤", "Visible rows", MDI_LIST, 0, {}, "How many rows fit on screen at once; the rest scroll.", false, true, MD_LAY_ROWS_MIN, MD_LAY_ROWS_MAX, 1, 1},
     {"▤", "Row height", MDI_RULER_VERTICAL, 0, {}, "The height of one row, as a fraction of the 1152-pixel canvas.", false, true, 20, 100, 1, MD_LAY_DIV},
     {"▤", "Header height", MDI_RULER_HORIZONTAL, 0, {}, "The banner's height, as a fraction of the 1152-pixel canvas.", false, true, 50, 300, 2, MD_LAY_DIV},
@@ -823,7 +823,7 @@ struct md_theme
     int col[MD_COL_COUNT];
     int retro[MD_R_COL_COUNT];
     int sel_style, icons, header;
-    int style; /* 0 Aera/Luxury, 1 Retro neon */
+    int style; /* 0 Riviera/Riviera, 1 Retro neon */
     int body_alpha, desc_alpha;
     float opt_scale, foot_scale, head_scale, desc_scale;
     md_layout layout;
@@ -1248,7 +1248,7 @@ static void md_slider(uint16_t *cv, float xa, float xb, float cy, float frac, bo
                0.f, 0.f, 1.f, 0.f, 0.f);
 }
 
-/* ---- the menu: the Aera palette, a blue palm banner, black translucent rows ---- */
+/* ---- the menu: the Riviera palette, a blue palm banner, black translucent rows ---- */
 static inline md_rgb md_theme_col(const md_theme &t, int idx)
 {
     const int v = t.col[idx];
@@ -2070,9 +2070,9 @@ static uint32_t md_region_origin(float pos, float size, uint32_t window_tiles, u
     return (uint32_t)o;
 }
 
-static void md_render_aera(uint16_t *cv, const md_view &v)
+static void md_render_riviera(uint16_t *cv, const md_view &v)
 {
-    g_mf_atlas = &g_atlas_aera;
+    g_mf_atlas = &g_atlas_riviera;
     g_md_cw = MD_W, g_md_ch = MD_H;
     memset(cv, 0, (size_t)MD_W * MD_H * 8u);
 
@@ -2450,7 +2450,7 @@ static void md_render(uint16_t *cv, const md_view &v)
     if (v.theme.style == 1)
         md_render_retro(cv, v);
     else
-        md_render_aera(cv, v);
+        md_render_riviera(cv, v);
 }
 
 /* ---- the stats overlay (top left): small text only - real and total fps, CPU temperature and use, GPU temperature
@@ -2500,7 +2500,7 @@ static float md_stext(uint16_t *cv, float x, float y, const char *s, md_rgb k)
 }
 static void md_render_stats(uint16_t *cv, const md_stats_view &v)
 {
-    g_mf_atlas = &g_atlas_aera;
+    g_mf_atlas = &g_atlas_riviera;
     g_md_scale = 1.f;
     g_md_cw = MS_W, g_md_ch = MS_H;
     memset(cv, 0, (size_t)MS_W * MS_H * 8u);

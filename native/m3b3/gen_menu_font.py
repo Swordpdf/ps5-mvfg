@@ -27,7 +27,7 @@ OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'menu_font.h')
 
 ASCII = ''.join(chr(c) for c in range(32, 127))
 CAPS = ' ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
-# Font Awesome 7 Free Solid, the Aera icon column (the MDI_* macros in menu_draw.h)
+# Font Awesome 7 Free Solid, the Riviera icon column (the MDI_* macros in menu_draw.h)
 ICONS = ''.join(chr(cp) for cp in (
     0xE131, 0xE163, 0xE2CA, 0xF006, 0xF009, 0xF00E, 0xF013, 0xF031,
     0xF034, 0xF035, 0xF036, 0xF037, 0xF038, 0xF03A, 0xF03C, 0xF03E,

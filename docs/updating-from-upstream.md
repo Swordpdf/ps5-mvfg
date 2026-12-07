@@ -1,4 +1,4 @@
-# Updating the Aera menu onto a newer ps5-mvfg
+# Updating the Riviera menu onto a newer ps5-mvfg
 
 This fork is based on upstream **v0.8** (`d7a103e`). The menu look lives almost entirely in
 `native/m3b3/menu_draw.h`, so it can be moved to a newer Sword release without redoing the
@@ -6,11 +6,11 @@ whole thing.
 
 ## Commits to reuse
 
-On branch `aera-menu`:
+On branch `riviera-menu`:
 
 | Commit | What it adds |
 |---|---|
-| `2e00bf2` | Aera-style layout, palette, banner, icons |
+| `2e00bf2` | Riviera-style layout, palette, banner, icons |
 | `33f8d34` | Connected banner hills, left/right value arrows, fixed panel top |
 | `982f71c` | Priceup title, Cologne options, gradient selection |
 | `2a4b8f8` | Larger description text |
@@ -44,7 +44,7 @@ earlier versions of the same files.
 2. Branch from the new tag (example: `v0.9`):
 
    ```bash
-   git switch -c aera-menu-v0.9 v0.9
+   git switch -c riviera-menu-v0.9 v0.9
    ```
 
 3. Cherry-pick the commits:
@@ -63,7 +63,7 @@ earlier versions of the same files.
    ```
 
 4. If upstream changed `menu_draw.h`, reconcile it by hand. Keep upstream's `md_view`,
-   `md_item`, `md_build_pages` and compositor contracts; port the Aera drawing code on top.
+   `md_item`, `md_build_pages` and compositor contracts; port the Riviera drawing code on top.
    The files that must stay compatible are:
 
    - `native/m3b3/menu_draw.h` — drawing and layout
@@ -111,10 +111,10 @@ earlier versions of the same files.
    git add native/m3b3/menu_draw.h native/m3b3/menu_font.h native/m3b3/menu_header.h \
            native/m3b3/gen_menu_font.py native/m3b3/make_menu_header.py native/m3b3/setup.sh \
            docs/
-   git commit -m "menu: port Aera look to <new version>"
-   git push fork aera-menu-v0.9
-   gh release create v0.9-aera /path/to/auto-baseps5.elf --repo r8tten/ps5-mvfg \
-     --target "$(git rev-parse HEAD)" --title "ps5-mvfg <new version> + Aera menu"
+   git commit -m "menu: port Riviera look to <new version>"
+   git push fork riviera-menu-v0.9
+   gh release create v0.9-riviera /path/to/auto-baseps5.elf --repo r8tten/ps5-mvfg \
+     --target "$(git rev-parse HEAD)" --title "ps5-mvfg <new version> + Riviera menu"
    ```
 
 ## If the toolchain is gone

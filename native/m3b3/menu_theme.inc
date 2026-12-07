@@ -1,4 +1,4 @@
-/* menu_theme.inc - the Menu settings theme editor: LUXURY / RETRO / saved themes, persistence and the
+/* menu_theme.inc - the Menu settings theme editor: RIVIERA / RETRO / saved themes, persistence and the
  * style-specific pages. Included by menu.inc after the menu item definitions and menu_read_file. */
 #pragma once
 
@@ -13,13 +13,13 @@ struct mt_preset
     char name[20];
     char file[48];
     int16_t v[IT_COUNT]; /* -1: not set */
-    int style;          /* 0 Aera, 1 Retro neon */
+    int style;          /* 0 Riviera, 1 Retro neon */
 };
 static mt_preset g_mt[2 + MT_USER_MAX];
-static volatile int g_mt_n = 2;     /* LUXURY + RETRO + the players' own */
+static volatile int g_mt_n = 2;     /* RIVIERA + RETRO + the players' own */
 static volatile int g_mt_pick = 0;  /* the preset applied last (-1: custom) */
 static volatile bool g_mt_custom = false;
-static volatile int g_mt_style = 0; /* 0 Aera, 1 Retro; stays Retro while its own colours are edited */
+static volatile int g_mt_style = 0; /* 0 Riviera, 1 Retro; stays Retro while its own colours are edited */
 static volatile uint32_t g_mt_values = 0; /* bump on a theme change: the worker writes the active file */
 static uint32_t g_mt_values_applied = 0;
 static volatile uint32_t g_mt_save_req = 0, g_mt_save_done = 0;
@@ -420,7 +420,7 @@ static void mt_load(void)
 {
     g_mt_n = 2;
     memset(&g_mt[0], 0, sizeof(g_mt[0]));
-    snprintf(g_mt[0].name, sizeof(g_mt[0].name), "LUXURY");
+    snprintf(g_mt[0].name, sizeof(g_mt[0].name), "RIVIERA");
     mt_defaults(g_mt[0].v);
     g_mt[0].style = 0;
     memset(&g_mt[1], 0, sizeof(g_mt[1]));
@@ -507,7 +507,7 @@ static void mt_load(void)
     }
     g_ival[IT_THEME] = g_mt_custom ? g_mt_n : (g_mt_pick >= 0 ? g_mt_pick : 0);
     flog("/data/ps5-framegen-logs/ps5-worker.txt", "menu: theme %s, %d of yours from %s\n",
-         g_mt_custom ? "CUSTOM" : g_mt_pick >= 0 && g_mt_pick < g_mt_n ? g_mt[g_mt_pick].name : "LUXURY",
+         g_mt_custom ? "CUSTOM" : g_mt_pick >= 0 && g_mt_pick < g_mt_n ? g_mt[g_mt_pick].name : "RIVIERA",
          g_mt_n - 2, got >= 0 ? MT_LIST : "nowhere (no themes yet)");
 }
 static void mt_write_active(void)
@@ -607,7 +607,7 @@ static void mt_delete(void)
         close(fd);
     }
 
-    const int fallback = g_mt_style == 1 ? 1 : 0; /* RETRO or LUXURY */
+    const int fallback = g_mt_style == 1 ? 1 : 0; /* RETRO or RIVIERA */
     mt_apply_values(g_mt[fallback].v);
     g_mt_pick = fallback;
     g_mt_custom = false;
@@ -771,10 +771,10 @@ static const char *mt_help(void)
     char *h = g_mt_help[g_mt_help_i];
     if (g_mt_custom)
         snprintf(h, sizeof(g_mt_help[0]),
-                 "CUSTOM: your changes. Save as theme to keep them; Reset to Luxury goes back.");
+                 "CUSTOM: your changes. Save as theme to keep them; Reset to Riviera goes back.");
     else if (g_mt_pick == 0)
         snprintf(h, sizeof(g_mt_help[0]),
-                 "LUXURY: the blue palm look, Priceup title and blue gradient selection.\nForged by oko.");
+                 "RIVIERA: the blue palm look, Priceup title and blue gradient selection.\nForged by oko.");
     else if (g_mt_pick == 1)
         snprintf(h, sizeof(g_mt_help[0]), "RETRO: the original v0.8 neon panel and DejaVu text.");
     else if (g_mt_pick > 1 && g_mt_pick < g_mt_n)
@@ -806,7 +806,7 @@ static void mt_build_pages(void)
     if (can_delete)
         snprintf(g_mt_delete_help, sizeof(g_mt_delete_help),
                  "Deletes %s from /data/ps5-fg-menu-themes/.\nThe Theme row falls back to %s.",
-                 g_mt[g_mt_pick].name, g_mt_style == 1 ? "RETRO" : "LUXURY");
+                 g_mt[g_mt_pick].name, g_mt_style == 1 ? "RETRO" : "RIVIERA");
 
     int r = 0;
     row(5, r++, IT_THEME, tn, names, mt_help());
@@ -829,8 +829,8 @@ static void mt_build_pages(void)
         row(5, r++, IT_COLOURS, 0, nullptr, MD_IT[IT_COLOURS].help);
         row(5, r++, IT_FONT_SIZE, 0, nullptr, MD_IT[IT_FONT_SIZE].help);
         row(5, r++, IT_THEME_SETTINGS, 0, nullptr, MD_IT[IT_THEME_SETTINGS].help);
-        row(5, r, IT_RESET_THEME, 0, nullptr, "Restore the built-in Luxury look.");
-        g_md_rows[5][r].label = "Reset to Luxury";
+        row(5, r, IT_RESET_THEME, 0, nullptr, "Restore the built-in Riviera look.");
+        g_md_rows[5][r].label = "Reset to Riviera";
         g_md_rcount[5] = r + 1;
     }
 

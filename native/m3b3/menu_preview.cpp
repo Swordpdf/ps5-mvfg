@@ -4,7 +4,7 @@
  *   menu_preview <sel> <hdr 0|1> <values, one digit an item in IT_* order> <frame-in.raw> <frame-out.raw> [page 0-11]
  *                [output the game runs at: 0 1440p, 1 4K; default: the Output row's value]
  *                [the render the game launched with: 0 1440p, 1 1080p, -1 no Render resolution row; default 0]
- *                [style: 0 Aera, 1 Retro]
+ *                [style: 0 Riviera, 1 Retro]
  * Pages: 0 main, 1 tuning, 2 game patches, 3 your XML patches, 4 upscaling, 5 Menu settings, 6 Colours,
  * 7 Font size, 8 Layout and Size, 9 Manage themes, 10 Banner, 11 Selector. The Preset row lists the built-in presets and
  * a sample of the players' own; its digit past them shows CUSTOM.
@@ -114,8 +114,8 @@ static void theme_samples(bool retro)
         g_md_rows[page][i] = it;
         g_md_rowid[page][i] = id;
     };
-    static const char *const THEMES[] = {"LUXURY", "NIGHT DRIVE", "CUSTOM"};
-    row(5, 0, IT_THEME, 3, THEMES, "LUXURY: the blue palm look, Priceup title and blue gradient selection.\nForged by oko.");
+    static const char *const THEMES[] = {"RIVIERA", "NIGHT DRIVE", "CUSTOM"};
+    row(5, 0, IT_THEME, 3, THEMES, "RIVIERA: the blue palm look, Priceup title and blue gradient selection.\nForged by oko.");
     if (retro)
     {
         row(5, 1, IT_COLOURS, 0, nullptr, MD_IT[IT_COLOURS].help);
@@ -134,8 +134,8 @@ static void theme_samples(bool retro)
         row(5, 5, IT_COLOURS, 0, nullptr, MD_IT[IT_COLOURS].help);
         row(5, 6, IT_FONT_SIZE, 0, nullptr, MD_IT[IT_FONT_SIZE].help);
         row(5, 7, IT_THEME_SETTINGS, 0, nullptr, MD_IT[IT_THEME_SETTINGS].help);
-        row(5, 8, IT_RESET_THEME, 0, nullptr, "Restore the built-in Luxury look.");
-        g_md_rows[5][8].label = "Reset to Luxury";
+        row(5, 8, IT_RESET_THEME, 0, nullptr, "Restore the built-in Riviera look.");
+        g_md_rows[5][8].label = "Reset to Riviera";
         g_md_rcount[5] = 9;
     }
 
@@ -202,7 +202,7 @@ static void theme_manage_samples()
         g_md_rows[9][i] = it;
         g_md_rowid[9][i] = id;
     };
-    static const char *const NAMES[3] = {"LUXURY", "RETRO", "MY THEME 1"};
+    static const char *const NAMES[3] = {"RIVIERA", "RETRO", "MY THEME 1"};
     row(0, IT_THEME, 3, NAMES, "Yours, from /data/ps5-fg-menu-themes/: MY THEME 1.");
     row(1, IT_SAVE_THEME, 0, nullptr, "Writes these settings as MY THEME N in /data/ps5-fg-menu-themes/.");
     row(2, IT_DELETE_THEME, 0, nullptr, "Deletes MY THEME 1 from /data/ps5-fg-menu-themes/.");
