@@ -1073,6 +1073,7 @@ static void menu_read_values(void)
     g_ival[IT_ULKEEP] = flag_on("upscale-keep") ? 1 : 0;
     g_ival[IT_TIMING] = flag_on("late") ? 1 : 0;
     g_ival[IT_GRAPH] = flag_on("graph") ? 1 : 0;
+    g_ival[IT_MENUFPS] = flag_on("menufps-120") ? 2 : flag_on("menufps-60") ? 1 : 0;
     g_ival[IT_OVERLAY] = (flag_on("stats") ? OVL_STATS : 0) | (flag_on("patch-fpscounter") ? OVL_GAME : 0);
     g_ival[IT_BLUR] = flag_on("patch-noblur") ? BLUR_OFF : BLUR_ON;
     g_ival[IT_SKIPINTRO] = flag_on("patch-skipintro") ? 1 : 0;
@@ -1176,6 +1177,8 @@ static void menu_write_switches(void)
     flag_set("late", g_ival[IT_TIMING] == 1);     /* live: early_poll reads /data/ps5-fg/switches/late */
     flag_set("stats", (g_ival[IT_OVERLAY] & OVL_STATS) != 0); /* at once (the menu thread follows the value) */
     flag_set("graph", g_ival[IT_GRAPH] == 1); /* at once, as stats (the flip-time sampler starts with it) */
+    flag_set("menufps-60", g_ival[IT_MENUFPS] == 1);  /* live: menu_fps_poll (loop_label_inline.inc) */
+    flag_set("menufps-120", g_ival[IT_MENUFPS] == 2);
     /* the game patches: the one payload applies them at the next launch (native/one/patches.inc). GPU memory and the
      * close game fix are no menu rows any more: GPU memory goes on by itself where it is needed, the close fix is on
      * unless /data/ps5-fg/switches/patch-closefix-off - the menu leaves both switches alone, and PSSR's */
@@ -2261,11 +2264,11 @@ static void menu_poll(void)
     const int pr = g_ival[IT_PRESET];
     flog("/data/ps5-fg/logs/ps5-worker.txt",
          "menu: switches written (preset %s | mode %d generator %d sharpness %d color %d | hud %d uimask %d scenes %d "
-         "guard %d flow %d lsfghdr %d antilag %d timing %s graph %d | pro graphics %d | overlay %d noblur %d skipintro %d weather %d wstory %d fov %d "
+         "guard %d flow %d lsfghdr %d antilag %d timing %s graph %d menus fps %d | pro graphics %d | overlay %d noblur %d skipintro %d weather %d wstory %d fov %d "
          "resolution %d lightgfx %d | upscaler %d output %d render %d | your XML patches on %d of %d)\n",
          pr >= 0 && pr < g_mp_n ? g_mp[pr].name : "CUSTOM / STOCK", g_ival[IT_MODE], g_ival[IT_GEN], g_ival[IT_RCAS],
          g_ival[IT_COLOR], g_ival[IT_HUD], g_ival[IT_UIMASK], g_ival[IT_SCENE], g_ival[IT_GUARD], g_ival[IT_FLOW],
-         g_ival[IT_LSFGHDR], g_ival[IT_ANTILAG], g_ival[IT_TIMING] ? "late" : "early", g_ival[IT_GRAPH], g_ival[IT_PROGFX], g_ival[IT_OVERLAY], g_ival[IT_BLUR],
+         g_ival[IT_LSFGHDR], g_ival[IT_ANTILAG], g_ival[IT_TIMING] ? "late" : "early", g_ival[IT_GRAPH], g_ival[IT_MENUFPS] * 60, g_ival[IT_PROGFX], g_ival[IT_OVERLAY], g_ival[IT_BLUR],
          g_ival[IT_SKIPINTRO], g_ival[IT_WEATHER], g_ival[IT_WSTORY], g_ival[IT_FOV], g_ival[IT_RES], g_ival[IT_LIGHTGFX],
          g_ival[IT_UPSCALER], g_out_pick, g_render_size, mx_count_on(), g_mx_n);
 }

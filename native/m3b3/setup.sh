@@ -132,6 +132,7 @@ if [ "$G6_FSR3" = 1 ]; then
 fi
 cp "$M3/menu.inc" /tmp/menu.inc           # the in-game menu (included by the inline loop)
 cp "$M3/menu_draw.h" /tmp/menu_draw.h     # its look + compositing (no console code; menu_preview.py runs it on a PC)
+cp "$M3/menu_fps.h" /tmp/menu_fps.h       # the pause and map menus' frame rate (pure; tests/run_menu_fps_test.sh)
 cp "$M3/menu_font.h" /tmp/menu_font.h     # its text (gen_menu_font.py from DejaVu Sans)
 cp "$M3/menu_themes.h" /tmp/menu_themes.h # its other styles (Triangle / Square in the menu)
 cp "$M3/fmradio.inc" /tmp/fmradio.inc     # the FM radio mod's overlay and pad (included by menu.inc)
