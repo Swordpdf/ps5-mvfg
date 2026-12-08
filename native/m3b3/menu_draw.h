@@ -89,8 +89,8 @@ enum
     IT_PROGFX,   /* upscaling, a Pro (PSSR or, since V0.10 TEST 5I, GAME TAA): the base PS5's graphics preset (the default) or
                   * the Pro's own (/data/ps5-fg/switches/patch-ps5-preset-off: native/one/patches.inc leaves "ps5-preset" out,
                   * or the same 22 places of "ps5-preset-taa"; next launch) */
-    IT_OBJSHADOWS, /* game patches: Fix object shadows - the game's hidden Soft Shadows and Deep Surface Quality at Low
-                    * (/data/ps5-fg/switches/patch-objshadows; native/one/patches.inc, next launch) */
+    IT_SHADOWSMOOTH, /* game patches: Reduce shadow smoothness - the game's hidden Soft Shadows and Deep Surface Quality at
+                    * Low, for less noisy shadows (/data/ps5-fg/switches/patch-reduce-shadow-smoothness; native/one/patches.inc, next launch) */
     IT_COUNT
 };
 /* the rows' values (a row's last name, past the ones a press steps through, is shown only: switches set by hand that
@@ -271,8 +271,8 @@ static const md_item MD_IT[IT_COUNT] = {
     {"▤", "Frame time graph", 2, {"OFF", "ON"},
      "The time between frames on screen, live, in the stats\noverlay’s place. A spike is a stutter. Applies at once."},
     {"◈", "Graphics", 2, {"PS5", "PS5 PRO"}, ""}, /* help: MD_PROGFX_HELP (md_page_set) */
-    {"▤", "Fix object shadows", 2, {"OFF", "ON"},
-     "Cleaner shadows, less grain: the game’s hidden Soft\nShadows and Deep Surface at Low. Next launch."},
+    {"▤", "Shadow smoothness", 2, {"NORMAL", "LOW"},
+     "LOW: sharper, less noisy shadows (Soft Shadows and\nDeep Surface at Low). Next launch."},
 };
 /* the Graphics row (a Pro): [the value], with PSSR / with GAME TAA (V0.10 TEST 5I, owner: "we should also allow pro
  * graphics when on taa": the TAA patch without the PS5 preset's 22 places, native/one/patches.inc gp_pro_taa_skip) */
@@ -427,7 +427,7 @@ static void md_build_pages(const md_state &s)
      * picks the render live - live changes only go down from the launch size, so a lower launch only took sizes
      * away. /data/ps5-fg/switches/profile-balanced / -fast / -perf set by hand still work (patches.inc); the menu clears them
      * when it writes the settings. */
-    static const int PATCHES[] = {IT_OVERLAY, IT_BLUR, IT_LIGHTGFX, IT_OBJSHADOWS, IT_SKIPINTRO, IT_WEATHER, IT_WSTORY, IT_FOV, IT_AUTO, IT_XML};
+    static const int PATCHES[] = {IT_OVERLAY, IT_BLUR, IT_LIGHTGFX, IT_SHADOWSMOOTH, IT_SKIPINTRO, IT_WEATHER, IT_WSTORY, IT_FOV, IT_AUTO, IT_XML};
     const int npatches = (int)(sizeof(PATCHES) / sizeof(PATCHES[0]));
     const int gen = s.v[IT_GEN];
     int tuning[MD_MAX_ITEMS], n = 0;

@@ -520,7 +520,7 @@ static const struct gp_patch GP_PATCHES[] = {
     {"fov-120", "Field of view 120 %", 7, gp_l19},
     {"fov-130", "Field of view 130 %", 7, gp_l20},
     {"fov-140", "Field of view 140 %", 7, gp_l21},
-    {"objshadows", "Fix object shadows (cleaner shadows with frame generation)", 2, gp_l22},
+    {"reduce-shadow-smoothness", "Reduce shadow smoothness (sharper, less noisy shadows)", 2, gp_l22},
     {"lightgfx", "Lighter shadows and volumetrics (base PS5 headroom)", 3, gp_l23},
 };
 #define GP_COUNT 24

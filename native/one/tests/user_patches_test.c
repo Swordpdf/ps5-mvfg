@@ -136,7 +136,7 @@ static void test_repo_xml(const char *path) {
         }
         n++;
     }
-    CHECK(n == 24, "%d entries in the repo's XML (24 expected: with pssr-35, pssr-50, its jitter and texture bias, both ps5-presets, fx-lifetime, both weather patches, the four Field of view, lightgfx and objshadows)", n);
+    CHECK(n == 24, "%d entries in the repo's XML (24 expected: with pssr-35, pssr-50, its jitter and texture bias, both ps5-presets, fx-lifetime, both weather patches, the four Field of view, lightgfx and reduce-shadow-smoothness)", n);
     /* every built-in patch is one of the repo XML's entries, line for line (make_xml.py made both) */
     free(b);
     /* lighter shadows: on by default on a base PS5, so combined with everything - it shares no byte with frame

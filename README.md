@@ -56,7 +56,7 @@ Every change is saved at once and kept for the next launch.
 | **Main** | Preset (`AUTO` / `QUALITY` (Pro) / `BALANCED` / `PERFORMANCE` / yours), Mode (`40→120`, `60→120`, `30→60`, `UNLOCKED`, `OFF`), Generator, Sharpness, Color & contrast |
 | **Tuning** | HUD, UI masks, Scene changes, Character guard, LSFG flow scale, LSFG in HDR, Anti-Lag, Save as preset |
 | **Upscaling** | Upscaler, Output (1440p / 4K), Render resolution, Texture detail, Keep after restart |
-| **Game patches** | Overlay, Motion blur, Lighter shadows (`AUTO` / `ON` / `OFF`), Fix object shadows, Skip intro logos, Dynamic weather, Story Mode Weather Fix, Field of view, Auto-launch, Your XML patches |
+| **Game patches** | Overlay, Motion blur, Lighter shadows (`AUTO` / `ON` / `OFF`), Shadow smoothness (`NORMAL` / `LOW`), Skip intro logos, Dynamic weather, Story Mode Weather Fix, Field of view, Auto-launch, Your XML patches |
 
 A small banner in the top-right corner says when frame generation starts and when a resolution change is applied.
 
@@ -142,7 +142,7 @@ the payload writes is checked against the game's own bytes first and skipped if 
 | Frame rate, 120 Hz output | The game's frame step for 40, 60 or unlocked, and 120 Hz output (the Mode row) | illusionyy (the 120 Hz call) |
 | Motion blur off | No blur smearing what frame generation interpolates | leomars32012-cyber, Lilpez |
 | Lighter shadows | Simpler shadows and fog (volumetrics): GPU time for frame generation. `AUTO`: on by itself on a base PS5, off on a Pro; next launch | Lilpez (LPZ Framegen), Roospi22 |
-| Fix object shadows | Cleaner, less grainy shadows with frame generation: the game's hidden Soft Shadows and Deep Surface Quality settings at Low; next launch | ps5-mvfg |
+| Reduce shadow smoothness | Sharper, less noisy shadows with frame generation: the game's hidden Soft Shadows and Deep Surface Quality settings at Low; next launch | ps5-mvfg |
 | Skip intro logos | Straight to the title screen | ZiZc3 |
 | Dynamic weather | Rain, clouds and storms again: the weather picks from all 181 of the game's cycles (experimental) | HSgod, arctco |
 | Story Mode Weather Fix | The season follows the story chapter (winter, spring, summer, autumn) instead of winter all game; one weather patch at a time | ZiZc3, TaPiOn-, idarius |
