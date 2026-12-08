@@ -212,13 +212,19 @@ static int game_check(pid_t pid, uintptr_t base) {
         cave_ok ? "empty" : "NOT EMPTY");
     if (!cave_ok) {
         /* who is in the cave: the used ranges (non-zero bytes, gaps under 16 merged), named when they match a known
-         * other mod that writes there (VI-Patch for 01.002.001, github.com/ZiZc3/VI-Patch src/patches.h) */
+         * other mod that writes there (VI-Patch for 01.002.001, github.com/ZiZc3/VI-Patch src/patches.h; ViceTuner,
+         * github.com/HSgod/ps5-fpsunlocker-gta6 src/offsets.h) */
         static const struct { uint32_t va, len; const char *who; } KNOWN[] = {
             {0x8f6a220, 76, "VI-Patch Ultrawide 21:9 / 32:9"},
             {0x8f6a270, 302, "VI-Patch FOV (payload)"},
             {0x8f6a400, 506, "VI-Patch Weather fix"},
             {0x8f6b880, 79, "VI-Patch Unlock hidden settings (payload)"},
             {0x8f6bfa8, 80, "VI-Patch FOV (payload)"},
+            {0x8f6a800, 160, "ViceTuner timecycle (ReShade)"},
+            {0x8f6a8b0, 43, "ViceTuner camera FOV"},
+            {0x8f6a8e0, 28, "ViceTuner camera aspect"},
+            {0x8f6a900, 111, "ViceTuner HDMI 120 Hz"},
+            {0x8f6a970, 72, "ViceTuner weather fix"},
         };
         static uint8_t cave[FP_CAVE_LEN];
         if (rd(pid, base + FP_CAVE_VA, cave, sizeof(cave)) == 0) {

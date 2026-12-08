@@ -35,3 +35,6 @@ jobs:
 
       - name: Code area layout host test
         run: bash native/one/tests/run_cave_layout_test.sh
+
+      - name: ViceTuner settings host test
+        run: bash native/one/tests/run_vicetuner_test.sh

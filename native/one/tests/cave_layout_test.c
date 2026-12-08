@@ -43,11 +43,22 @@ static void check_clear(const struct cl_piece *p, uint32_t va, uint32_t len, con
             CHECK(!overlaps(p[k].va, p[k].len, p[q].va, p[q].len), "%s and %s do not overlap", p[k].name, p[q].name);
     }
 }
+static int is_vipatch(size_t k) { return strncmp(CL_KNOWN[k].who, "VI-Patch", 8) == 0; }
+static int is_vicetuner(size_t k) { return strncmp(CL_KNOWN[k].who, "ViceTuner", 9) == 0; }
 /* VI-Patch's five pieces with their bytes (non-zero, with a zero-data tail in the Weather fix) */
 static void vipatch_all(void) {
     for (size_t k = 0; k < CL_NKNOWN; k++)
-        fill(CL_KNOWN[k].va, CL_KNOWN[k].len, 0x90);
+        if (is_vipatch(k))
+            fill(CL_KNOWN[k].va, CL_KNOWN[k].len, 0x90);
     fill(0x8f6a400u + 440u, 506u - 440u, 0); /* its data at the end reads zero until the game writes it */
+}
+/* ViceTuner's five caves with their bytes (code ends in 0xcc padding inside some: a gap, still taken whole) */
+static void vicetuner_all(void) {
+    for (size_t k = 0; k < CL_NKNOWN; k++)
+        if (is_vicetuner(k)) {
+            fill(CL_KNOWN[k].va, CL_KNOWN[k].len, 0x48);
+            fill(CL_KNOWN[k].va + CL_KNOWN[k].len - 4, 4, 0);
+        }
 }
 
 int main(void) {
@@ -79,11 +90,13 @@ int main(void) {
     memset(area, 0, sizeof(area));
     vipatch_all();
     nk = cl_known_present(area, 0, extra, (int)CL_NKNOWN, who);
-    CHECK(nk == (int)CL_NKNOWN, "all VI-Patch pieces known (%d)", nk);
+    CHECK(nk == 5 && !strncmp(who[0], "VI-Patch", 8) && !strncmp(who[4], "VI-Patch", 8),
+          "all VI-Patch pieces known, nothing else (%d)", nk);
     pieces(p);
     CHECK(cl_place(area, 0, extra, nk, p, 3) < 0, "all VI-Patch: all placed");
     for (size_t k = 0; k < CL_NKNOWN; k++)
-        check_clear(p, CL_KNOWN[k].va, CL_KNOWN[k].len, CL_KNOWN[k].who);
+        if (is_vipatch(k))
+            check_clear(p, CL_KNOWN[k].va, CL_KNOWN[k].len, CL_KNOWN[k].who);
 
     /* 4. the same plus the owner's community XML code patches below the cave, all on: written ranges given as extra */
     {
@@ -121,6 +134,44 @@ int main(void) {
     pieces(p);
     CHECK(cl_place(area, 0, &one, 1, p, 3) < 0, "XML with zero data: all placed");
     check_clear(p, one.va, one.len, "the XML entry's whole line");
+
+    /* 8. ViceTuner went first: its five caves are written (inside the launch hook's usual place) and named - the launch
+     * hook moves around them, the rest stays */
+    memset(area, 0, sizeof(area));
+    vicetuner_all();
+    nk = cl_known_present(area, 0, extra, (int)CL_NKNOWN, who);
+    CHECK(nk == 5 && !strcmp(who[0], "ViceTuner timecycle (ReShade)") && !strcmp(who[4], "ViceTuner weather fix"),
+          "ViceTuner's caves known by name (%d)", nk);
+    pieces(p);
+    CHECK(cl_place(area, 0, extra, nk, p, 3) < 0, "ViceTuner written: all placed");
+    CHECK(p[0].va != 0x8f6a000u && (p[0].va % CL_ALIGN) == 0, "ViceTuner written: the launch hook moved (%#x)", p[0].va);
+    CHECK(p[1].va == 0x8f6b000u && p[2].va == 0x8f6af80u, "ViceTuner written: loader and counters stay (%#x %#x)",
+          p[1].va, p[2].va);
+    check_clear(p, CL_VT_VA, CL_VT_LEN, "ViceTuner's caves");
+
+    /* 9. ViceTuner running, its caves not written yet: kept clear through the one stretch cave.inc adds */
+    memset(area, 0, sizeof(area));
+    struct cl_range vt = {CL_VT_VA, CL_VT_LEN};
+    pieces(p);
+    CHECK(cl_place(area, 0, &vt, 1, p, 3) < 0, "ViceTuner running: all placed");
+    CHECK(p[0].va == CL_LO, "ViceTuner running: the launch hook goes to the bottom of the padding (%#x)", p[0].va);
+    CHECK(p[1].va == 0x8f6b000u && p[2].va == 0x8f6af80u, "ViceTuner running: loader and counters stay");
+    check_clear(p, CL_VT_VA, CL_VT_LEN, "ViceTuner's caves (not yet written)");
+    for (size_t k = 0; k < CL_NKNOWN; k++)
+        if (is_vicetuner(k))
+            CHECK(CL_KNOWN[k].va >= CL_VT_VA && CL_KNOWN[k].va + CL_KNOWN[k].len <= CL_VT_VA + CL_VT_LEN,
+                  "%s inside the stretch", CL_KNOWN[k].who);
+
+    /* 10. ViceTuner running next to every VI-Patch piece: no room with its stretch kept clear too - cave.inc then
+     * places without it (as test 3), and ViceTuner skips the caves it finds in use */
+    memset(area, 0, sizeof(area));
+    vipatch_all();
+    nk = cl_known_present(area, 0, extra, (int)CL_NKNOWN, who);
+    extra[nk] = vt;
+    pieces(p);
+    CHECK(cl_place(area, 0, extra, nk + 1, p, 3) == 0, "VI-Patch + ViceTuner kept clear: no room for the launch hook");
+    pieces(p);
+    CHECK(cl_place(area, 0, extra, nk, p, 3) < 0, "VI-Patch, ViceTuner given up: all placed");
 
     printf("%s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
     return g_fail ? 1 : 0;

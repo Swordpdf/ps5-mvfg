@@ -367,6 +367,7 @@ static void watch_registrations(pid_t pid, uintptr_t base, const char *when) {
 }
 
 #include "locks.inc" /* the lock files, with the owner's start time (shared with the auto-launcher) */
+#include "vicetuner.inc" /* ViceTuner next to us: its frame generation or LFC on = ours does not start */
 static int one_cave_compute(pid_t pid, uintptr_t base); /* cave.inc: where our code goes (checks.inc asks it) */
 #include "checks.inc"
 #include "patches.inc" /* the game patches of patches/PPSA38500.xml, applied at launch when switched on */
@@ -694,6 +695,20 @@ int main(void) {
         return 1;
     }
 #endif
+    vicetuner_report();
+    {
+        char vt[200], msg[400];
+        if (vicetuner_clash(vt, sizeof(vt))) {
+            why("ViceTuner's own frame generation or LFC is on - turn it off in ViceTuner, or close ViceTuner");
+            out("%s. Its frame generation and ours hook the same parts of the game, and its LFC sets the flip rate ours "
+                "sets: they cannot both run. Set it to 0 in ViceTuner (its web page, or the file) or close ViceTuner, "
+                "then send this again. Nothing done.\nps5-fg: done\n", vt);
+            snprintf(msg, sizeof(msg), "Frame generation: not started.\n%s.\nTurn it off there, then send this again.",
+                     vt);
+            notify(msg);
+            return 1;
+        }
+    }
     if (find_game() > 0) {
         why("the game was already running - close it, send this again, then launch it");
         out("the game is already running. Close it first, send this again, then launch it (the extra display buffers can "
