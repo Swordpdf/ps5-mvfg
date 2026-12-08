@@ -79,7 +79,8 @@ static volatile bool g_fsr3_shmove = false;
  * Starts false so the first poll logs its state */
 static volatile bool g_fsr3_fillfix = false;
 /* TEST 5S, from Aznracer's PR #145 (fi_resolve.comp bits 27..30; his bits 24 / 25 moved): on by default, each turned off
- * live by its switch - fsr3-noshadowhold, fsr3-nocarrelight, fsr3-nocarroad, fsr3-nohudpanels. Start false so the first
+ * live by its switch - fsr3-noshadowhold, fsr3-nocarrelight, fsr3-nocarroad; the HUD panels off by default since TEST 5U,
+ * fsr3-hudpanels turns them on. Start false so the first
  * poll logs their state. */
 static volatile bool g_fsr3_shold = false, g_fsr3_crl = false, g_fsr3_croad = false, g_fsr3_hudp = false;
 static uint64_t g_fsr3_last_seq = ~0ull;
@@ -795,15 +796,16 @@ static void fsr3_poll(void)
                  fillfix ? "ON (holes from A's own vectors, other objects' samples thrown out; /data/ps5-fg/switches/fsr3-nofillfix = off)"
                          : "OFF: the old fill (/data/ps5-fg/switches/fsr3-nofillfix)");
         }
-        /* TEST 5S (PR #145): on unless switched off */
-        static const struct { volatile bool *on; const char *sw, *what; } k5s[4] = {
-            {&g_fsr3_shold, "/data/ps5-fg/switches/fsr3-noshadowhold", "shadow hold (MOTION's r17 / r18)"},
-            {&g_fsr3_crl, "/data/ps5-fg/switches/fsr3-nocarrelight", "re-light around the car (in a car only)"},
-            {&g_fsr3_croad, "/data/ps5-fg/switches/fsr3-nocarroad", "road behind the car + one-warp bands re-lit"},
-            {&g_fsr3_hudp, "/data/ps5-fg/switches/fsr3-nohudpanels", "phone / stats panels, compass bar, subtitles"}};
+        /* TEST 5S (PR #145): on unless switched off - except the HUD panels, off unless switched on (TEST 5U: with
+         * them on, testers saw the subtitles ghost far more than in TEST 5R, on a Pro and on a base PS5) */
+        static const struct { volatile bool *on; const char *sw, *what; bool opt_in; } k5s[4] = {
+            {&g_fsr3_shold, "/data/ps5-fg/switches/fsr3-noshadowhold", "shadow hold (MOTION's r17 / r18)", false},
+            {&g_fsr3_crl, "/data/ps5-fg/switches/fsr3-nocarrelight", "re-light around the car (in a car only)", false},
+            {&g_fsr3_croad, "/data/ps5-fg/switches/fsr3-nocarroad", "road behind the car + one-warp bands re-lit", false},
+            {&g_fsr3_hudp, "/data/ps5-fg/switches/fsr3-hudpanels", "phone / stats panels, compass bar, subtitles", true}};
         for (int i = 0; i < 4; ++i)
         {
-            const bool on = !sw_on(k5s[i].sw);
+            const bool on = k5s[i].opt_in ? sw_on(k5s[i].sw) : !sw_on(k5s[i].sw);
             if (on != *k5s[i].on)
             {
                 *k5s[i].on = on;
@@ -1002,7 +1004,7 @@ static bool fsr3_record(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, uint32
         if (g_fsr3_croad)
             pc.flags |= 536870912u; /* bit 29: car_road() (TEST 5S, PR #145; fsr3-nocarroad) */
         if (g_fsr3_hudp)
-            pc.flags |= 1073741824u; /* bit 30: hud_panels() (TEST 5S, PR #145; fsr3-nohudpanels) */
+            pc.flags |= 1073741824u; /* bit 30: hud_panels() (TEST 5S, PR #145; opt-in since TEST 5U: fsr3-hudpanels) */
         /* bit 20 (V0.10 TEST 5E): the early timing preps B in this block, before the resolves (every path below) - the
          * resolve takes B's tag as this block's instead of reading back the prep's store in the same block, which on the
          * Pro could still return the slot's old frame (TEST 5D: every generated frame a copy of B) */

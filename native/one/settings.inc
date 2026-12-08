@@ -188,7 +188,7 @@ static const struct {
     {ST_G_DIAG, "fsr3-noshadowhold", "FSR3: without MOTION's shadow hold (TEST 5S, PR #145; live)"},
     {ST_G_DIAG, "fsr3-nocarrelight", "FSR3: without the re-light around the car (TEST 5S, PR #145; live)"},
     {ST_G_DIAG, "fsr3-nocarroad", "FSR3: without the road-behind-the-car fill and re-lit one-warp bands (TEST 5S, PR #145; live)"},
-    {ST_G_DIAG, "fsr3-nohudpanels", "FSR3: without the phone / stats panel, compass bar and subtitle rules (TEST 5S, PR #145; live)"},
+    {ST_G_DIAG, "fsr3-hudpanels", "FSR3: the phone / stats panel, compass bar and subtitle rules (PR #145; off since TEST 5U; live)"},
 };
 /* a switch found in /data that is not in the list: its group by how its name starts */
 static const struct {

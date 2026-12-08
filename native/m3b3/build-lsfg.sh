@@ -9,6 +9,7 @@ HERE_ORBIS=${HERE_ORBIS:-$HOME/ps2wt/leave192/ps5/coreorbis}
 CC="$NAT/tooling/prospero-clang18"
 LLD=${LLD:-ld.lld-18}
 OBJCOPY=${OBJCOPY:-llvm-objcopy-18}
+AR=${AR:-llvm-ar-18}
 TOOL=${TOOL:-/tmp/g6mod/ps5-native-tool}
 # the driver archives: the owner's locally built drv-203 if present, else the repo's vendored copy (driver/prebuilt).
 # Override VK to point at your own build. (BUILD.md)
@@ -60,6 +61,13 @@ cp "$VK/lib/libpsbc_driver.ps5.a" "$O/driver/libpsbc_driver.ps5.a"
 for a in "$O/driver/libps5vk.ps5.a" "$O/driver/libpsbc_driver.ps5.a"; do
   "$OBJCOPY" --redefine-sym open=ps5fg_log_open --redefine-sym fopen=ps5fg_log_fopen "$a"
 done
+# Mesa's format unit-test table (util_format_test_cases, 2.9 MiB of read-only data in u_format_tests): nothing in the
+# module uses it, but the whole-archive link below pulls it in. Out of the copy (V0.10 TEST 5U: it is what took the
+# module past its 32 MiB region from TEST 5M on). An archive without it is left as it is.
+if "$AR" t "$O/driver/libpsbc_driver.ps5.a" | grep -x 'u_format_tests.ps5.o' > /dev/null; then
+  "$AR" d "$O/driver/libpsbc_driver.ps5.a" u_format_tests.ps5.o
+  echo "driver: Mesa's format unit-test table left out (u_format_tests.ps5.o)"
+fi
 
 # STUB_DIR: the import stubs (default the SDK's); EXTRA_LIBS: more inputs for the pie link (e.g. libps5platform.a
 # when the tooling's app_crt calls ps5_fp_ieee). Both for building against an SDK without the AGC stubs.
@@ -93,3 +101,24 @@ echo "=== native link ==="
 
 echo "=== built $O/mod-native.elf ==="
 ls -la "$O/mod-native.elf"
+# The module must fit the region the launch hook reserves for it (m2r/reg_shared.h MOD_REGION_BYTES, 32 MiB): on a
+# console where the game takes its full 6236 MiB block (a Pro with GAME TAA or PSSR off) the loader uses that region,
+# and TEST 5M to 5T (0x2020000 to 0x2040000) did not fit - frame generation never started there. The span the loader
+# computes: from the lowest PT_LOAD to the end of the highest, rounded up to 16 KiB. ALLOW_BIG_MODULE=1 only builds it.
+python3 - "$O/mod-native.elf" <<'PYEOF'
+import os, struct, sys
+d = open(sys.argv[1], "rb").read()
+phoff, = struct.unpack_from("<Q", d, 0x20)
+phentsize, phnum = struct.unpack_from("<HH", d, 0x36)
+lo, hi = None, 0
+for k in range(phnum):
+    t, _, _, va, _, _, msz, _ = struct.unpack_from("<IIQQQQQQ", d, phoff + k * phentsize)
+    if t == 1:
+        lo = va if lo is None else min(lo, va)
+        hi = max(hi, va + msz)
+span = (hi - lo + 0x3fff) & ~0x3fff
+cap = 0x2000000
+print("module span %#x of the %#x region (%d KiB to spare)" % (span, cap, (cap - span) // 1024))
+if span > cap and os.environ.get("ALLOW_BIG_MODULE") != "1":
+    sys.exit("FAIL: the module is past its 32 MiB region: on a Pro without PSSR frame generation would not start")
+PYEOF
