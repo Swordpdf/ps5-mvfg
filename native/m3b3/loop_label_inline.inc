@@ -1332,6 +1332,26 @@ static void poll_live_switches(void)
             g_capture_flag_seen = cap;
     }
     {
+        /* /data/ps5-fg/switches/shot (diagnostic, V0.10 TEST 5V): the next real frame as it goes to the screen, written
+         * like a capture's frames (ps5-cap-00-<seq>-real.raw and its index line). For a picture where no capture set
+         * completes: with the game paused in a menu its stream stands still and nothing is generated. A folder that
+         * is there at the start counts as seen. */
+        static bool shot_seen = true;
+        const bool shot = sw_on("/data/ps5-fg/switches/shot");
+        if (shot && !shot_seen && g_cal_allocator != VK_NULL_HANDLE &&
+            __atomic_load_n(&g_ui_real_left, __ATOMIC_ACQUIRE) <= 0 && __atomic_load_n(&g_capture_left, __ATOMIC_ACQUIRE) <= 0)
+        {
+            g_capture_index = 0;
+            int fd = open("/data/ps5-fg/captures/ps5-cap-index.txt", O_WRONLY | O_CREAT | O_TRUNC, 0777);
+            if (fd >= 0)
+                close(fd);
+            __atomic_store_n(&g_ui_real_left, 1, __ATOMIC_RELEASE);
+            flog("/data/ps5-fg/logs/ps5-worker.txt", "%s",
+                 "live: shot - the next real frame goes to /data/ps5-fg/captures (/data/ps5-fg/switches/shot)\n");
+        }
+        shot_seen = shot;
+    }
+    {
         const bool ring = !sw_on("/data/ps5-fg/switches/onecmd");
         if (ring != g_cmd_ring_on)
         {

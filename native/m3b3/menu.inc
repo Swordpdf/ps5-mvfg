@@ -1085,6 +1085,7 @@ static void menu_read_values(void)
                      : flag_on("patch-fov-110") ? 1
                                                 : 0;
     g_ival[IT_TAAMODE] = flag_on("patch-ps5-preset-taa") ? 2 : flag_on("patch-pssr-50") ? 1 : flag_on("patch-pssr-35-off") ? 3 : 0; /* 35 / 50 / TAA / NATIVE */
+    g_ival[IT_GFXTAB] = flag_on("patch-gfxtab") ? 1 : 0;
     g_ival[IT_PROGFX] = flag_on("patch-ps5-preset-off") ? 1 : 0; /* a Pro with PSSR: PS5 (default) / PS5 PRO graphics */
     g_ival[IT_RES] = flag_on("profile-perf") ? 3 : flag_on("profile-fast") ? 2 : flag_on("profile-balanced") ? 1 : 0;
     g_ival[IT_AUTO] = flag_on("noauto") ? 1 : 0; /* ON unless /data/ps5-fg/switches/noauto (native/auto) */
@@ -1197,6 +1198,7 @@ static void menu_write_switches(void)
      * native/one/patches.inc leaves the built-in "PS5 preset on PS5 Pro with PSSR" out; with GAME TAA (TEST 5I) the same
      * 22 places of the TAA patch. Next launch. */
     flag_set("patch-ps5-preset-off", g_ival[IT_PROGFX] == 1);
+    flag_set("patch-gfxtab", g_ival[IT_GFXTAB] == 1); /* native/one/gfxtab.inc, next launch */
     /* the launch render resolution (QUALITY: the game's own 1440p): written into the game at the next launch */
     /* no Launch resolution row any more: the game launches at its own size, RENDER RESOLUTION picks the render live */
     g_ival[IT_RES] = 0;

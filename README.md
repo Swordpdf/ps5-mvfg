@@ -55,7 +55,7 @@ Every change is saved at once and kept for the next launch.
 |---|---|
 | **Main** | Preset (`AUTO` / `QUALITY` (Pro) / `BALANCED` / `PERFORMANCE` / yours), Mode (`40→120`, `60→120`, `30→60`, `UNLOCKED`, `OFF`), Generator, Sharpness, Color & contrast |
 | **Tuning** | HUD, UI masks, Scene changes, Character guard, LSFG flow scale, LSFG in HDR, Anti-Lag, Save as preset |
-| **Upscaling** | Upscaler, Output (1440p / 4K), Render resolution, Texture detail, Keep after restart |
+| **Upscaling** | Upscaler, Output (1440p / 4K), Render resolution, Texture detail, Keep after restart, Graphics menu |
 | **Game patches** | Overlay, Motion blur, Lighter shadows (`AUTO` / `ON` / `OFF`), Skip intro logos, Dynamic weather, Story Mode Weather Fix, Field of view, Auto-launch, Your XML patches |
 
 A small banner in the top-right corner says when frame generation starts and when a resolution change is applied.
@@ -149,6 +149,7 @@ the payload writes is checked against the game's own bytes first and skipped if 
 | Dynamic weather | Rain, clouds and storms again: the weather picks from all 181 of the game's cycles (experimental) | HSgod, arctco |
 | Story Mode Weather Fix | The season follows the story chapter (winter, spring, summer, autumn) instead of winter all game; one weather patch at a time | ZiZc3, TaPiOn-, idarius |
 | Field of view | A 10-40 % wider third-person view; first person as shipped | ZiZc3, Kemerd |
+| Graphics menu | The game's own hidden Graphics page as the first tab, `MVFG`, of its Settings menu: its video, advanced graphics and graphics settings (76 rows on a Pro), named. Off by default, experimental; next launch | OverkillLabs3 (the settings' names), ZiZc3 |
 | Close game fix | No hang (CE-108255-1) closing the game after a save; on by default | Eizovoid |
 | GPU memory -1 GiB | Room for frame generation on a base PS5, or beside PSSR on a Pro (automatic) | Lilpez (the approach), artjsalina5 |
 | PSSR at 35 % | PSSR's own settings tuned for frame generation on a Pro | bsk193 |
@@ -236,6 +237,10 @@ This project is built on its contributors' work. Thank you:
   projection filter and widen rule the "Field of view" code is built on.
 - **[@HSgod](https://github.com/HSgod)** (GPL-3.0): the "Dynamic weather" patch sites (its weather fix and 181-cycle
   fix; no code included).
+- **OverkillLabs3** (issue 20 of HSgod's unlocker): the names, offsets and defaults of the game's 108 graphics
+  settings and of its video settings, which the "Graphics menu" rows are named from (checked here against the game's
+  own name hashes). VI-Patch's "Unlock hidden settings" showed which function gives the game its text and where the
+  Settings tabs are added (no code included).
 - **[@Eizovoid](https://github.com/Eizovoid)**: the "Close game fix" patch.
 - **[@leomars32012-cyber](https://github.com/leomars32012-cyber)**: the game-patch sites for motion blur (no code
   included).

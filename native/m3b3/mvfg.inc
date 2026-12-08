@@ -62,6 +62,8 @@
                        * UI motion's on main */
 #define FG_TAG_STATS 227 /* TEST 5S (PR #145): pass 7's sixth grid, the vehicle stats panel's votes (FSR3 only); cleared by
                           * pass 7 half 0 with 4..8; read by fi_resolve.comp */
+#define FG_TAG_DRIVE 228 /* TEST 5V (#230): pass 7's travel cue - 228 the block and the latch r18's shadow hold reads,
+                          * 229 / 230 that block's counts (mvfg.comp DRIVE_TAG) */
 
 struct fg_push
 {
@@ -234,6 +236,12 @@ static volatile bool g_fg_no_minimapring = false;
  * shadow under the bumper; mvfg.comp, hud_mask bit 17) - its round 2 (the 4-tap means, the UI-over rule left out where
  * r17 / r18 held the pixel) included */
 static volatile bool g_fg_no_shadowhold = false;
+/* TEST 5V (#230): r18's shadow hold runs only while pass 7's cue has the player travelling over the ground (a car at
+ * speed), not on foot, where it doubled the character's outline. /data/ps5-fg/switches/holdalways (hud_mask bit 23, live)
+ * keeps it on everywhere, as up to TEST 5U; /data/ps5-fg/switches/drivelog (live) writes the cue's counts to the worker
+ * log every 60 blocks (a /data write on the present thread: for measuring only). */
+static volatile bool g_fg_hold_always = false;
+static volatile bool g_fg_drive_log = false;
 /* /data/ps5-fg/switches/nostillmean: no still-pixel mean and no r5 unwarped blend where the UI is known (bumper-holes r4:
  * tearing and ghosting on the road at speed, at some softness; an option until judged on the console - r5 made it off by
  * default; mvfg.comp, hud_mask bit 18) */
@@ -928,6 +936,28 @@ static void mvfg_after_chain(uint64_t seq, bool ran)
         return;
     volatile uint32_t *const t = (volatile uint32_t *)g_fg_tags_mapped;
     const char *const L = "/data/ps5-fg/logs/ps5-worker.txt";
+    /* TEST 5V (#230): the travel cue's counts, summed over 60 blocks (drivelog) */
+    if (g_fg_drive_log && ran)
+    {
+        static uint32_t n, sums[5], held, seen, zsum, fresh;
+        ps5vk_flush_cpu_cache(g_fg_tags_mapped, FG_TAGS_BYTES);
+        const uint32_t a = t[FG_TAG_DRIVE], b = t[FG_TAG_DRIVE + 1], c = t[FG_TAG_DRIVE + 2];
+        const uint32_t nv = b & 255u, n24 = b >> 24;
+        sums[0] += nv, sums[1] += (b >> 8) & 255u, sums[2] += (b >> 16) & 255u, sums[3] += n24, sums[4] += c & 255u;
+        fresh += (a >> 8) == ((uint32_t)seq & 0xffffffu);
+        held += (a & 63u) != 0u;
+        seen += nv >= 3u && 2u * n24 >= nv;
+        zsum += c >> 8;
+        if (++n >= 60)
+        {
+            flog(L, "drive cue: block %llu | of 60 blocks: cue fresh %u, travel seen %u, hold on %u | pairs %u, at 0.08 m "
+                    "%u, 0.16 m %u, 0.20 m %u, 0.40 m %u | player at %u cm | hold %s\n",
+                 (unsigned long long)seq, fresh, seen, held, sums[0], sums[1], sums[2], sums[3], sums[4], zsum / 60u,
+                 g_fg_no_shadowhold ? "OFF (noshadowhold)" : g_fg_hold_always ? "everywhere (holdalways)" : "by the cue");
+            n = held = seen = zsum = fresh = 0;
+            memset(sums, 0, sizeof(sums));
+        }
+    }
     /* diagnostics: the first 3 of each reason, with the tags, and a summary every 9600 frames (~80 s at 120 Hz): a
      * /data write can take 100-200 ms (#93), and this is the present thread */
     auto skip = [&](int why) {
@@ -1534,6 +1564,14 @@ static void mvfg_poll(void)
             g_fg_no_bandgain = sw_on("/data/ps5-fg/switches/nobandgain");
             g_fg_no_minimapring = sw_on("/data/ps5-fg/switches/nominimapring");
             g_fg_no_shadowhold = sw_on("/data/ps5-fg/switches/noshadowhold");
+            {
+                const bool x = sw_on("/data/ps5-fg/switches/holdalways");
+                if (x != g_fg_hold_always)
+                    flog("/data/ps5-fg/logs/ps5-worker.txt", "live: MOTION shadow hold %s\n",
+                         x ? "everywhere (/data/ps5-fg/switches/holdalways)" : "only while the player travels (on foot: off)");
+                g_fg_hold_always = x;
+            }
+            g_fg_drive_log = sw_on("/data/ps5-fg/switches/drivelog");
             g_fg_no_still_mean = sw_on("/data/ps5-fg/switches/nostillmean");
             g_fg_blend2 = sw_on("/data/ps5-fg/switches/blend2");
             g_fg_no_fillfix = sw_on("/data/ps5-fg/switches/motion-nofillfix");
@@ -2084,7 +2122,8 @@ static bool mvfg_record(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, uint32
                   (g_fg_no_edgetol ? 16777216u : 0u) /* bit 24: no edge tolerance for B's sample (TEST 5Q2) */ |
                   (g_fg_no_seamfeather ? 33554432u : 0u) /* bit 25: the exit band's seam not feathered (TEST 5Q3) */ |
                   (g_fg_no_bandgain ? 67108864u : 0u) /* bit 26: the exit band's brightness not matched (TEST 5Q5) */ |
-                  (g_fg_no_minimapring ? 134217728u : 0u) /* bit 27: r17/r18 skip nearhud's whole corner (23 unused; 24-26: TEST 5Q5) */;
+                  (g_fg_hold_always ? 8388608u : 0u) /* bit 23: r18's hold without the travel cue (TEST 5V, #230) */ |
+                  (g_fg_no_minimapring ? 134217728u : 0u) /* bit 27: r17/r18 skip nearhud's whole corner (24-26: TEST 5Q5) */;
     /* did the game run its upscaler (new motion) since the last block? The early timing's hook answers it instead
      * (fg_hook_flags) and does not run the block of a menu or a cut frame at all (early.inc) */
     if (!g_gen_early)

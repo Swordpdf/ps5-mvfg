@@ -502,7 +502,8 @@ int one_patch_game(int pid) {
     said = 1;
     const int restore = pssr == GP_PSSR_RESTORE;
     const int res_prof = gp_res_profile_want();
-    if (!n && !restore && !res_prof && !up_want) {
+    const int gfxtab = gt_wanted(); /* gfxtab.inc: the Graphics settings tab, written last (its code goes around the rest) */
+    if (!n && !restore && !res_prof && !up_want && !gfxtab) {
         out("game patches: none switched on\n");
         up_write_list();
         return 1;
@@ -593,6 +594,8 @@ int one_patch_game(int pid) {
         gp_apply_res_profile((pid_t)pid, base, res_prof, keep_pssr, &applied, done, sizeof(done));
     }
     up_apply((pid_t)pid, base, want);
+    if (gfxtab)
+        gt_apply((pid_t)pid, base);
     if (stopped)
         for (int i = 0; i < 10; i++) {
             kill(pid, SIGCONT);
