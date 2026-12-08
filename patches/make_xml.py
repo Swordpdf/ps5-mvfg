@@ -248,21 +248,22 @@ gfx_menu = [(0x0936bc00, "00" * 500,
             # +0x38 = 2 hidden - the Xbox layout; VI-Patch's "Unlock hidden settings" patches a byte inside it, 0x52e964a,
             # not these). Hides Graphics Adapter and Output Monitor (PC-only);
             # titles Motion Blur, Image Sharpening, Water SSR, Unclamped Volumetrics, the three rows ReVIctory hides
-            # (uiOverlay, the lens flare exponent, imposterQuality: shown here, owner 2026-12-08), and - kept visible, with a warning
+            # (uiOverlay, the lens flare exponent, imposterQuality: shown here, owner 2026-12-08 - the check itself
+            # hides them by a condition, so for these the filter returns "shown" without it), and - kept visible, with a warning
             # (owner, 2026-12-06: raising the texture caps crashed the game) - the three texture caps and the water
             # reflection's width and height; gives the five titled rows without a description hash (the four
             # Ray-Traced shadow rows, Alpha Transmission) their field's hash as one, for the label table. (Which field each row
             # really is was checked on the console with a row log in this filter, 2026-12-07; not shipped.)
-            # 421 bytes at 0x0936ba00, between VI-Patch's piece (..0x8f6b992) and the cave.
-            (0x0936ba00, "00" * 421,
+            # 431 bytes at 0x0936ba00, between VI-Patch's piece (..0x8f6b992) and the cave.
+            (0x0936ba00, "00" * 431,
              "488b47404885c00f8482010000488b40084885c00f84750100008b4018837f200075263d6c0a3d51741c3de2a3058774153d10d0fcdb740e"
-             "3dc0e6d9f874073de5b11ece75038947203dac4c9e7c0f844a0100003d027066e60f843f010000837f1c000f85260100003d4b2e937d7513"
+             "3dc0e6d9f874073de5b11ece75038947203dac4c9e7c0f84540100003d027066e60f8449010000837f1c000f85260100003d4b2e937d7513"
              "c7471c01000071c7472002000071e90c0100003dee65909f7513c7471c03000071c7472004000071e9f20000003d4f9a40317513c7471c05"
              "000071c7472006000071e9d80000003d9598c88a7513c7471c07000071c7472008000071e9be0000003d81e6d2a87513c7471c20000071c7"
              "472021000071e9a40000003de05149b47513c7471c22000071c7472023000071e98a0000003d4c3de9f47510c7471c24000071c747202500"
              "0071eb733d29673ae67510c7471c26000071c7472027000071eb5c3d975b71e07510c7471c28000071c7472029000071eb453d909f1f0975"
-             "10c7471c2a000071c747202b000071eb2e3d7d37f30a7510c7471c2c000071c747202d000071eb173d7f1eba6c7510c7471c2e000071c747"
-             "202f000071eb00554889e5415741564154e93cda37fcc647380231c0c3"),
+             "10c7471c2a000071c747202b000071eb3d3d7d37f30a7510c7471c2c000071c747202d000071eb263d7f1eba6c7510c7471c2e000071c747"
+             "202f000071eb0f554889e5415741564154e93cda37fcc6473800b801000000c3c647380231c0c3"),
             (0x056e95d0, "554889e5415741564154", "e92b24c803cccccccccc"),   # the visibility check -> the filter
             # LOD Scale's slider: its row (title b95fc799) carries {min 0.75, max 1.0, step 0.05} as floats right before
             # the title (eboot data 0xab98f38..0xab98f40). The console's max of 1.0 -> 2.0 (owner, 2026-12-07: more shadow
