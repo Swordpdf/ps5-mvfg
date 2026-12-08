@@ -585,8 +585,6 @@ int one_patch_game(int pid) {
         out("game patches: %s (%u sites): %s\n", p->name, used, what);
         if (strcmp(p->id, "gfxmenu") == 0 && (already == used || strcmp(what, "applied") == 0))
             g_gfx_in_place = 1; /* labels.inc: the cave reads our table once it is built */
-        if (strcmp(p->id, "gfxprobe") == 0 && (already == used || strcmp(what, "applied") == 0))
-            g_gfx_probe = 1; /* labels.inc: gfx_probe_run logs the settings object once the game applies it */
     }
     if (restore)
         gp_pssr_restore((pid_t)pid, base);

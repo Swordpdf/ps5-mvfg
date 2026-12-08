@@ -250,32 +250,22 @@ gfx_menu = [(0x0936bc00, "00" * 500,
             # titles Motion Blur, Image Sharpening, Water SSR, Unclamped Volumetrics, and - kept visible, with a warning
             # (owner, 2026-12-06: raising the texture caps crashed the game) - the three texture caps and the water
             # reflection's width and height; gives the five titled rows without a description hash (the four
-            # Ray-Traced shadow rows, Alpha Transmission) their field's hash as one, for the label table. And notes each
-            # field's widget the first time it is seen - {field, title,
-            # description, 0, widget vtable} in the label block's log (+0x6000) - for the payload to print (which field each
-            # row really is). 452 bytes at 0x0936ba00, between VI-Patch's piece (..0x8f6b992) and the cave.
-            (0x0936ba00, "00" * 452,
-             "488b47404885c00f84a1010000488b40084885c00f84940100008b4018488b0d9cc585054885c974404881c1c05f00008b114c8d410885d2"
-             "740d413900742a4983c018ffcaebef8139c0000000731a4189008b571c418950048b572041895008488b1749895010ff01837f200075263d"
-             "6c0a3d51741c3de2a3058774153d10d0fcdb740e3dc0e6d9f874073de5b11ece75038947203d909f1f090f841d0100003dac4c9e7c0f8412"
-             "0100003d027066e60f84070100003d7d37f30a0f84fc0000003d7f1eba6c0f84f1000000837f1c000f85d80000003d4b2e937d7513c7471c"
-             "01000071c7472002000071e9be0000003dee65909f7513c7471c03000071c7472004000071e9a40000003d4f9a40317513c7471c05000071"
-             "c7472006000071e98a0000003d9598c88a7510c7471c07000071c7472008000071eb733d81e6d2a87510c7471c20000071c7472021000071"
-             "eb5c3de05149b47510c7471c22000071c7472023000071eb453d4c3de9f47510c7471c24000071c7472025000071eb2e3d29673ae67510c7"
-             "471c26000071c7472027000071eb173d975b71e07510c7471c28000071c7472029000071eb00554889e5415741564154e91dda37fcc64738"
-             "0231c0c3"),
+            # Ray-Traced shadow rows, Alpha Transmission) their field's hash as one, for the label table. (Which field each row
+            # really is was checked on the console with a row log in this filter, 2026-12-07; not shipped.)
+            # 376 bytes at 0x0936ba00, between VI-Patch's piece (..0x8f6b992) and the cave.
+            (0x0936ba00, "00" * 376,
+             "488b47404885c00f8455010000488b40084885c00f84480100008b4018837f200075263d6c0a3d51741c3de2a3058774153d10d0fcdb740e"
+             "3dc0e6d9f874073de5b11ece75038947203d909f1f090f841d0100003dac4c9e7c0f84120100003d027066e60f84070100003d7d37f30a0f"
+             "84fc0000003d7f1eba6c0f84f1000000837f1c000f85d80000003d4b2e937d7513c7471c01000071c7472002000071e9be0000003dee6590"
+             "9f7513c7471c03000071c7472004000071e9a40000003d4f9a40317513c7471c05000071c7472006000071e98a0000003d9598c88a7510c7"
+             "471c07000071c7472008000071eb733d81e6d2a87510c7471c20000071c7472021000071eb5c3de05149b47510c7471c22000071c7472023"
+             "000071eb453d4c3de9f47510c7471c24000071c7472025000071eb2e3d29673ae67510c7471c26000071c7472027000071eb173d975b71e0"
+             "7510c7471c28000071c7472029000071eb00554889e5415741564154e969da37fcc647380231c0c3"),
             (0x056e95d0, "554889e5415741564154", "e92b24c803cccccccccc"),   # the visibility check -> the filter
             # LOD Scale's slider: its row (title b95fc799) carries {min 0.75, max 1.0, step 0.05} as floats right before
             # the title (eboot data 0xab98f38..0xab98f40). The console's max of 1.0 -> 2.0 (owner, 2026-12-07: more shadow
             # and object detail in the distance). The value is the game's own advancedGraphics +0x40 (settings +0xce8).
             (0x0af98f3c, "0000803f", "00000040")]
-# SETTINGS PROBE (diagnostic, with "gfxmenu"): finds the settings object the renderer reads, for mapping the hidden
-# Graphics rows to what they control (2026-12-07). The game's settings apply function (0x3f73560: rdi = the settings
-# object - Graphics fields at +0xc28, Advanced Graphics at +0xca8, Video at +0xbe8 - rsi = a copy to compare with) stores
-# rdi to 0xe7c7fc8 (the eboot's zero tail page) on its way in: 22 bytes at 0x0936bbe0, after the widget filter. The
-# payload (labels.inc gfx_probe_run) logs the object, the shadow rows' values, and the eboot words that point at it.
-gfx_probe = [(0x0936bbe0, "00" * 22, "48893de1c38505554889e5415741564155e9747900fb"),
-             (0x04373560, "554889e5415741564155", "e97b86ff04cccccccccc")]   # the apply function -> the probe
 variants = [
   ("60 FPS", "Criminal's original. Requires 120 HZ screen and 120 HZ forced on in settings menu of PS Patch System.", "Criminal", fps),
   ("Full refresh (60 Hz: 60 cap, 120 Hz: uncapped)", "Untested. Flip rate 0 instead of 1: caps at the screen refresh. 60 Hz screen = 60 without forcing 120 Hz; 120 HZ forced = no cap below 120, use with VRR (Apply to Unsupported Games). Enable only one the game patch.", "Criminal + flip-rate edit", fps + flip(0)),
@@ -300,7 +290,6 @@ variants = [
   ("Field of view 130 %", "Third person: the view 30 % wider (tan of half the angle x 1.3), proportions kept, cutscenes included; first person and other aspect ratios stay as shipped. Enable only one Field of view entry. ZiZc3's VI-Patch view cave, widen rule from Kemerd's Broadside-RT (GPL-3.0).", "ZiZc3, Kemerd", fov(130)),
   ("Field of view 140 %", "Third person: the view 40 % wider (tan of half the angle x 1.4), proportions kept, cutscenes included; first person and other aspect ratios stay as shipped. Enable only one Field of view entry. ZiZc3's VI-Patch view cave, widen rule from Kemerd's Broadside-RT (GPL-3.0).", "ZiZc3, Kemerd", fov(140)),
   ("Hidden Graphics and Dev settings tabs", "Experimental. Adds the game's hidden Graphics and Dev tabs to the settings menu, right after Display, as ReVIctory does on the Xbox build. The game has no text for their rows or tab titles: with the ps5-mvfg payload they get English names (ReVIctory's texts) once frame generation has loaded; with the PS Patch System alone they stay blank. PC-only and internal rows are hidden; change the rest with care (the texture caps and the water reflection size can crash the game). Uses 500 bytes at 0x0936bc00 in the code's free tail.", "ps5-mvfg (after ReVIctory)", gfx_menu),
-  ("Settings probe (diagnostic)", "For finding out what the hidden Graphics rows control: notes where the game keeps its settings when it applies them, for the ps5-mvfg payload to log. Does nothing visible. Uses 22 bytes at 0x0936bbe0 in the code's free tail.", "ps5-mvfg", gfx_probe),
   ("Lighter shadows and volumetrics (base PS5 headroom)", "Shadow map at tier 1 (1280, as LPZ Framegen names it) and the volumetrics (raymarch and light) at tier 0: GPU time back for frame generation on a base PS5. The frame generation payload puts it on by itself on a base PS5 (its menu: Game patches, Lighter shadows). Sites and values from LPZ Framegen (Lilpez). Can be combined with the other patches.", "LPZ Framegen (Lilpez)", light_gfx),
 ]
 # the lighter-graphics patch shares no byte with any other built-in patch (it is on by default on a base PS5, so it is
@@ -343,7 +332,7 @@ if len(sys.argv) > 3:
            "PS5 preset on PS5 Pro with TAA": "ps5-preset-taa", "L3+R3 effect image": "fx-lifetime",
            "PS5 preset": "ps5-preset", "Dynamic weather": "weather", "Story Mode Weather Fix": "weather-story",
            "Field of view 110": "fov-110", "Field of view 120": "fov-120", "Field of view 130": "fov-130",
-           "Field of view 140": "fov-140", "Lighter shadows": "lightgfx", "Hidden Graphics": "gfxmenu", "Settings probe": "gfxprobe"}
+           "Field of view 140": "fov-140", "Lighter shadows": "lightgfx", "Hidden Graphics": "gfxmenu"}
     def pid_of(name):
         return next(v for k, v in ids.items() if name.startswith(k))
     def carr(h):

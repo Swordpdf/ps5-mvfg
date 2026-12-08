@@ -859,7 +859,6 @@ int main(void) {
             out("registrations seen in total: %lu, ours appended to %lu of them (last rc %ld)\n",
                 (unsigned long)rs.seen_calls, (unsigned long)rs.expand_count, (long)rs.expand_rc);
     }
-    gfx_probe_run(pid, base); /* labels.inc: only with the gfxprobe patch (diagnostic) */
     out("module loader returned %d\nps5-fg: done\n", r);
 #if !ONE_60
     sensors_finish();

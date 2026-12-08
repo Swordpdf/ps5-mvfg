@@ -136,7 +136,7 @@ static void test_repo_xml(const char *path) {
         }
         n++;
     }
-    CHECK(n == 25, "%d entries in the repo's XML (25 expected: with pssr-35, pssr-50, its jitter and texture bias, both ps5-presets, fx-lifetime, both weather patches, the four Field of view, lightgfx, gfxmenu and gfxprobe)", n);
+    CHECK(n == 24, "%d entries in the repo's XML (24 expected: with pssr-35, pssr-50, its jitter and texture bias, both ps5-presets, fx-lifetime, both weather patches, the four Field of view, lightgfx and gfxmenu)", n);
     /* every built-in patch is one of the repo XML's entries, line for line (make_xml.py made both) */
     free(b);
     /* lighter shadows: on by default on a base PS5, so combined with everything - it shares no byte with frame
@@ -395,7 +395,7 @@ static void test_apply(const char *repo_xml) {
 
     up_load();
     CHECK(up_nfiles == 2, "files read %d (the other game's is skipped)", up_nfiles);
-    CHECK(up_n == 25 + 14, "entries %d (25 + 14: the duplicate once, Weather and the two ImageBase 0 included)", up_n);
+    CHECK(up_n == 24 + 14, "entries %d (24 + 14: the duplicate once, Weather and the two ImageBase 0 included)", up_n);
     /* V0.10 TEST 2: the repo's own Story Mode Weather Fix entry hooks 0x0191bf25 too - on this page it points to the
      * built-in row like any XML Weather fix */
     CHECK(find("Story Mode Weather Fix") && find("Story Mode Weather Fix")->state == UP_NA &&
