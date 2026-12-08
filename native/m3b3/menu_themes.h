@@ -573,7 +573,7 @@ static void md_render_glass(uint16_t *cv, const md_view &v, int style)
         char s[32];
         snprintf(s, sizeof(s), v.real_fps >= 0 ? "%d REAL" : "-- REAL", v.real_fps);
         float x = md_chip(cv, L - 4.f, ccy, s, MD_CYAN, md_rgb{210, 242, 252}, true) + 12.f;
-        snprintf(s, sizeof(s), v.gen_fps >= 0 ? "%d GEN" : "-- GEN", v.gen_fps);
+        snprintf(s, sizeof(s), v.total_fps >= 0 ? "%d TOTAL" : "-- TOTAL", v.total_fps);
         x = md_chip(cv, x, ccy, s, MD_MAG, md_rgb{252, 214, 242}, true) + 12.f;
         if (v.hdr)
             md_chip(cv, x, ccy, "HDR 10-BIT", md_rgb{255, 196, 96}, md_rgb{255, 230, 190}, false);
@@ -841,7 +841,7 @@ static void md_render_sunset(uint16_t *cv, const md_view &v)
         };
         snprintf(s, sizeof(s), v.real_fps >= 0 ? "%d REAL" : "-- REAL", v.real_fps);
         float x = chip(L - 4.f, s, md_rgb{60, 235, 220}, md_rgb{210, 255, 248}, true);
-        snprintf(s, sizeof(s), v.gen_fps >= 0 ? "%d GEN" : "-- GEN", v.gen_fps);
+        snprintf(s, sizeof(s), v.total_fps >= 0 ? "%d TOTAL" : "-- TOTAL", v.total_fps);
         x = chip(x, s, md_rgb{255, 90, 180}, md_rgb{255, 220, 240}, true);
         chip(x, v.hdr ? "HDR 10-BIT" : "SDR 8-BIT", md_rgb{255, 200, 120}, md_rgb{255, 232, 200}, false);
     }
@@ -966,7 +966,7 @@ static void md_render_cyber(uint16_t *cv, const md_view &v)
         };
         snprintf(s, sizeof(s), v.real_fps >= 0 ? "%d REAL" : "-- REAL", v.real_fps);
         float x = tag(L, s, CY, md_rgb{200, 250, 255});
-        snprintf(s, sizeof(s), v.gen_fps >= 0 ? "%d GEN" : "-- GEN", v.gen_fps);
+        snprintf(s, sizeof(s), v.total_fps >= 0 ? "%d TOTAL" : "-- TOTAL", v.total_fps);
         x = tag(x, s, MG, md_rgb{255, 210, 240});
         tag(x, v.hdr ? "HDR 10-BIT" : "SDR 8-BIT", v.hdr ? YE : md_rgb{130, 140, 160},
             v.hdr ? md_rgb{255, 240, 180} : md_rgb{170, 178, 196});
@@ -1073,14 +1073,14 @@ static void md_render_clean(uint16_t *cv, const md_view &v)
         md_text(cv, MF_FOOT, e + 10.f, yt, MD_VERSION, md_rgb{96, 102, 122}, 2.f);
         char s1[32], s2[32];
         snprintf(s1, sizeof(s1), v.real_fps >= 0 ? "%d REAL" : "-- REAL", v.real_fps);
-        snprintf(s2, sizeof(s2), v.gen_fps >= 0 ? "%d GEN" : "-- GEN", v.gen_fps);
+        snprintf(s2, sizeof(s2), v.total_fps >= 0 ? "%d TOTAL" : "-- TOTAL", v.total_fps);
         const char *s3 = v.hdr ? "HDR" : "SDR";
         float x = MD_W - L + 6.f - md_text_w(MF_FOOT, s3, 2.f);
         md_text(cv, MF_FOOT, x, yt, s3, DIM, 2.f);
-        x -= 30.f + md_text_w(MF_FOOT, s2, 2.f);
+        x -= 24.f + md_text_w(MF_FOOT, s2, 2.f);
         md_text(cv, MF_FOOT, x, yt, s2, md_rgb{200, 204, 218}, 2.f);
         md_dot(cv, x - 13.f, yt + 14.f, md_rgb{255, 70, 200}, 5.f);
-        x -= 30.f + md_text_w(MF_FOOT, s1, 2.f);
+        x -= 24.f + md_text_w(MF_FOOT, s1, 2.f);
         md_text(cv, MF_FOOT, x, yt, s1, md_rgb{200, 204, 218}, 2.f);
         md_dot(cv, x - 13.f, yt + 14.f, md_rgb{60, 220, 255}, 5.f);
         /* the title: "PS5-MVFG > Tuning" */
@@ -1191,7 +1191,7 @@ static void md_render_luxe(uint16_t *cv, const md_view &v)
         snprintf(s, sizeof(s), v.real_fps >= 0 ? "%d REAL" : "-- REAL", v.real_fps);
         float x = md_text(cv, MF_FOOT, L + 2.f, yt, s, md_rgb{214, 204, 184}, 4.f);
         md_diamond(cv, x + 14.f, yt + 14.f, 4.f, GOLD, 0.9f, 0.f);
-        snprintf(s, sizeof(s), v.gen_fps >= 0 ? "%d GEN" : "-- GEN", v.gen_fps);
+        snprintf(s, sizeof(s), v.total_fps >= 0 ? "%d TOTAL" : "-- TOTAL", v.total_fps);
         x = md_text(cv, MF_FOOT, x + 30.f, yt, s, md_rgb{214, 204, 184}, 4.f);
         md_diamond(cv, x + 14.f, yt + 14.f, 4.f, GOLD, 0.9f, 0.f);
         md_text(cv, MF_FOOT, x + 30.f, yt, v.hdr ? "HDR 10-BIT" : "SDR 8-BIT", DIM, 4.f);
@@ -1284,10 +1284,10 @@ static void md_render_terminal(uint16_t *cv, const md_view &v)
     }
     {
         char s[64];
-        snprintf(s, sizeof(s), "%s REAL / %s GEN / %s", v.real_fps >= 0 ? "" : "--", v.gen_fps >= 0 ? "" : "--",
+        snprintf(s, sizeof(s), "%s REAL / %s TOTAL / %s", v.real_fps >= 0 ? "" : "--", v.total_fps >= 0 ? "" : "--",
                  v.hdr ? "HDR 10-BIT" : "SDR 8-BIT");
-        if (v.real_fps >= 0 && v.gen_fps >= 0)
-            snprintf(s, sizeof(s), "%d REAL / %d GEN / %s", v.real_fps, v.gen_fps, v.hdr ? "HDR 10-BIT" : "SDR 8-BIT");
+        if (v.real_fps >= 0 && v.total_fps >= 0)
+            snprintf(s, sizeof(s), "%d REAL / %d TOTAL / %s", v.real_fps, v.total_fps, v.hdr ? "HDR 10-BIT" : "SDR 8-BIT");
         md_text(cv, MF_STAT, L + 2.f, 208.f, s, MID, 3.f);
     }
     for (float x = L - 14.f; x < MD_W - L + 14.f; x += 22.f) /* - - - - */
@@ -1390,7 +1390,7 @@ static void md_render_aurora(uint16_t *cv, const md_view &v)
         };
         snprintf(s, sizeof(s), v.real_fps >= 0 ? "%d REAL" : "-- REAL", v.real_fps);
         float x = chip(L - 4.f, s, AQUA, true);
-        snprintf(s, sizeof(s), v.gen_fps >= 0 ? "%d GEN" : "-- GEN", v.gen_fps);
+        snprintf(s, sizeof(s), v.total_fps >= 0 ? "%d TOTAL" : "-- TOTAL", v.total_fps);
         x = chip(x, s, VIO, true);
         chip(x, v.hdr ? "HDR 10-BIT" : "SDR 8-BIT", MD_WHITE, false);
     }
@@ -1526,7 +1526,7 @@ static void md_render_racing(uint16_t *cv, const md_view &v)
         };
         snprintf(s, sizeof(s), v.real_fps >= 0 ? "%d REAL" : "-- REAL", v.real_fps);
         float x = tag(L, s, md_rgb{200, 204, 214}, 0.10f);
-        snprintf(s, sizeof(s), v.gen_fps >= 0 ? "%d GEN" : "-- GEN", v.gen_fps);
+        snprintf(s, sizeof(s), v.total_fps >= 0 ? "%d TOTAL" : "-- TOTAL", v.total_fps);
         x = tag(x, s, RED, 0.22f);
         tag(x, v.hdr ? "HDR 10-BIT" : "SDR 8-BIT", md_rgb{110, 114, 126}, 0.08f);
     }

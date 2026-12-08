@@ -150,7 +150,7 @@ int main(int argc, char **argv)
     (void)md_page_items(v.page, &count);
     for (int i = 0; i < count; i++)
         v.vals[i] = v.page == 3 ? (i == 0 || i == 4) : ival[g_md_rowid[v.page][i]];
-    v.real_fps = 40, v.gen_fps = 80;
+    v.real_fps = 40, v.total_fps = 120;
 
     /* the help lines must fit between the panel's margins: every item's, every value's */
     auto check = [](const char *what, int i, const char *h) {

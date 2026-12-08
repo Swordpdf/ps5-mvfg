@@ -1939,7 +1939,8 @@ static void *menu_thread(void *arg)
                 const int id = v.page != 3 ? g_md_rowid[v.page][i] : -1;
                 v.vals[i] = v.page == 3 ? mx_row_val(i) : id >= 0 && id < IT_COUNT ? g_ival[id] : 0;
             }
-            v.real_fps = g_mstat_real, v.gen_fps = g_mstat_gen;
+            v.real_fps = g_mstat_real;
+            v.total_fps = g_mstat_real >= 0 && g_mstat_gen >= 0 ? g_mstat_real + g_mstat_gen : -1;
             v.hdr = hdr;
             v.theme = g_menu_style;
             const uint64_t t0 = tsc();

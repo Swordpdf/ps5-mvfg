@@ -479,7 +479,7 @@ struct md_view
     int page; /* 0 the main page, 1 tuning, 2 game patches, 3 your XML patches, 4 upscaling */
     int sel;
     int vals[MD_MAX_ITEMS]; /* the page's values, a row each */
-    int real_fps, gen_fps;  /* < 0: still measuring */
+    int real_fps, total_fps; /* < 0: still measuring */
     bool hdr;
     int theme = 0; /* the style (MD_THEME_NAMES): 0 the classic one (md_render_classic), the rest menu_themes.h */
 };
@@ -910,7 +910,7 @@ static void md_render_classic(uint16_t *cv, const md_view &v)
     md_image(cv, g_mf_glow, sx, sy, MD_MAG, 0.9f);
     md_text(cv, MF_SPARK, (float)sx, (float)sy, "✦", md_rgb{255, 120, 230}, 0.f);
 
-    /* status chips: real fps, generated fps, the output format */
+    /* status chips: real fps, total fps (real + generated), the output format */
     {
         const float y = MD_INSET + 196;
         char s[32];
@@ -922,10 +922,10 @@ static void md_render_classic(uint16_t *cv, const md_view &v)
             snprintf(s, sizeof(s), "-- REAL");
         x = md_text(cv, MF_STAT, x + 26, y, s, md_rgb{200, 230, 245}, 2.f) + 44.f;
         md_dot(cv, x + 8, y + 15, MD_MAG, 7);
-        if (v.gen_fps >= 0)
-            snprintf(s, sizeof(s), "%d GEN", v.gen_fps);
+        if (v.total_fps >= 0)
+            snprintf(s, sizeof(s), "%d TOTAL", v.total_fps);
         else
-            snprintf(s, sizeof(s), "-- GEN");
+            snprintf(s, sizeof(s), "-- TOTAL");
         x = md_text(cv, MF_STAT, x + 26, y, s, md_rgb{245, 205, 235}, 2.f) + 56.f;
         md_text(cv, MF_STAT, x, y, v.hdr ? "HDR 10-BIT" : "SDR 8-BIT", md_rgb{150, 158, 190}, 2.f);
     }
