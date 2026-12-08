@@ -2,10 +2,10 @@
  *
  * Our three pieces lived at fixed places in VA 0x8f6a000..0x8f6c000 (the eboot's text padding: past the last code byte,
  * up to .rodata): m2inj's reghook blob at 0x8f6a000, the two world-wait counting stubs at 0x8f6af80 / 0x8f6afa0 and
- * m3b3c's threadblob at 0x8f6b000. Other mods use the same padding - VI-Patch (Ultrawide, FOV, Weather fix, Unlock hidden
- * settings) and the PS Patch System's code entries - and game packages with "all fixes" have some of them baked in. With
- * any byte in our 8 KiB in use, frame generation refused ("code cave NOT EMPTY"; Blossy's 13.60 Pro: the Weather fix at
- * 0x8f6a400..0x8f6a5b8 inside the reghook blob's place).
+ * m3b3c's threadblob at 0x8f6b000. Other mods use the same padding - VI-Patch (Ultrawide, FOV, Weather fix, Unlock
+ * hidden settings), ViceTuner and the PS Patch System's code entries - and game packages with "all fixes" have some of
+ * them baked in. With any byte in our 8 KiB in use, frame generation refused ("code cave NOT EMPTY"; Blossy's 13.60
+ * Pro: the Weather fix at 0x8f6a400..0x8f6a5b8 inside the reghook blob's place).
  *
  * Now each piece keeps its usual place when that is free (every console that worked before is unchanged), and otherwise
  * goes to the first free stretch of the padding. Taken: every byte that is not the padding byte (the one filling most
@@ -32,7 +32,8 @@ struct cl_piece {
     uint32_t va;        /* out: where it goes (0 = no room) */
 };
 
-/* the known VI-Patch pieces for 01.002.001 (github.com/ZiZc3/VI-Patch src/patches.h; fwprobe.c lists the same) */
+/* the known pieces of other mods for 01.002.001 (fwprobe.c lists the same): VI-Patch (github.com/ZiZc3/VI-Patch
+ * src/patches.h) and ViceTuner's fixed caves (github.com/HSgod/ps5-fpsunlocker-gta6 src/offsets.h) */
 static const struct {
     uint32_t va, len;
     const char *who;
@@ -42,7 +43,17 @@ static const struct {
     {0x8f6a400u, 506u, "VI-Patch Weather fix"},
     {0x8f6b880u, 79u, "VI-Patch Unlock hidden settings"},
     {0x8f6bfa8u, 80u, "VI-Patch FOV"},
+    {0x8f6a800u, 160u, "ViceTuner timecycle (ReShade)"},
+    {0x8f6a8b0u, 43u, "ViceTuner camera FOV"},
+    {0x8f6a8e0u, 28u, "ViceTuner camera aspect"},
+    {0x8f6a900u, 111u, "ViceTuner HDMI 120 Hz"},
+    {0x8f6a970u, 72u, "ViceTuner weather fix"},
 };
+/* ViceTuner's five caves as one stretch: kept clear while ViceTuner runs (cave.inc), as it writes them when the game
+ * starts or later - inside our launch hook's usual place (0x8f6a000 + 3877 bytes). Where they are taken it skips that
+ * feature ("cave busy"), so with them clear both run in full. */
+#define CL_VT_VA 0x8f6a800u
+#define CL_VT_LEN 0x1b8u
 #define CL_NKNOWN (sizeof(CL_KNOWN) / sizeof(CL_KNOWN[0]))
 
 static uint8_t cl_taken[CL_HI - CL_LO];

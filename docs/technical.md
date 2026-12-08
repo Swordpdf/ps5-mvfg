@@ -131,6 +131,20 @@ no original bytes, so the payload is strict about where it writes:
 - every line is logged in `/data/ps5-fg/logs/ps5-fg-loader.txt` with the bytes it replaced; the page says why an entry was skipped.
 Host test: `bash native/one/tests/run_user_patches_test.sh`.
 
+**ViceTuner** (`ViceTuner.elf`, [HSgod/ps5-fpsunlocker-gta6](https://github.com/HSgod/ps5-fpsunlocker-gta6);
+`native/one/vicetuner.h`, `vicetuner.inc`). While it runs, its `/data/vicetuner/config.txt` is read by its own rules.
+- **Its frame generation (`fg=1`) or LFC (`lfc=1`) on: ours does not start.** Its frame generation hooks the game's
+  RegisterBuffers2 and SubmitFlip slots, as ours does, and its LFC sets the flip rate our module sets. The check is
+  made at the start (an on-screen message names the key) and again right before the first write into the game.
+- **Its caves are kept clear.** ViceTuner writes five fixed caves at 0x8f6a800..0x8f6a9b8, inside our launch hook's
+  usual place, and skips any it finds in use. While it runs that stretch is kept clear like the PS Patch System's
+  lines (cave.inc), so the launch hook moves. If that leaves no room, the stretch is given up first, and ViceTuner
+  then skips those features. Caves it has already written are named in the "code area" lines (`CL_KNOWN`).
+- **Patches both of us make**, motion blur off and the weather hook, are named in the log: the second writer finds the
+  bytes changed and skips.
+
+Host tests: `bash native/one/tests/run_vicetuner_test.sh`, `run_cave_layout_test.sh`.
+
 **Motion blur off** (optional, any console): the **"Motion blur off (cleaner generated frames)"** entry in
 `patches/PPSA38500.xml` turns the game's motion blur off at both places it is read. Blur smears exactly what frame
 generation interpolates, so edges around the player and cars come out cleaner. The sites are leomars32012-cyber's,

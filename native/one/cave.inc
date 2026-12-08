@@ -58,8 +58,8 @@ static int one_cave_compute(pid_t pid, uintptr_t base) {
             out("  %#x..%#x = %s\n", extra[k].va, extra[k].va + extra[k].len, who[k]);
     }
     /* what the PS Patch System may still write into the padding: it writes the entries switched on in its own settings
-     * after this, so they are not in the area yet (user_patches.inc, up_psp_padding_ranges). Last in extra[], so that
-     * when they leave no room the pieces are placed as before without them. */
+     * after this, so they are not in the area yet (user_patches.inc, up_psp_padding_ranges). After the rest in extra[] (only
+     * ViceTuner's follow), so that when they leave no room the pieces are placed as before without them. */
     int np = 0;
     {
         static uint32_t va[CL_MAX_EXTRA], len[CL_MAX_EXTRA];
@@ -67,11 +67,27 @@ static int one_cave_compute(pid_t pid, uintptr_t base) {
         for (int i = 0; i < np; i++)
             extra[ne + i].va = va[i], extra[ne + i].len = len[i];
     }
-    if (ne + np >= CL_MAX_EXTRA)
+    /* ViceTuner's caves, while it runs: it writes them at the game's start or later, and skips any it finds in use.
+     * Last of all, so the first to be given up when there is no room (it checks; the PS Patch System does not). */
+    int nv = 0;
+    if (ne + np < CL_MAX_EXTRA && vt_pid() > 0) {
+        extra[ne + np].va = CL_VT_VA, extra[ne + np].len = CL_VT_LEN;
+        nv = 1;
+    }
+    if (ne + np + nv >= CL_MAX_EXTRA)
         out("code area: the list of ranges to keep clear is full (%d) - any more are not "
             "(only bytes already there count)\n",
             CL_MAX_EXTRA);
-    int bad = cl_place(area, pad, extra, ne + np, g_cl, 3);
+    int bad = cl_place(area, pad, extra, ne + np + nv, g_cl, 3);
+    if (bad < 0 && nv)
+        out("code area: kept clear for ViceTuner (running): %#x..%#x\n", CL_VT_VA, CL_VT_VA + CL_VT_LEN);
+    if (bad >= 0 && nv) {
+        bad = cl_place(area, pad, extra, ne + np, g_cl, 3);
+        if (bad < 0)
+            out("code area: no room to keep ViceTuner's caves (%#x..%#x) clear as well - ViceTuner will find them in "
+                "use and skip the features that need them (its timecycle, camera, 120 Hz and weather hooks)\n",
+                CL_VT_VA, CL_VT_VA + CL_VT_LEN);
+    }
     int psp_clear = np > 0;
     if (bad >= 0 && np) {
         bad = cl_place(area, pad, extra, ne, g_cl, 3);

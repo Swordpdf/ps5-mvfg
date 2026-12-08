@@ -72,6 +72,13 @@ int one_verify_game(int pid, uintptr_t base) {
         out("game check: frame generation is already resident in this game process -> refusing\n");
         return 0;
     }
+    {
+        char vt[200]; /* checked at the start too: this catches a change made in ViceTuner since then */
+        if (vicetuner_clash(vt, sizeof(vt))) {
+            out("game check: %s - its frame generation or LFC and ours cannot both run -> refusing\n", vt);
+            return 0;
+        }
+    }
     if (!cave_ok) {
         out("game check: no room for frame generation's code (the code area lines say what uses it) -> refusing\n");
         return 0;

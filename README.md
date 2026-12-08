@@ -135,6 +135,9 @@ the payload writes is checked against the game's own bytes first and skipped if 
 - **FM radio mod:** [mastersword64](https://github.com/mastersword64)'s in-game radio shows its panel and
   now-playing widget through this build, and its controls work (the game gets no buttons while its panel is open). On
   when the radio's own folder is in `/data` at game start (it makes it on its first run): about 10 MiB more memory.
+- **ViceTuner:** runs next to this one with its own frame generation and LFC off (`fg=0`, `lfc=0`); with either on,
+  frame generation here does not start and says why on screen. Its code caves are kept clear of ours, so its 120 Hz,
+  weather, timecycle and camera hooks still work.
 - **Something wrong?** Close the game and send `/data/ps5-fg/report.zip` with your console, firmware and mode. It holds
   the session's logs and your settings, nothing else.
 
