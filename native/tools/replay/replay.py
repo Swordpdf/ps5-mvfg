@@ -6,13 +6,21 @@ with any edit to fi_resolve.comp, and look at the generated frame. README.md nex
   python -I native/tools/replay/replay.py build              docker image (once) + shaders + host from the live sources
   python -I native/tools/replay/replay.py run <name> [--flags 40000] [--not 0] [--tint] [--tag x] [--crop x0,y0,w,h]
   python -I native/tools/replay/replay.py list               captured sets
+  python -I native/tools/replay/replay.py run <name> --motion [--flags 90000] [--comp other/mvfg.comp] [--t 0.5] ...
+                                                             MOTION's passes (mvfg.comp) on the same set
 
 Runs go to native/m3b3/runs/replay-<name>/ (gitignored): in/ (the shader inputs), A.png B.png, gen-<tag>.png,
 strip-<tag>.png (A | G | B, half size), crop-<tag>.png, and with --tint branch-<tag>.png + the per-branch shares.
-The console is reached through the PS5Upload engine's MCP server (http://127.0.0.1:19113/mcp, running on this PC);
+The console is reached through the PS5Upload engine's MCP server (http://127.0.0.1:19113/mcp, running on this PC),
+or over plain FTP when PS5_FTP_PORT (or "ftp_port" in local.json) names the console's FTP server port;
 the console address comes from PS5_HOST or native/tools/local.json.
+Without Docker: REPLAY_NATIVE=1 builds and runs on this PC itself (glslangValidator, g++, a Vulkan loader, and a
+CPU Vulkan driver named by VK_DRIVER_FILES; VULKAN_INC if the Vulkan headers are not installed).
 """
 import argparse
+import ftplib
+import hashlib
+import io
 import json
 import os
 import subprocess
@@ -30,6 +38,7 @@ from PIL import Image  # noqa: E402
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 RUNS = os.path.join(REPO, "native", "m3b3", "runs")
 LOGS = "/data/ps5-fg/logs"
+CAPS = "/data/ps5-fg/captures"  # where mvcalib.inc writes ps5-cal-index.txt and the ps5-cal-* files
 W4, H4 = 3840, 2160
 MCP = "http://127.0.0.1:19113/mcp"
 
@@ -83,6 +92,54 @@ class Console:
 
     def download(self, src, dest_dir):
         self.call("files_download", src_path=src, kind="file", dest_dir=dest_dir)
+
+    def mkdir(self, path):
+        self.call("files_mkdir", path=path)
+
+    def delete(self, path):
+        self.call("files_delete", path=path)
+
+
+class FtpConsole:
+    """the same four operations over the console's FTP server (PS5_FTP_PORT / "ftp_port"): no PS5Upload needed"""
+
+    def __init__(self, port):
+        self.host, self.port = localcfg.require_host(None), int(port)
+
+    def _ftp(self):
+        f = ftplib.FTP()
+        f.connect(self.host, self.port, timeout=30)
+        f.login()
+        return f
+
+    def read(self, path):
+        buf = io.BytesIO()
+        with self._ftp() as f:
+            try:
+                f.retrbinary("RETR " + path, buf.write)
+            except ftplib.error_perm:
+                return ""
+        return buf.getvalue().decode("utf-8", "replace")
+
+    def download(self, src, dest_dir):
+        with self._ftp() as f, open(os.path.join(dest_dir, os.path.basename(src)), "wb") as out:
+            f.retrbinary("RETR " + src, out.write, blocksize=1 << 20)
+
+    def mkdir(self, path):
+        with self._ftp() as f:
+            f.mkd(path)
+
+    def delete(self, path):
+        with self._ftp() as f:
+            try:
+                f.rmd(path)
+            except ftplib.error_perm:
+                f.delete(path)
+
+
+def console():
+    port = localcfg.value("ftp_port")
+    return FtpConsole(port) if port else Console()
 
 
 # ---------------------------------------------------------------- frames
@@ -151,9 +208,9 @@ def run_dir(name):
 def cmd_capture(a):
     d = run_dir(a.name)
     os.makedirs(d, exist_ok=True)
-    con = Console()
+    con = console()
     before = con.read(f"{LOGS}/ps5-worker.txt").count("mvcalib: saved")
-    con.call("files_mkdir", path="/data/ps5-fg/switches/replay")
+    con.mkdir("/data/ps5-fg/switches/replay")
     print("armed", time.strftime("%H:%M:%S"), flush=True)
     try:
         for _ in range(90):
@@ -164,17 +221,17 @@ def cmd_capture(a):
                 sys.exit("capture gave up (see ps5-worker.txt: the frames did not come in sequence)")
             time.sleep(1)
         else:
-            sys.exit("no capture in 90 s (is the build one with /data/ps5-fg/switches/replay, and FSR3 on?)")
+            sys.exit("no capture in 90 s (is the build one with /data/ps5-fg/switches/replay, and frame generation running?)")
     finally:
-        con.call("files_delete", path="/data/ps5-fg/switches/replay")
-    index = con.read(f"{LOGS}/ps5-cal-index.txt")
+        con.delete("/data/ps5-fg/switches/replay")
+    index = con.read(f"{CAPS}/ps5-cal-index.txt")
     open(os.path.join(d, "index.txt"), "w").write(index)
     rows = [ln.split() for ln in index.splitlines() if " seq " in ln]
     for r in rows:
         for f in (f"ps5-cal-mv-{r[0]}-{r[2]}.bin", f"ps5-cal-frame-{r[0]}-{r[2]}.raw"):
             if os.path.exists(os.path.join(d, f)):
                 os.remove(os.path.join(d, f))
-            con.download(f"{LOGS}/{f}", d)
+            con.download(f"{CAPS}/{f}", d)
     # the downloads are jobs: wait for the files to be whole
     want = {f"ps5-cal-frame-{r[0]}-{r[2]}.raw": None for r in rows}
     for _ in range(120):
@@ -217,15 +274,41 @@ def prepare(d):
     print(f"prepared {d}: frames {fa} -> {fb}, render {sizes[0]}x{sizes[1]}, hdr {hdr}")
 
 
-def docker(*cmd):
-    return subprocess.run(["docker", "run", "--rm", "-v", f"{REPO}:/work", "-w", "/work", "ps5-mvfg-replay", *cmd],
+NATIVE = os.environ.get("REPLAY_NATIVE") == "1"
+BUILD = "native/tools/replay/build"
+
+
+def docker(*cmd, env=None):
+    """a command of the replay, in the ps5-mvfg-replay image - or with REPLAY_NATIVE=1 on this PC, from the repository"""
+    if NATIVE:
+        return subprocess.run(list(cmd), cwd=REPO, env={**os.environ, "REPLAY_ROOT": REPO, **(env or {})},
+                              capture_output=True, text=True)
+    e = [x for k, v in (env or {}).items() for x in ("-e", f"{k}={v}")]
+    return subprocess.run(["docker", "run", "--rm", "-v", f"{REPO}:/work", "-w", "/work", *e, "ps5-mvfg-replay", *cmd],
                           capture_output=True, text=True)
 
 
+def mvfg_spv(a):
+    """where MOTION's SPIR-V is (relative to the repository), and the build's settings for it: the tree's mvfg.comp,
+    or with --comp another one (a copy under build/, so the image sees it), compiled into a folder of its own"""
+    comp = getattr(a, "comp", None)
+    if not comp:
+        return BUILD, {}
+    src = open(comp, "rb").read()
+    sub = f"{BUILD}/comp-{hashlib.sha256(src).hexdigest()[:8]}"
+    os.makedirs(os.path.join(REPO, sub), exist_ok=True)
+    open(os.path.join(REPO, sub, "mvfg.comp"), "wb").write(src)
+    return sub, {"MVFG_COMP": f"{sub}/mvfg.comp", "MVFG_OUT": sub}
+
+
 def cmd_build(a):
-    if subprocess.run(["docker", "image", "inspect", "ps5-mvfg-replay"], capture_output=True).returncode != 0:
+    if not NATIVE and subprocess.run(["docker", "image", "inspect", "ps5-mvfg-replay"], capture_output=True).returncode != 0:
         subprocess.run(["docker", "build", "-t", "ps5-mvfg-replay", HERE], check=True)
-    r = docker("bash", "-c", "tr -d '\\r' < native/tools/replay/build.sh > /tmp/b.sh && bash /tmp/b.sh")
+    if NATIVE:
+        r = docker("bash", "native/tools/replay/build.sh", env=mvfg_spv(a)[1])
+    else:
+        r = docker("bash", "-c", "tr -d '\\r' < native/tools/replay/build.sh > /tmp/b.sh && bash /tmp/b.sh",
+                   env=mvfg_spv(a)[1])
     sys.stdout.write(r.stdout + r.stderr)
     if r.returncode:
         sys.exit(r.returncode)
@@ -239,16 +322,25 @@ def cmd_run(a):
         cmd_build(a)
     hdr = int(open(os.path.join(d, "in", "params.txt")).read().split()[5])
     flags = int(a.flags, 16)
-    tag = a.tag or f"{flags:x}"
+    tag = a.tag or (f"m{flags:x}" if a.motion else f"{flags:x}")
     rel = os.path.relpath(d, REPO).replace(os.sep, "/")
     t0 = time.time()
-    runs = [(flags, f"gen-{tag}.raw")] + ([(flags | 0x80800, f"ids-{tag}.raw")] if a.tint else [])
-    for fl, outname in runs:
-        r = docker("native/tools/replay/build/replay", f"{rel}/in", "native/tools/replay/build", f"{rel}/{outname}",
-                   f"{fl:x}", a.not_flags)
-        sys.stdout.write(r.stderr)
-        if r.returncode:
-            sys.exit(r.returncode)
+    if a.motion:
+        # MOTION (mvfg.comp): the same set through replay_mvfg; --tint = once more with the shader's own debug tint
+        spv = mvfg_spv(a)[0]
+        runs = [(flags, f"gen-{tag}.raw")] + ([(flags | int(a.tint_bits, 16), f"tintgen-{tag}.raw")] if a.tint else [])
+        for fl, outname in runs:
+            r = docker(f"{BUILD}/replay_mvfg", f"{rel}/in", spv, f"{rel}/{outname}", f"{fl:x}", a.not_flags, str(a.t))
+            sys.stdout.write(r.stderr)
+            if r.returncode:
+                sys.exit(r.returncode)
+    else:
+        runs = [(flags, f"gen-{tag}.raw")] + ([(flags | 0x80800, f"ids-{tag}.raw")] if a.tint else [])
+        for fl, outname in runs:
+            r = docker(f"{BUILD}/replay", f"{rel}/in", BUILD, f"{rel}/{outname}", f"{fl:x}", a.not_flags)
+            sys.stdout.write(r.stderr)
+            if r.returncode:
+                sys.exit(r.returncode)
     print(f"replayed in {time.time() - t0:.0f} s")
     G = np.fromfile(os.path.join(d, f"gen-{tag}.raw"), np.uint32).reshape(H4, W4)
     S = [np.asarray(Image.open(os.path.join(d, "A.png"))), to_rgb(G, hdr), np.asarray(Image.open(os.path.join(d, "B.png")))]
@@ -261,7 +353,12 @@ def cmd_run(a):
         c = np.concatenate([S[0][y0:y0 + h, x0:x0 + w], gap(h), S[1][y0:y0 + h, x0:x0 + w], gap(h),
                             S[2][y0:y0 + h, x0:x0 + w]], 1)
         Image.fromarray(c).save(os.path.join(d, f"crop-{tag}.png"))
-    if a.tint:
+    if a.tint and a.motion:
+        T = to_rgb(np.fromfile(os.path.join(d, f"tintgen-{tag}.raw"), np.uint32).reshape(H4, W4), hdr)
+        Image.fromarray(T).resize((W4 // 2, H4 // 2), Image.LANCZOS).save(os.path.join(d, f"tint-{tag}.png"))
+        os.remove(os.path.join(d, f"tintgen-{tag}.raw"))
+        print(f"tint (hud_mask | {a.tint_bits}): the shader's own colours, see mvfg.comp at that bit")
+    elif a.tint:
         best, hole = branch_ids(np.fromfile(os.path.join(d, f"ids-{tag}.raw"), np.uint32).reshape(H4, W4), hdr)
         img = np.zeros((H4, W4, 3), np.uint8)
         for b, c in TINT.items():
@@ -303,8 +400,15 @@ p.add_argument("--tint", action="store_true", help="also the exact branch per pi
 p.add_argument("--tag", help="output name (default: the flags in hex)")
 p.add_argument("--crop", help="x0,y0,w,h in 4K px: a full-size A | G | B crop")
 p.add_argument("--no-build", action="store_true", help="skip recompiling the shaders")
+p.add_argument("--motion", action="store_true", help="MOTION (mvfg.comp) instead of FSR3: --flags / --not are hud_mask "
+               "bits over the console's defaults with the UI masks on (1 | 200 | 10000; the masks are empty: no pixel is UI)")
+p.add_argument("--comp", help="--motion: this mvfg.comp instead of the tree's (another branch's shader, same captures)")
+p.add_argument("--t", type=float, default=0.5, help="--motion: the generated frame's time between A (0) and B (1)")
+p.add_argument("--tint-bits", default="400000", help="--motion --tint: the hud_mask bits (hex) of the shader's debug "
+               "tint (default: exitdebug, the exit band by the rule that drew it; bit 10 tints the UI masks)")
 p.set_defaults(fn=cmd_run)
 p = sp.add_parser("list")
 p.set_defaults(fn=cmd_list)
-a = ap.parse_args()
-a.fn(a)
+if __name__ == "__main__":  # score.py imports the rest
+    a = ap.parse_args()
+    a.fn(a)
