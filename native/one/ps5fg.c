@@ -807,7 +807,14 @@ int main(void) {
         }
     }
     watch_registrations(pid, base, "before the module load");
-    step("Frame generation is loading.\nIt takes up to a minute. Keep playing, do not close the game.");
+    {
+        struct stat gst;
+        /* Mode OFF / UNLOCKED: the module still loads (frame-rate lock, menu, patches live), but generates nothing */
+        if (stat("/data/ps5-fg-gens0", &gst) == 0)
+            step("The mod is loading (Mode OFF: no frame generation).\nIt takes up to a minute. Keep playing, do not close the game.");
+        else
+            step("Frame generation is loading.\nIt takes up to a minute. Keep playing, do not close the game.");
+    }
     const int r = m3b3c_main();
     watch_registrations(pid, base, "during the module load");
     /* the loader's verdict, in words (its own lines above are marked "module:") */

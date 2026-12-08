@@ -1825,7 +1825,12 @@ static void *menu_thread(void *arg)
             if (!t_start)
             {
                 t_start = tsc();
-                menu_note("FRAME GEN STARTING", "PLEASE WAIT", 45000);
+                /* Mode OFF / UNLOCKED (/data/ps5-fg-gens0): nothing is generated, so nothing to wait for - say so,
+                 * instead of 45 s of FRAME GEN STARTING that never turns into ON */
+                if (sw_on("/data/ps5-fg-gens0"))
+                    menu_note("FRAME GEN OFF", "MOD READY", 4000);
+                else
+                    menu_note("FRAME GEN STARTING", "PLEASE WAIT", 45000);
             }
             /* the second reading with generated frames: the first one covers part of the start (35 / 101 at 40 / 120) */
             static uint32_t on_seq = 0;
