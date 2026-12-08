@@ -115,6 +115,7 @@ static const struct {
     {ST_G_SIZE, "render-1080", "Upscaling > Render resolution: 1080p"},
     {ST_G_SIZE, "render-720", "Upscaling > Render resolution: 720p"},
     {ST_G_SIZE, "upscale-keep", "Upscaling > Keep after restart: ON (the picks above come back at every launch)"},
+    {ST_G_SIZE, "fullring", "frame generation's buffers at the full 2560x1440 with PSSR too, ~150 MB more memory (next launch)"},
     {ST_G_SIZE, "lodbias-auto", "Upscaling > Texture detail: AUTO (the game's texture LOD bias follows the render)"},
     {ST_G_SIZE, "profile-balanced", "launch render resolution: Balanced (58%, 2240x1260)"},
     {ST_G_SIZE, "profile-fast", "launch render resolution: Fast (55%, 2112x1188)"},

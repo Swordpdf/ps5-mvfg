@@ -209,7 +209,10 @@ static bool stg_get(int who, size_t mv_hint)
         /* the largest that fits: 4 frames (the capture's 4 images; the recorder's 3 slots), 3 (3 images; 2 slots), the
          * recorder's 2 slots, or 2 slots with 1920x1080 colour */
         const size_t sizes[4] = {4u * F, 3u * F, 2u * (F + MV), 2u * (stg_round(CAL_HALF_BYTES) + MV)};
-        for (int k = 0; k < 4 && !g_stg; k++)
+        /* the last two hold the recorder's slots only: the frame capture needs 3 frames, and an arena it took at one of
+         * those sizes would stay too small for it all session (the pool never gets it back) - it tries again later */
+        const int nsizes = who == STG_CAPTURE ? 2 : 4;
+        for (int k = 0; k < nsizes && !g_stg; k++)
         {
             VkBufferCreateInfo bci = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
             bci.size = (VkDeviceSize)sizes[k];

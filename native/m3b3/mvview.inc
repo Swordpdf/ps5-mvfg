@@ -520,6 +520,13 @@ static bool mv_buf_arm(void)
         flog("/data/ps5-fg/logs/ps5-worker.txt", "mvview: no capture buffer - not armed\n");
         return false;
     }
+    if (g_stg_bytes < MV_BYTES) /* (the smallest arena is larger today: checked, not assumed) */
+    {
+        stg_put(STG_MVCAP, "the mv/ui capture: too small");
+        flog("/data/ps5-fg/logs/ps5-worker.txt", "mvview: the staging (%zu bytes) is smaller than the capture buffer (%zu) - not armed\n",
+             g_stg_bytes, (size_t)MV_BYTES);
+        return false;
+    }
     g_mv_mapped = g_stg;
     /* item 45's rule: no DIRTY CPU lines (the arena may hold another capture's bytes) before the GPU writes here; after
      * this the CPU only reads the buffer */

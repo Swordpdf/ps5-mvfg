@@ -659,7 +659,12 @@ static void mvfg_init(VkDevice device, VmaAllocator allocator)
                            t11[] = {SI, SB, SB}, t12[] = {SB, SB, SB}, t13[] = {SB, SI, SB};
     /* car-edges r6: the ring's size - the render the game has now (its motion texture's descriptor), logged so that each
      * mode's size is known (PSSR 35 % = 1344x756; TAA: see the log). Outside 256x144..2560x1440, not seen yet, or
-     * /data/ps5-fg/switches/fullring: 2560x1440 as before. */
+     * /data/ps5-fg/switches/fullring: 2560x1440 as before.
+     * Only with PSSR hooked, where the render is fixed for the launch (the menu's Upscaler row is "next launch" there).
+     * With the game's own upscaler the Render row changes it live, up to the launch render, and the pick kept from the
+     * last session (Keep after restart, the Pro's GAME TAA mode) is applied by the worker's ul_poll around this very
+     * moment: a ring sized for a 720p render found here would refuse a later 1080p / 1440p pick until the game is
+     * restarted. So without PSSR the ring keeps the full size, as up to TEST 5V (that is every base PS5 too). */
     {
         uint32_t words[3][8], w = 0, h = 0;
         uint64_t in[22];
@@ -676,7 +681,7 @@ static void mvfg_init(VkDevice device, VmaAllocator allocator)
         const bool full = sw_on("/data/ps5-fg/switches/fullring");
         /* (w x h >= 2 x 65536: the Guard's second mask, at keys word 65536 (mvfg.comp GUARD_K1), stays below its records
          * at word RN, as at 2560x1440) */
-        if (!full && seen && w >= 256u && w <= FG_RW && h >= 144u && h <= FG_RH && w * h >= 131072u)
+        if (!full && g_mv_pssr && seen && w >= 256u && w <= FG_RW && h >= 144u && h <= FG_RH && w * h >= 131072u)
         {
             g_fg_cap_w = (w + 7u) & ~7u; /* the Guard's masks: RW / 8 blocks a row (mvfg.comp GUARD_BW) */
             g_fg_cap_h = h;
@@ -691,7 +696,9 @@ static void mvfg_init(VkDevice device, VmaAllocator allocator)
         }
         flog(L, "mvfg: render size at bring-up %ux%u%s (PSSR %s) -> the ring %ux%u%s\n", w, h, seen ? "" : " (not seen in 2 s)",
              g_mv_pssr ? "hooked" : "no", g_fg_cap_w, g_fg_cap_h,
-             full ? " (switches/fullring)" : g_fg_cap_w == FG_RW && g_fg_cap_h == FG_RH ? " (the full size)" : "");
+             full ? " (switches/fullring)"
+                  : !g_mv_pssr ? " (the full size: without PSSR the render can change live)"
+                               : g_fg_cap_w == FG_RW && g_fg_cap_h == FG_RH ? " (the full size)" : "");
     }
     const uint64_t c0 = tsc();
 #if G6_PROF
