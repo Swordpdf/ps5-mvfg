@@ -765,8 +765,13 @@ static void menu_refresh(void)
     s.ups_stuck = menu_upscaler_stuck();
     s.ups_greyed = menu_upscaler_greyed();
     menu_ups_helps(g_ival[IT_UPSCALER], s.ups_greyed, &s.ups_help, &s.render_help);
+    static char pssr_help[120]; /* PSSR: the size it outputs, read from the game's post-chain size */
+#if G6_MVVIEW
+    snprintf(pssr_help, sizeof(pssr_help), MD_OUT_PSSR_HELP, *(const volatile uint32_t *)(uintptr_t)UL_G_POST,
+             *(const volatile uint32_t *)(uintptr_t)(UL_G_POST + 4));
+#endif
     s.out_off_help = !out_off                                 ? nullptr
-                     : g_ival[IT_UPSCALER] == UPS_PSSR        ? MD_OUT_PSSR_HELP
+                     : g_ival[IT_UPSCALER] == UPS_PSSR        ? pssr_help
                      : menu_ul_ready() && !menu_out_live() ? MD_OUT_NOLIVE_HELP
                                                               : MD_OUT_OFF_HELP;
     md_build_pages(s);
@@ -968,6 +973,12 @@ static void mp_save(void)
 static int menu_out_now(void)
 {
 #if G6_MVVIEW
+    if (g_mv_pssr) /* PSSR runs: the fallback object is idle (its 2/3 says nothing); the game's post-chain size is PSSR's
+                    * output (PSSR's slot 12 passes the display size through: 3840x2160 on a 4K display) */
+    {
+        const uint32_t h = *(const volatile uint32_t *)(uintptr_t)(UL_G_POST + 4);
+        return h == 2160u ? OUT_4K : h == 1440u ? OUT_1440 : -1;
+    }
     if (!mv_plausible(MV_OBJ_FALLBACK))
         return -1;
     const uint32_t post = *(const volatile uint32_t *)(uintptr_t)(MV_OBJ_FALLBACK + 0x94ull);

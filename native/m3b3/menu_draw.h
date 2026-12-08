@@ -311,8 +311,8 @@ static const char *const MD_OUT_OFF_HELP =
 /* ... the game did not launch at its own 1440p (a launch size set by hand), or its upscaler is not hooked */
 static const char *const MD_OUT_NOLIVE_HELP =
     "4K output needs the game’s own 1440p launch:\nrestart the game (the menu set it back to 1440p).";
-/* ... PSSR runs */
-static const char *const MD_OUT_PSSR_HELP = "PSSR upscales to the game’s own output.\nShown only.";
+/* ... PSSR runs (a format: the post-chain width and height, menu.inc) */
+static const char *const MD_OUT_PSSR_HELP = "PSSR upscales to %ux%u (the game’s output).\nShown only: fixed while PSSR runs.";
 
 /* what the pages are built from */
 struct md_state
