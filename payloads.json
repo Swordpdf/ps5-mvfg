@@ -1,0 +1,13 @@
+{
+  "name": "ps5-mvfg",
+  "payloads": [
+    {
+      "id": "ps5-mvfg",
+      "name": "ps5-mvfg",
+      "description": "Frame generation for PS5 and PS5 Pro with an in-game menu.",
+      "filename": "auto-mvfg120.elf",
+      "version": "v0.9",
+      "url": "https://github.com/Swordpdf/ps5-mvfg/releases/download/v0.9/auto-mvfg120.elf"
+    }
+  ]
+}
