@@ -164,7 +164,8 @@ In a pause or map menu the game draws no 3D frame: its upscaler is not called (`
 flips go on, and frame generation only shows the last frame again. With the row on, the module treats a menu as
 `UNLOCKED`: it measures the game's frame step (`live_step`), generates no frames, and paces at the row's rate in whole
 vblanks (never faster than the screen, and never faster than the game's own frame when the step could not be
-measured). The first 3D frames put the mode back through the same live paths a Mode change takes (the step, the
+measured; 40 → 120's 40 fps lock does not apply there, as a menu has no generated frames).
+The first 3D frames put the mode back through the same live paths a Mode change takes (the step, the
 generated frames with a generator reset, the 30 → 60 hold, the limiter). It's checked at the twice-a-second switches poll:
 a menu after two polls in a row with flips and no 3D frame, back at the first poll with three. Loading screens draw no
 3D frame either and run at the row's rate too. The rule is `native/m3b3/menu_fps.h`, host test

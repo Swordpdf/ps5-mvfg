@@ -1080,12 +1080,14 @@ static uint32_t g_menu_fps = 0;
 static menu_fps_state g_menu_st = {};
 static uint64_t g_menu_mv = 0, g_menu_fl = 0, g_menu_enters = 0;
 #endif
-/* the limiter's period in a menu: the row's rate in whole vblanks, never shorter than the game's frame (a step this
- * module could not measure - another mod's value, /data/ps5-fg/switches/nolivestep - keeps the game's own pace) */
+/* the limiter's period in a menu: the row's rate in whole vblanks. Never shorter than the game's frame only while its
+ * step is still the stock 1/30 s (/data/ps5-fg/switches/nolivestep: the game is timed per frame, so it keeps its pace).
+ * With the step measured, game_vblanks' other floor - 40 LOCK's 40 fps, which paces 40 -> 120's generated frames - is
+ * not needed: a menu has none. */
 static uint64_t menu_fast_period(uint64_t vb)
 {
     const double hz = vb ? (double)g_tsc_hz / (double)vb : 0.0;
-    return vb * menu_fps_vblanks(hz, g_menu_fps, game_vblanks(vb));
+    return vb * menu_fps_vblanks(hz, g_menu_fps, g_game_step == GT_STEP_STOCK ? game_vblanks(vb) : 0u);
 }
 static uint64_t live_period(uint32_t gens, uint64_t vb);
 /* in a menu or not, from the counters since the last poll (poll_live_switches, before live_step) */

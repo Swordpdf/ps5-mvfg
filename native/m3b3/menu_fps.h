@@ -36,7 +36,7 @@ static inline bool menu_fps_step(struct menu_fps_state *st, bool on, uint64_t d3
 }
 
 /* vblanks a frame in a menu: the row's rate rounded to whole vblanks of the screen (hz), at least one, and never fewer
- * than the game's own frame needs (game_vb: a stock 1/30 s step keeps the game's pace) */
+ * than game_vb (the caller passes the game's own frame only for a stock 1/30 s step, which keeps the game's pace) */
 static inline uint64_t menu_fps_vblanks(double hz, uint32_t fps, uint64_t game_vb)
 {
     uint64_t k = hz > 0.0 && fps ? (uint64_t)(hz / (double)fps + 0.5) : 1u;
