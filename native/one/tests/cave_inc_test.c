@@ -37,7 +37,7 @@ static uint8_t g_pad[0x8f6c000u - 0x8f69300u]; /* eboot 0x8f69300..0x8f6c000 */
 static uint8_t g_tail[TAIL_HI - TAIL_LO];
 static uint64_t g_got;            /* 0 = not linked yet */
 static int g_has_libc, g_libc_readable;
-static char g_dir[256], g_vip[300], g_unl[300];
+static char g_dir[256], g_vip[300], g_unl[300], g_vt[300];
 static int g_flag_eboot, g_flag_libc; /* /data/ps5-fg/switches/cave-eboot, /data/ps5-fg/switches/cave-libc */
 
 static uint8_t *at(uintptr_t a, size_t n) {
@@ -127,6 +127,7 @@ const unsigned char *one_reghook_bytes(void) { return g_blob; }
 
 #define MR_VIPATCH_CFG g_vip
 #define MR_UNLOCKER_CFG g_unl
+#define MR_VICETUNER_CFG g_vt
 #include "../cave.inc"
 #undef stat
 
@@ -148,6 +149,7 @@ static void fresh(void) {
     g_flag_eboot = g_flag_libc = 0;
     unlink(g_vip);
     unlink(g_unl);
+    unlink(g_vt);
     g_log[0] = 0;
 }
 static void write_file(const char *p, const char *text) {
@@ -352,6 +354,27 @@ static void case_unlocker_eboot(void) {
     CHECK(one_reg_data(g_pid, BASE) == BASE + 0xe7c5600u, "reg_shared below VI-Patch's state");
 }
 
+/* 7a. ViceTuner v2 (GTAVI Unlock FPS renamed, its migrated fps.txt still there): its five fixed pieces kept free,
+ * the old v1.30 places not; on its own it counts as another mod (libc.prx's tail) */
+static void case_vicetuner(void) {
+    if (ONE_60)
+        return;
+    fresh();
+    write_file(g_vt, "fps=40\nrefresh_hz=auto\nfg=0\nlfc=1\n");
+    CHECK(one_cave_compute(g_pid, BASE) == 1, "room");
+    CHECK(g_lay_mods && g_cl_at == LIBC, "ViceTuner alone: beside other mods, libc.prx's tail");
+    fresh();
+    write_file(g_vt, "fps=40\nrefresh_hz=auto\nfg=1\n");
+    write_file(g_unl, "fps=40\nrefresh_hz=120\nfg=1\n");
+    g_flag_eboot = 1;
+    CHECK(one_cave_compute(g_pid, BASE) == 1, "room");
+    CHECK(g_lay_mods && g_cl_at == BASE, "beside other mods, in the eboot padding (test switch)");
+    for (size_t k = 0; k < MR_NVICETUNER; k++)
+        check_clear_of(MR_VICETUNER[k].va, MR_VICETUNER[k].len, MR_VICETUNER[k].what);
+    CHECK(strstr(g_log, "GTAVI Unlock FPS's 120 Hz hook") == NULL, "its migrated fps.txt is not read");
+    CHECK(one_reg_data(g_pid, BASE) == BASE + 0xe7c5600u, "reg_shared below VI-Patch's state");
+}
+
 /* 7b. a game package with VI-Patch's Weather fix baked in and no settings file: VI-Patch counts as installed */
 static void case_baked_vipatch(void) {
     if (ONE_60)
@@ -387,6 +410,7 @@ int main(void) {
     }
     snprintf(g_vip, sizeof(g_vip), "%s/vipatch.txt", g_dir);
     snprintf(g_unl, sizeof(g_unl), "%s/fps.txt", g_dir);
+    snprintf(g_vt, sizeof(g_vt), "%s/config.txt", g_dir);
     case_no_mods();
     case_vipatch_libc();
     case_loader_taken();
@@ -396,10 +420,12 @@ int main(void) {
     case_heavy_vipatch();
     case_libc_unreadable();
     case_unlocker_eboot();
+    case_vicetuner();
     case_baked_vipatch();
     case_switch_then_plain();
     unlink(g_vip);
     unlink(g_unl);
+    unlink(g_vt);
     rmdir(g_dir);
     if (g_fail) {
         printf("--- the last case's log:\n%s", g_log);

@@ -486,18 +486,21 @@ dyn_done:
         out("ABORT: SetFlip GOT in an unexpected state (%#lx)\nm3b2c: done\n", (unsigned long)cur);
         return 1;
     }
-    /* GTAVI Unlock FPS's own frame generation (fg=1) also hooks sceVideoOutSubmitFlip (GOT 0xa3eaa70) with code in the
-     * eboot's padding. m2inj.c took RegisterBuffers2 from it; its SubmitFlip hook is put back to the system's function
-     * here, so only one frame generator touches the display (fork, 2026-12-03) */
+    /* GTAVI Unlock FPS's / ViceTuner's own frame generation (fg=1) also hooks sceVideoOutSubmitFlip (GOT 0xa3eaa70),
+     * with code in the eboot's padding (Unlock FPS) or at the end of one of the game's modules (ViceTuner v2). m2inj.c
+     * took RegisterBuffers2 from it; its SubmitFlip hook is put back to the system's function here, so only one frame
+     * generator touches the display (fork, 2026-12-03; ViceTuner v2, 2026-12-07). Our own code never hooks this slot. */
     {
         const uintptr_t sfg = base + 0xa3eaa70u;
         uint64_t v = 0;
-        if (rd(pid, sfg, &v, 8) == 0 && v >= base + 0x8f69300u && v < base + 0x8f6c000u) {
+        if (rd(pid, sfg, &v, 8) == 0 && v &&
+            !(v >= base && v < base + VA_EBOOT_END && !(v >= base + 0x8f69300u && v < base + 0x8f6c000u))) {
             const char *const vl[] = {"libSceVideoOut.sprx"};
             const uintptr_t real = lib_sym(pid, vl, 1, "sceVideoOutSubmitFlip");
-            if (real && set_got(pid, sfg, real, NULL) == 0)
-                out("SubmitFlip was hooked by another mod (%#lx: GTAVI Unlock FPS's own frame generation, fg=1?): put "
-                    "back to the system's function - set fg=0 in /data/gtavi-unlockfps/fps.txt\n",
+            if (real && v != real && set_got(pid, sfg, real, NULL) == 0)
+                out("SubmitFlip was hooked by another mod (%#lx: ViceTuner's / GTAVI Unlock FPS's own frame generation, "
+                    "fg=1?): put back to the system's function - set fg=0 in ViceTuner (/data/vicetuner/config.txt; "
+                    "GTAVI Unlock FPS: /data/gtavi-unlockfps/fps.txt)\n",
                     (unsigned long)v);
         }
     }

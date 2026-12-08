@@ -153,6 +153,15 @@ static int one_mod_reserve(struct cl_range *extra, int ne) {
             }
         }
     }
+    struct stat vst;
+    if (stat(MR_VICETUNER_CFG, &vst) == 0) { /* ViceTuner v2: its fixed pieces, whatever its settings say (live) */
+        for (size_t k = 0; k < MR_NVICETUNER && ne < CL_MAX_EXTRA; k++) {
+            extra[ne].va = MR_VICETUNER[k].va, extra[ne].len = MR_VICETUNER[k].len, ne++;
+            out("code area: kept free for ViceTuner's %s: %#x..%#x\n", MR_VICETUNER[k].what, MR_VICETUNER[k].va,
+                MR_VICETUNER[k].va + MR_VICETUNER[k].len);
+        }
+        return ne; /* its old fps.txt is only the settings it migrated from */
+    }
     f = fopen(MR_UNLOCKER_CFG, "r");
     if (f) {
         char line[160];
@@ -179,7 +188,7 @@ static int one_mod_reserve(struct cl_range *extra, int ne) {
 }
 
 /* v0.7, once a game process: which layout this launch uses (m2r/reg_shared.h). Beside other code mods - VI-Patch or
- * GTAVI Unlock FPS installed (their settings files, or VI-Patch's code already in the padding: a game package with its
+ * ViceTuner / GTAVI Unlock FPS installed (their settings files, or VI-Patch's code already in the padding: a game package with its
  * fixes baked in) - our code goes in libc.prx's tail and our data below VI-Patch's state; otherwise everything stays
  * where main puts it (the eboot padding, reg_shared at 0xe7c6000). The 30->60 build always keeps main's: its pinned
  * module reads reg_shared at 0xe7c6000. Test switch /data/ps5-fg/switches/cave-libc: beside other mods even without one. */
@@ -197,21 +206,22 @@ static void one_layout(pid_t pid, uintptr_t base) {
         return;
     g_lay_pid = (int)pid;
     struct stat st;
-    const int vip = stat(MR_VIPATCH_CFG, &st) == 0 || lay_baked_vipatch(pid, base), unl = stat(MR_UNLOCKER_CFG, &st) == 0;
+    const int vip = stat(MR_VIPATCH_CFG, &st) == 0 || lay_baked_vipatch(pid, base),
+              unl = stat(MR_VICETUNER_CFG, &st) == 0 || stat(MR_UNLOCKER_CFG, &st) == 0;
     const int test = stat("/data/ps5-fg/switches/cave-libc", &st) == 0;
 #if ONE_60
     g_lay_mods = 0;
     if (vip || unl)
         out("code area: %s installed, but the 30->60 build keeps main's layout (its module reads our data at "
             "0xe7c6000, VI-Patch's state): use the 40->120 build beside other mods\n",
-            vip ? "VI-Patch is" : "GTAVI Unlock FPS is");
+            vip ? "VI-Patch is" : "ViceTuner / GTAVI Unlock FPS is");
     (void)test;
 #else
     g_lay_mods = vip || unl || test;
     if (g_lay_mods)
         out("code area: %s - frame generation keeps clear of other code mods (libc.prx's tail, data below VI-Patch's "
-            "state)\n", test && !vip && !unl ? "TEST /data/ps5-fg/switches/cave-libc" : vip && unl ? "VI-Patch and GTAVI Unlock "
-            "FPS installed" : vip ? "VI-Patch installed" : "GTAVI Unlock FPS installed");
+            "state)\n", test && !vip && !unl ? "TEST /data/ps5-fg/switches/cave-libc" : vip && unl ? "VI-Patch and ViceTuner / "
+            "GTAVI Unlock FPS installed" : vip ? "VI-Patch installed" : "ViceTuner / GTAVI Unlock FPS installed");
 #endif
 }
 

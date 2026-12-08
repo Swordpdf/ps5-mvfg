@@ -339,17 +339,18 @@ static int try_install(pid_t pid, uintptr_t *data_out) {
     *data_out = data;
     if (cur == cave)
         return 1; /* already hooked */
-    /* Another mod's hook in the eboot's code padding (fork, 2026-12-03): GTAVI Unlock FPS's own frame generation
-     * (fg=1 in /data/gtavi-unlockfps/fps.txt) hooks this same slot. Two frame generators cannot share the display,
-     * so ours takes the slot and calls the system's function (theirs is left out; m3b3c.c also undoes its SubmitFlip
-     * hook). Without this the slot looked "not linked yet" forever and frame generation never started. */
-    if (cur >= base + 0x8f69300u && cur < base + 0x8f6c000u) {
+    /* Another mod's hook (fork, 2026-12-03): GTAVI Unlock FPS's own frame generation (fg=1) hooks this same slot, with
+     * its code in the eboot's padding; ViceTuner v2 (its new name) puts that code at the end of one of the game's own
+     * modules (libc.prx and others) instead. Two frame generators cannot share the display, so ours takes the slot and
+     * calls the system's function (theirs is left out; m3b3c.c also undoes its SubmitFlip hook). Without this the slot
+     * looked "not linked yet" forever (eboot padding), or ours would have called into theirs (a module's tail). */
+    if (cur && !(cur >= base && cur < base + VA_EBOOT_END && !(cur >= base + 0x8f69300u && cur < base + 0x8f6c000u))) {
         const char *const vl[] = {"libSceVideoOut.sprx"};
         const uintptr_t real = lib_sym(pid, vl, 1, "sceVideoOutRegisterBuffers2");
-        if (real) {
-            out("RegisterBuffers2 was already hooked by another mod (%#lx, the eboot's code padding: GTAVI Unlock FPS's "
-                "own frame generation, fg=1?). Frame generation takes it over and calls the system's function - set "
-                "fg=0 in /data/gtavi-unlockfps/fps.txt\n",
+        if (real && cur != real) {
+            out("RegisterBuffers2 was already hooked by another mod (%#lx: ViceTuner's / GTAVI Unlock FPS's own frame "
+                "generation, fg=1?). Frame generation takes it over and calls the system's function - set fg=0 in "
+                "ViceTuner (/data/vicetuner/config.txt; GTAVI Unlock FPS: /data/gtavi-unlockfps/fps.txt)\n",
                 (unsigned long)cur);
             cur = real;
         }
