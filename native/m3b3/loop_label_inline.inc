@@ -1096,7 +1096,10 @@ static void menu_fps_poll(void)
     const uint64_t mv = g_mv_calls, fl = __atomic_load_n(&g_flip_seq, __ATOMIC_ACQUIRE);
     const uint64_t dmv = mv - g_menu_mv, dfl = fl - g_menu_fl;
     g_menu_mv = mv, g_menu_fl = fl;
-    const bool fast = menu_fps_step(&g_menu_st, fps && !g_stopped, dmv, dfl);
+    /* only with the upscaler hooked (g_mv_ready): without it g_mv_calls stands still, and every poll would look like a
+     * menu */
+    const bool on = fps && !g_stopped && g_mv_ready;
+    const bool fast = menu_fps_step(&g_menu_st, on, dmv, dfl);
     const bool retime = fast != g_menu_fast || (fast && fps != g_menu_fps);
     g_menu_fps = fps;
     if (fast != g_menu_fast)
@@ -1110,7 +1113,7 @@ static void menu_fps_poll(void)
                  MENU_STILL_POLLS, (unsigned long long)dfl, fps, (unsigned long long)g_menu_enters);
         else
             flog("/data/ps5-fg/logs/ps5-worker.txt", "live: %s -> the mode as it was\n",
-                 fps && !g_stopped ? "back in the game (3D frames again)" : "menus row OFF or frame generation stopped");
+                 on ? "back in the game (3D frames again)" : "menus row OFF or frame generation stopped");
     }
     if (retime)
         g_period_ticks = live_period(g_gens, g_vblank_ticks);
