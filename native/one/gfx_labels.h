@@ -2,7 +2,7 @@
  * Dev settings tabs (game patch "gfxmenu"): the game keeps their rows but has no text for them. Hash = the label hash
  * the game's settings data carries (157 of these are in the PS5 build's data). Text: ReVIctory
  * (crates/victory-loader/src/graphics_menu.rs, GPL-3.0-or-later), which wrote it for the Xbox build; plus the two tab
- * titles, 0x710000 20..29 (this port: texture caps and water reflection size) and this port's own descriptions for every visible row. Sorted by hash. */
+ * titles, 0x710000 20..2f (this port: texture caps, water reflection size and the three rows ReVIctory hides) and this port's own descriptions for every visible row. Sorted by hash. */
 #pragma once
 #include <stdint.h>
 struct gfx_label { uint32_t hash; const char *text; };
@@ -105,6 +105,12 @@ static const struct gfx_label GFX_LABELS[] = {
     {0x71000027u, "The water reflection's width in pixels.\n\nWARNING: higher than the console's default uses much more video memory and can crash the game."},
     {0x71000028u, "Water Reflection Height"},
     {0x71000029u, "The water reflection's height in pixels.\n\nWARNING: higher than the console's default uses much more video memory and can crash the game."},
+    {0x7100002au, "UI Overlay"},
+    {0x7100002bu, "Going by its name, switches the game's interface layer (HUD and on-screen text) on or off. Not tested."},
+    {0x7100002cu, "Lens Flare Resolution Divider"},
+    {0x7100002du, "Renders lens flares at a lower resolution: the screen's divided by 2 to this power (0 = full, 1 = half, 2 = a quarter in each direction). Lower = sharper flares, more GPU time.\n\nNo limit here: stay between 0 and 3."},
+    {0x7100002eu, "Imposter Quality"},
+    {0x7100002fu, "Quality of imposters: flat stand-ins the game draws for distant buildings and objects instead of their models. Higher = distant objects look closer to the real thing.\n\nThe console lists only one choice for it, so it may not change.\n\nWARNING: higher than the console's default uses much more video memory and can crash the game."},
     {0x713dc7ebu, "Resolution and reach of the sun's shadows: higher = sharper shadows that also keep their detail farther away.\n\nWARNING: higher than the console's default uses much more video memory and can crash the game."},
     {0x727fc65cu, "Graphics Quality Preset"},
     {0x73c258a0u, "Soft Shadows"},
@@ -201,4 +207,4 @@ static const struct gfx_label GFX_LABELS[] = {
     {0xff7f05deu, "Graphics Adapter"},
     {0xffeb863eu, "Detail and density of trees and their leaves, especially in the distance.\n\nWARNING: higher than the console's default uses much more video memory and can crash the game."},
 };
-#define GFX_LABEL_N 193
+#define GFX_LABEL_N 199
