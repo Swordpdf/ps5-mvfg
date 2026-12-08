@@ -271,7 +271,7 @@ static bool g_loop_ready = false;
 /* the frame worker's stack ((b3) in module_start): static, page aligned, in the module's own image */
 alignas(0x4000) static uint8_t g_worker_stack[8u * 1024u * 1024u];
 extern "C" void lsfg_heap_stats(int *tries, int *chunks, int32_t *alloc_rc, int32_t *map_rc, int *records);
-extern "C" bool lsfg_heap_probe(void);                        /* heap.cpp: one kernel chunk now, or false */
+extern "C" int lsfg_heap_probe(int want, int kernel_cap);    /* heap.cpp: up to `want` kernel chunks now; the chunks held */
 extern "C" void lsfg_heap_arena(void *base, size_t size);     /* heap.cpp: a block for the small-block arena */
 extern "C" void lsfg_heap_scope(int delta);                   /* heap.cpp: +1 / -1 around building pipelines */
 extern "C" void lsfg_heap_arena_stats(size_t *size, size_t *used, size_t *live, size_t *peak, unsigned long long *allocs,
@@ -280,7 +280,7 @@ extern "C" void lsfg_heap_arena_misses(unsigned long long *bytes, size_t *larges
 /* the arena's counters once LSFG's pipelines are built: MOTION's line then gives its own share */
 static unsigned long long g_arena_allocs_lsfg = 0, g_arena_full_lsfg = 0, g_arena_full_bytes_lsfg = 0;
 extern "C" void lsfg_heap_add_chunk(void *base, size_t size); /* heap.cpp: a chunk the module hands over */
-#define HEAP_FROM_POOL (64ull << 20) /* the pool's last 64 MiB for the heap, when the kernel gives it no chunk */
+#define HEAP_FROM_POOL (64ull << 20) /* the pool's last 64 MiB for the heap, when the kernel gives it fewer than two chunks */
 static uint64_t g_heap_from_pool = 0;
 static volatile bool g_stopped = false;
 /* an error stop (device lost, AGC refused, a flip failed): the toggle never re-arms after one */
@@ -1588,9 +1588,13 @@ extern "C" __attribute__((visibility("default"))) int module_start(long argc, co
     {
         /* 2026-12-01: no 64 MiB kernel chunk for the heap (13.00 under the backport shim) -> the pool's last 64 MiB
          * become the heap's, before the driver gets the pool: the driver's 32 MiB shader-compiler stacks come from
-         * there instead of the calling thread's stack (heap.cpp, lsfg_heap_probe). Elsewhere nothing changes. */
+         * there instead of the calling thread's stack (heap.cpp, lsfg_heap_probe). Elsewhere nothing changes.
+         * 2026-12-07: also when the kernel gives it only ONE chunk (a tester's Pro 10.01 on a backport: the compile stack
+         * and FSR3's 7.6 MB block did not both fit, the game closed at FSR3's build) - two kernel chunks asked for now. */
         uint64_t pool_bytes = sh->pool_bytes;
-        if (!lsfg_heap_probe() && pool_bytes >= 8 * HEAP_FROM_POOL)
+        struct stat hst;
+        const int kernel_cap = stat("/data/ps5-fg/switches/heap-onechunk", &hst) == 0 ? 1 : 0; /* test aid */
+        if (lsfg_heap_probe(2, kernel_cap) < 2 && pool_bytes >= 8 * HEAP_FROM_POOL)
         {
             pool_bytes -= HEAP_FROM_POOL;
             lsfg_heap_add_chunk((void *)(uintptr_t)(sh->pool_base + pool_bytes), (size_t)HEAP_FROM_POOL);
@@ -2242,7 +2246,7 @@ extern "C" __attribute__((visibility("default"))) int module_start(long argc, co
         lsfg_heap_stats(&h_tries, &h_chunks, &h_alloc_rc, &h_map_rc, &h_records);
         flog(WORKER_LOG, "heap: kernel chunk tries %d, chunks held %d, last alloc rc 0x%08x map rc 0x%08x, blocks %d%s\n",
              h_tries, h_chunks, (unsigned)h_alloc_rc, (unsigned)h_map_rc, h_records,
-             g_heap_from_pool ? " (one chunk is the pool's last 64 MiB: the kernel had none for the heap)" : "");
+             g_heap_from_pool ? " (one chunk is the pool's last 64 MiB: the kernel gave the heap fewer than two)" : "");
         pthread_attr_t attr;
         pthread_t th = {};
         int rc_set = -99, rc_create = -99;

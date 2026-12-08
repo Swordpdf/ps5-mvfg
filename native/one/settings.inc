@@ -160,6 +160,7 @@ static const struct {
     {ST_G_DIAG, "dcbdump", "one dump of what the game submits to the GPU for a frame (the module removes it)"},
     {ST_G_DIAG, "testpad", "remote camera control for unattended tests (read when the module starts)"},
     {ST_G_DIAG, "nopool", "no device-memory pool, as on a base PS5 (when the console reading is wrong)"},
+    {ST_G_DIAG, "heap-onechunk", "test: one kernel chunk at most for the module heap, as on a console that refuses a second (next launch)"},
     {ST_G_DIAG, "pool", "the device-memory pool, as on a Pro (when the console reading is wrong)"},
     {ST_G_DIAG, "noearlysnap", "the early motion snapshot off (live)"},
     {ST_G_DIAG, "earlysnap-taa", "the early snapshot with the game's own upscaler (read once at start)"},
@@ -189,7 +190,7 @@ static const struct {
     {ST_G_DIAG, "fsr3-noshadowhold", "FSR3: without MOTION's shadow hold (TEST 5S, PR #145; live)"},
     {ST_G_DIAG, "fsr3-nocarrelight", "FSR3: without the re-light around the car (TEST 5S, PR #145; live)"},
     {ST_G_DIAG, "fsr3-nocarroad", "FSR3: without the road-behind-the-car fill and re-lit one-warp bands (TEST 5S, PR #145; live)"},
-    {ST_G_DIAG, "fsr3-nohudpanels", "FSR3: without the phone / stats panel, compass bar and subtitle rules (TEST 5S, PR #145; live)"},
+    {ST_G_DIAG, "fsr3-hudpanels", "FSR3: the phone / stats panel, compass bar and subtitle rules (PR #145; off since TEST 5U; live)"},
 };
 /* a switch found in /data that is not in the list: its group by how its name starts */
 static const struct {

@@ -200,7 +200,7 @@ int main(void) {
                                        "patch-pssr-off", "mvfg",        "rcas-med",
                                        "presets",      "test",          "nouimask",
                                        "noguard",      "ps5-lsfg",             "logs/keep",
-                                       "fsr3-nofillfix"};
+                                       "fsr3-nofillfix", "fsr3-hudpanels"};
     for (size_t i = 0; i < sizeof(GONE) / sizeof(GONE[0]); i++)
         mk(GONE[i]);
     for (size_t i = 0; i < sizeof(STAY) / sizeof(STAY[0]); i++)
