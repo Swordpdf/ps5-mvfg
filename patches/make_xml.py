@@ -205,6 +205,19 @@ weather_story = [(0x0936a400, "00" * 506, "803d49c9820400752e833d58c98204ff75258
 light_gfx = [(0x04374417, "8b83640c0000", "b80100000090"),   # shadow map tier -> 1
              (0x043741b9, "8b83a80d0000", "31c090909090"),   # volumetrics raymarch tier -> 0
              (0x043741c5, "8b83a40d0000", "31c090909090")]   # volumetrics light tier -> 0
+# REDUCE SHADOW SMOOTHNESS: sharper, less noisy shadows with frame generation (owner's console test, base PS5 13.60, 2026-12-07):
+# Soft Shadows and Deep Surface Quality at Low. Both are settings the game keeps but does not show on a console (its
+# hidden Graphics tab, decoded on the feat/gfx-menu branch): advancedGraphics.shadowSoftShadows at +0xd70 and
+# .deepsurfaceQuality at +0xccc of the settings object (field offsets from the game's settings metadata, checked on the
+# console). The game's settings apply function (0x3f73560; rdi = the settings object, rsi = the settings to apply - the
+# menu's working copy, called at load and after every menu change) first copies rsi into the object's settings struct
+# (object+0x808, 0x6a0 bytes: 0x3f73070, the advanced block by memcpy). So both are written as 0 (Low) into rsi on its
+# way in - rsi+0x568 and rsi+0x4c4 - and the game copies and applies them itself (the first version wrote the object
+# and the copy overwrote it: no effect on the console). Soft Shadows alone is not picked up until Deep Surface Quality
+# is applied too - hence both. 35 bytes at 0x0936bbc0 in the text padding: after the hidden Graphics tabs' widget
+# filter (gfxmenu, 0x0936ba00..0x0936bbaf) and before their cave (0x0936bc00), so the two never overlap; clear of VI-Patch's pieces (cave_layout.h CL_KNOWN and 0x8f6b954..0x8f6b992, 0x8f6be00..).
+shadow_smooth = [(0x0936bbc0, "00" * 35, "c7866805000000000000c786c404000000000000554889e5415741564155e9877900fb"),
+               (0x04373560, "554889e5415741564155", "e95b86ff04cccccccccc")]   # the apply function -> the cave
 variants = [
   ("60 FPS", "Criminal's original. Requires 120 HZ screen and 120 HZ forced on in settings menu of PS Patch System.", "Criminal", fps),
   ("Full refresh (60 Hz: 60 cap, 120 Hz: uncapped)", "Untested. Flip rate 0 instead of 1: caps at the screen refresh. 60 Hz screen = 60 without forcing 120 Hz; 120 HZ forced = no cap below 120, use with VRR (Apply to Unsupported Games). Enable only one the game patch.", "Criminal + flip-rate edit", fps + flip(0)),
@@ -228,6 +241,7 @@ variants = [
   ("Field of view 120 %", "Third person: the view 20 % wider (tan of half the angle x 1.2), proportions kept, cutscenes included; first person and other aspect ratios stay as shipped. Enable only one Field of view entry. ZiZc3's VI-Patch view cave, widen rule from Kemerd's Broadside-RT (GPL-3.0).", "ZiZc3, Kemerd", fov(120)),
   ("Field of view 130 %", "Third person: the view 30 % wider (tan of half the angle x 1.3), proportions kept, cutscenes included; first person and other aspect ratios stay as shipped. Enable only one Field of view entry. ZiZc3's VI-Patch view cave, widen rule from Kemerd's Broadside-RT (GPL-3.0).", "ZiZc3, Kemerd", fov(130)),
   ("Field of view 140 %", "Third person: the view 40 % wider (tan of half the angle x 1.4), proportions kept, cutscenes included; first person and other aspect ratios stay as shipped. Enable only one Field of view entry. ZiZc3's VI-Patch view cave, widen rule from Kemerd's Broadside-RT (GPL-3.0).", "ZiZc3, Kemerd", fov(140)),
+  ("Reduce shadow smoothness (sharper, less noisy shadows)", "Sets the game's hidden Soft Shadows and Deep Surface Quality settings to Low every time the game applies its settings: sharper, less noisy shadows, which frame generation otherwise blends into visible noise. Tested on a base PS5. Uses 35 bytes at 0x0936bbc0 in the code's free tail.", "ps5-mvfg", shadow_smooth),
   ("Lighter shadows and volumetrics (base PS5 headroom)", "Shadow map at tier 1 (1280, as LPZ Framegen names it) and the volumetrics (raymarch and light) at tier 0: GPU time back for frame generation on a base PS5. The frame generation payload puts it on by itself on a base PS5 (its menu: Game patches, Lighter shadows). Sites and values from LPZ Framegen (Lilpez). Can be combined with the other patches.", "LPZ Framegen (Lilpez)", light_gfx),
 ]
 # the lighter-graphics patch shares no byte with any other built-in patch (it is on by default on a base PS5, so it is
@@ -270,7 +284,7 @@ if len(sys.argv) > 3:
            "PS5 preset on PS5 Pro with TAA": "ps5-preset-taa", "L3+R3 effect image": "fx-lifetime",
            "PS5 preset": "ps5-preset", "Dynamic weather": "weather", "Story Mode Weather Fix": "weather-story",
            "Field of view 110": "fov-110", "Field of view 120": "fov-120", "Field of view 130": "fov-130",
-           "Field of view 140": "fov-140", "Lighter shadows": "lightgfx"}
+           "Field of view 140": "fov-140", "Lighter shadows": "lightgfx", "Reduce shadow smoothness": "reduce-shadow-smoothness"}
     def pid_of(name):
         return next(v for k, v in ids.items() if name.startswith(k))
     def carr(h):
