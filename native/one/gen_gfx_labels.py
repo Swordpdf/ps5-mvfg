@@ -53,7 +53,9 @@ DESC = {
     0x690e11f7: "Synchronizes frames with the display's refresh. On PS5 this is a number, not on/off, and its exact meaning is unknown: best left at the console's value.",   # vSync
     0xd06f3e3c: "Keeps a third frame buffer so the GPU doesn't wait for the display: steadier frame pacing for slightly more input lag and some extra video memory.",   # tripleBuffered
     0xbc823ad0: "Keeps textures sharp on surfaces seen at a steep angle, like roads and floors in the distance. Higher = sharper, small GPU cost.",   # anisotropicFiltering
-    0xda15102a: "The FSR upscaler's quality preset: how high the render resolution is before it gets upscaled. Higher = sharper image, more GPU time.",   # fsrQuality
+    0xda15102a: "PS5 Pro only: the quality preset of PSSR, the upscaler the game uses on the Pro. It sets the render resolution before upscaling:"
+                " 1 = Ultra Quality (77%), 2 = Quality (67%), 3 = Balanced (59%, 2240x1260 at 4K), 4 = Performance (50%), 0 = native (100%)."
+                " Higher number = faster but softer.\n\nA base PS5 uses the game's TAA at a fixed 2/3 and ignores this row.",   # fsrQuality (read only by PSSR's render size, 0x62e6b90)
     0x0651dd7e: "The soft indirect light that fills shadowed areas and darkens corners and creases (ambient occlusion).",   # ambientLightingQuality
     0x713dc7eb: "Resolution and reach of the sun's shadows: higher = sharper shadows that also keep their detail farther away." + WARN_VRAM,   # directionalShadowQuality
     0x4c716b1d: "Quality of the direct light from the sun, street lamps, headlights and other lights.",   # lightingQuality
@@ -78,7 +80,8 @@ DESC = {
     0x0406ae28: "Detail of deep, deformable ground like mud, snow and sand (tracks and footprints). Changing it also applies changed shadow rows: Low + Soft Shadows Low gives the cleanest shadows.",   # deepsurfaceQuality
     0x64b67320: "Small contact shadows from the sun, traced on screen: they fill in fine shadows the shadow maps miss, under ledges and between objects.",   # directionalScreenSpaceShadowQuality
     0xbed60833: "Detail of animal fur and furry clothing.",   # furDisplayQuality
-    0xf45efb84: "How much FSR sharpens the upscaled image. Higher = crisper, but more visible grain and halos around edges.",   # fsrSharpen
+    0xf45efb84: "How much the upscaler sharpens the upscaled image (FSR sharpening in the game's settings). Higher = crisper, but more visible grain and halos around edges."
+                "\n\nNo code in the PS5 build was found that reads it: it may have no effect.",   # fsrSharpen
     0xee794b6c: "How far away grass is drawn and how dense it stays in the distance." + WARN_VRAM,   # grassLod
     0x75f80ed6: "Video memory set aside for strand hair. Lower can make hair lose detail." + WARN_VRAM,   # hairGpuMemoryBudget
     0x4cad0abe: "How accurately hair moves with wind and motion. Costs mainly GPU time.",   # hairSimulationQuality
@@ -138,6 +141,11 @@ for h, t in DESC.items():
     assert not t.endswith('\n'), hex(h)
     assert h in items or h in (0xce1eb1e5, 0x8705a3e2, 0xdbfcd010, 0x513d0a6c, 0xf8d9e6c0, 0x713dc7eb), hex(h)
 items.update(DESC)
+# the PS5 build has no FSR: the game's TAA, or PSSR when the console offers it (the selection 0x64b0940); fsrQuality is
+# PSSR's quality preset (owner, 2026-12-09)
+assert items[0x0b25dfcf] == 'FSR Quality' and items[0x1e97cf85] == 'FSR Sharpening'
+items[0x0b25dfcf] = 'PSSR Quality'
+items[0x1e97cf85] = 'PSSR Sharpening'
 items[0x71000010] = 'Dev'            # the Dev tab's title (this patch's cave uses ReVIctory's synthetic hash)
 items[0x9a46cdb1] = 'Graphics'       # the Graphics tab's title: a native label on Xbox, none on PS5 (console, 2026-12-06)
 def cstr(t): return '"' + t.replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n') + '"'
