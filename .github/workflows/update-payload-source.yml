@@ -34,11 +34,14 @@ jobs:
              | .browser_download_url]
             | if length == 1 and (.[0] | type == "string" and length > 0)
               then .[0] else error("Expected one uploaded " + $filename) end
-          ' <<< "$release"
+          ' <<< "$release")
           version=$(jq -er '.tag_name | strings | select(length > 0)' <<< "$release")
 
-          jq --arg version "$version" --arg url "$url" '
-            .payloads[0] |= (.version = $version | .url = $url)
+          checksum=$(gh release download "$version" -R "$GITHUB_REPOSITORY" -p "$filename" -O - | sha256sum | cut -d ' ' -f1)
+          last_update=$(jq -er '.published_at | fromdateiso8601 | strftime("%Y-%m-%d")' <<< "$release")
+
+          jq --arg version "$version" --arg url "$url" --arg checksum "$checksum" --arg last_update "$last_update" '
+            .payloads[0] |= (.version = $version | .url = $url | .checksum = $checksum | .last_update = $last_update)
           ' payloads.json > payloads.json.tmp
           mv payloads.json.tmp payloads.json
 
