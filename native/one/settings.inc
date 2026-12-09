@@ -85,6 +85,7 @@ static const struct {
     {ST_G_PICTURE, "noguard", "Character guard off (the player from the real frame inside her outline)"},
     {ST_G_PICTURE, "noguardagree", "the guard pastes the real frame's pixel without checking that frame A agrees"},
     {ST_G_PICTURE, "nouikeep", "UI keep off: LSFG's own pixels on the game's UI, not the real frames' cross-fade"},
+    {ST_G_PICTURE, "nolongcut", "too-long motion (L3 + R3 aim): its generated frames interpolated, not the real frame"},
     {ST_G_PICTURE, "noheadfix", "the guard's head fix off (LSFG only)"},
     {ST_G_PICTURE, "noshadowedge", "the shadow edge fix off (MOTION and FSR3: the road held still in a band around a car's shadow)"},
     {ST_G_PICTURE, "noshadowhold", "MOTION without r18's shadow hold (the car's shadow under the bumper at speed)"},

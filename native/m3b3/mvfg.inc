@@ -199,6 +199,11 @@ static uint32_t g_fg_zero_run = 0;
  * is meaningless). /data/ps5-fg/switches/nocut turns it off. */
 static volatile bool g_fg_cut_on = true;
 static uint64_t g_fg_cuts_seen = 0, g_fg_cut_blocks = 0;
+/* frames whose motion is mostly too long (L3+R3's slow-motion aim, 2026-12-03): mvfg.comp PASS 0 tags them CUT, so the
+ * blocks they end show the nearer real frame. /data/ps5-fg/switches/nolongcut turns it off (pc.stale bit 3). */
+#define FG_TAG_LONG 232 /* 232..234 the per-slot sums of too-long vectors (the sky marker not counted), 235 frames tagged */
+static volatile bool g_fg_longcut_on = true;
+static uint32_t g_fg_longcut_seen = 0;
 
 static bool g_fg_ready = false;
 static volatile bool g_fg_on = false;
@@ -385,6 +390,9 @@ static const uint32_t *fg_spv_sized(const uint32_t *src, uint32_t words, uint32_
  *   12..14 FSR3: frame tag per slot (seq | mark), fi_mv_prep; read by fi_resolve (tCur / tPrv)
  *   13     also the Guard's reference depth (float bits), pass 8 step 0 (main's layout, never with FSR3)
  *   15     HUD hold counters, 6 bits per element, pass 7; read by the resolves and post_rcas
+ *   232..234 the long-motion cut: per snapshot slot, its too-long vectors (the sky marker not counted), added by
+ *          pass 0, read and cleared by pass 0's decision (fg_long_decide)
+ *   235    frames the long-motion cut tagged CUT (count, never cleared; fg_bad_count logs it)
  * Tags 12..14 are never counters: not zeroed here, not read by fg_bad_count. */
 static VkBuffer g_fg_snap = VK_NULL_HANDLE, g_fg_keys = VK_NULL_HANDLE, g_fg_tags = VK_NULL_HANDLE;
 static uint64_t g_fg_mv_corrupt_blocks = 0;
@@ -783,6 +791,8 @@ static void mvfg_init(VkDevice device, VmaAllocator allocator)
         g_fg_tags_cpu[9] = 0; /* NaN / Inf replaced: MOTION, FSR3 */
         g_fg_tags_cpu[10] = 0;
         g_fg_tags_cpu[11] = 0; /* finite but too long, left as they are: MOTION or FSR3 (12..14: FSR3's frame tags) */
+        for (int k = FG_TAG_LONG; k <= FG_TAG_LONG + 3; k++)
+            g_fg_tags_cpu[k] = 0; /* the long-motion cut's sums and count */
         for (int k = FG_TAG_UIMO + 1; k <= FG_TAG_UIMO + 8; k++)
             if (k != FG_TAG_UIMO + 6)
                 ((uint32_t *)tags_mapped)[k] = 0u; /* UI motion's counters */
@@ -1649,6 +1659,13 @@ static void mvfg_poll(void)
         flog("/data/ps5-fg/logs/ps5-worker.txt", "live: mvfg without new motion (menus) %s\n",
              stale_on ? "shows the nearer real frame" : "warps with the old motion");
     }
+    const bool longcut_on = !sw_on("/data/ps5-fg/switches/nolongcut");
+    if (longcut_on != g_fg_longcut_on)
+    {
+        g_fg_longcut_on = longcut_on;
+        flog("/data/ps5-fg/logs/ps5-worker.txt", "live: mvfg frames with mostly too-long motion %s\n",
+             longcut_on ? "show the nearer real frame" : "are interpolated like the rest");
+    }
     const bool cut_on = !sw_on("/data/ps5-fg/switches/nocut");
     if (cut_on != g_fg_cut_on)
     {
@@ -1837,6 +1854,31 @@ static void fg_bad_count(int which, const char *who)
          "long (left as the game wrote them) %u (%.4f %%) - render %ux%u\n",
          who, n, read > 0.0 ? 100.0 * n / read : 0.0, ln, read > 0.0 ? 100.0 * ln / read : 0.0, g_fg_rw, g_fg_rh);
 }
+/* the long-motion cut's count, every 300 MOTION snapshots (with fg_bad_count's) */
+static void fg_long_count(void)
+{
+    static uint32_t frames = 0;
+    if (!g_fg_tags_cpu || ++frames < 300u)
+        return;
+    frames = 0;
+    ps5vk_flush_cpu_cache((const void *)&g_fg_tags_cpu[FG_TAG_LONG + 3], 4);
+    const uint32_t now = g_fg_tags_cpu[FG_TAG_LONG + 3], n = now - g_fg_longcut_seen;
+    g_fg_longcut_seen = now;
+    if (n != 0)
+        flog("/data/ps5-fg/logs/ps5-worker.txt",
+             "mvfg: %u of the last 300 frames had mostly too-long motion, tagged as cuts (MOTION: the nearer real frame; "
+             "LSFG: no Guard on them)\n", n);
+}
+/* after a full pass 0: its tag-only form with the decision bit (pc.stale bit 5), which decides the long-motion cut for
+ * the slot just written (mvfg.comp PASS 0: over 1/64 of the render too long -> tagged CUT) and clears the slot's sum.
+ * The dispatches of a command buffer run in order (compute_barrier), so the sum is complete. pc as the full pass 0 had
+ * it (its seq and render size). */
+static void fg_long_decide(VkCommandBuffer cmd, fg_push pc)
+{
+    pc.stale = 4u | 32u | (g_fg_longcut_on ? 0u : 8u);
+    fg_dispatch(cmd, 0, g_fg_set_snap, pc, 8, 8);
+    fg_long_count();
+}
 
 /* pass 0 (the snapshot of frame seq+1) at the live render size, remembered for its slot; false: no usable size */
 /* the block being recorded runs right after its own frame (the loop's early timing, early.inc), not after the next
@@ -1858,6 +1900,7 @@ static bool fg_snap_at(VkCommandBuffer cmd, const uint32_t words[3][8], uint64_t
     const uint32_t seq = pc.seq;
     pc.seq = (uint32_t)(frame - 1u);
     fg_dispatch(cmd, 0, g_fg_set_snap, pc, w, h);
+    fg_long_decide(cmd, pc);
     pc.seq = seq;
     fg_bad_count(0, "mvfg");
     return true;
@@ -1894,6 +1937,7 @@ static bool fg_snap(VkCommandBuffer cmd, const uint32_t words[3][8], uint64_t se
     g_fg_slot_seq[sl] = seq + 1u;
     fg_set_size(pc, w, h);
     fg_dispatch(cmd, 0, g_fg_set_snap, pc, w, h);
+    fg_long_decide(cmd, pc);
     fg_bad_count(0, "mvfg");
     return true;
 }
@@ -2239,6 +2283,7 @@ static bool es_record(VkCommandBuffer cmd, uint64_t frame)
     g_fg_slot_seq[sl] = frame;
     fg_set_size(pc, w, h);
     fg_dispatch(cmd, 0, g_fg_set_snap, pc, w, h);
+    fg_long_decide(cmd, pc);
     return true;
 }
 
