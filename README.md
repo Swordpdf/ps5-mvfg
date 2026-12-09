@@ -91,6 +91,13 @@ clock, fan duty and APU power, in the top-left corner. A warm reading turns ambe
 
 **Updating:** send the new file in place of the old one. Your settings, presets and XML patches are kept.
 
+**PS5 Payload Manager:** In Settings, enable **Multiple Payload Sources**, then open **Manage Sources** and choose
+**Add Source**. Paste:
+
+```text
+https://raw.githubusercontent.com/Swordpdf/ps5-mvfg/main/payloads.json
+```
+
 ## Consoles and firmware
 
 Any firmware runs: a firmware without its own row in `native/m2r/fw_profiles.h` gets the generic recipe, and the loader

@@ -1,0 +1,19 @@
+{
+  "name": "ps5-mvfg",
+  "payloads": [
+    {
+      "id": "ps5-mvfg",
+      "name": "ps5-mvfg",
+      "description": "Frame generation for PS5 and PS5 Pro with an in-game menu. Requires your own Lossless.dll (Lossless Scaling 3.2.2.0) at /data/ps5-lsfg/Lossless.dll.",
+      "filename": "auto-mvfg120.elf",
+      "version": "v0.9",
+      "url": "https://github.com/Swordpdf/ps5-mvfg/releases/download/v0.9/auto-mvfg120.elf",
+      "checksum": "b951778e8807ce9f00bb077ce418446aa9c10b4f4e3f8f6ddc8b99704ecd514e",
+      "author": "Swordpdf",
+      "category": "Game Patches",
+      "source": "https://github.com/Swordpdf/ps5-mvfg",
+      "last_update": "2026-12-04",
+      "details_url": "https://raw.githubusercontent.com/Swordpdf/ps5-mvfg/main/README.md"
+    }
+  ]
+}
