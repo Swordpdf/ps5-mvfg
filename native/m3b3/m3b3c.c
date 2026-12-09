@@ -917,13 +917,34 @@ dyn_done:
     }
 #endif
 
-    /* ---- permissions: whole-region RWX (data writable AND executable, for the driver's globals) ---- */
+    /* ---- permissions: whole-region RWX (data writable AND executable, for the driver's globals) ----
+     * Once in a while the call fails (#238: a Pro on 13.60 and a base PS5 on 12.02, both times when the module was
+     * loaded ~24 s after the game started instead of the usual ~70 s). module_start then faults on its first page
+     * that is not executable and takes the game down. Try again for up to 5 s; if it still fails, stop here: the
+     * thread is told to stop and the GOT restored, so the game goes on without frame generation. */
     {
-        const int mp = kernel_mprotect(pid, (intptr_t)ldbase, total_size, PROT_READ | PROT_WRITE | PROT_EXEC);
-        out("  mprotect whole region %#lx..%#lx RWX -> %d\n", (unsigned long)ldbase,
-            (unsigned long)(ldbase + total_size), mp);
-        if (mp != 0)
-            out("  WARNING: whole-region mprotect failed\n");
+        int mp = -1, tries = 0;
+        while (tries < 10) {
+            if (tries)
+                sleep_ms(500);
+            mp = kernel_mprotect(pid, (intptr_t)ldbase, total_size, PROT_READ | PROT_WRITE | PROT_EXEC);
+            tries++;
+            if (mp == 0)
+                break;
+            if (proc_stopped(pid) < 0) {
+                out("game gone\nm3b2c: done\n");
+                return 1;
+            }
+        }
+        out("  mprotect whole region %#lx..%#lx RWX -> %d (try %d)\n", (unsigned long)ldbase,
+            (unsigned long)(ldbase + total_size), mp, tries);
+        if (mp != 0) {
+            out("ABORT: the module's region could not be made executable (whole-region mprotect failed %d times); "
+                "module_start not called, so the game keeps running without frame generation. "
+                "Closing and starting the game again usually works.\n",
+                tries);
+            goto restore;
+        }
     }
 
 #if RUN_ENTRY
