@@ -76,7 +76,8 @@ layout(push_constant) uniform PC
                    //   rules (ARC_HUD, FSR3 only); bit 16 = TEST 5J's shadow edge (on), bit 17 = no r18, bit 18 = no still-pixel
                    //   mean, bit 19 = no fill_fix, bit 20 = no r17 temporal check (the resolve); exit band (the resolve):
                    //   bit 21 = no carry (TEST 5O), 22 = its tint, 24 = no edge tolerance for B (5Q2), 25 = no seam
-                   //   feather / brightness match (5Q3/5Q5), 26 = no brightness match alone (5Q5); bit 23 unused
+                   //   feather / brightness match (5Q3/5Q5), 26 = no brightness match alone (5Q5); 23 = hold always
+                   //   (5V), 27 = nominimapring (#229), 28 = nearhudskip (5Y: the corner skipped with the exact masks too)
     uint stale;  // snap: bit 0 = the game sent no new motion lately (a menu: its upscaler does not run) -> tag STALE;
                  //       bit 1 = this frame starts a camera cut (the game reset its upscaler's history) -> tag CUT
     uint rw;     // the render size of the slot this pass reads (pass 0: the one it writes), at most RW x RH;
@@ -1343,7 +1344,15 @@ void main()
      * is drawn: the top 300 rows (bars, compass, money) and the minimap's corner with its rim. With them there, still
      * HUD pixels came out wrong - automatic pan test, 11.60, 152-200 px/frame, three sets each: 1009-2523 wrong still
      * pixels at the minimap with the rules, 50-76 without; and a vehicle is not up there. */
-    const bool nearhud = p.y < 300 || (p.x < 850 && p.y > 1600);
+    const bool nearhudBox = p.y < 300 || (p.x < 850 && p.y > 1600);
+    /* TEST 5Y (owner's car at 150-223 km/h, PSSR 35 %, MOTION, fast-drive captures 2026-12-09: in both generated frames a box
+     * beside the minimap, its right edge exactly at x = 850 - the exit band's off-screen rule, the motion check and the
+     * seam work ran right of it and not inside it, so the band there kept the old seam). With the exact UI masks the
+     * UI pixels are the nearer real frame's whatever these rules do (rule 19, after them; the band's seam work only
+     * touches plain blends), so then the corner and the top rows are no longer skipped. Without the masks (the
+     * hand-made HUD rules) the skip stays as r9 measured it. /data/ps5-fg/switches/nearhudskip (bit 28) skips them
+     * again with the masks. */
+    const bool nearhud = nearhudBox && (!exact || (pc.hud_mask & 268435456u) != 0u);
     /* cost switches (mvfg.inc). Bit 7, "floor": the two warped samples blended and nothing else - what the pass costs
      * at the least. Bit 8: no depth / motion visibility test on A. */
     const uint stage = pc.hud_mask & 384u; /* 128: stop here; 256: after the weights; 384: before the HUD boxes */
@@ -1690,7 +1699,7 @@ void main()
      * bottom band the hold stopped on that straight line. Now it skips the minimap panel itself and 40 px around it
      * (its rounded outline, under the panel's own rim) and the top 300 rows; the UI masks / alpha mark hold the UI
      * after it anyway. /data/ps5-fg/switches/nominimapring (bit 27) puts nearhud's corner back. */
-    const bool hudNearH = (pc.hud_mask & 134217728u) != 0u ? nearhud : (p.y < 300 || on_minimap(c, 40.0));
+    const bool hudNearH = (pc.hud_mask & 134217728u) != 0u ? nearhudBox : (p.y < 300 || on_minimap(c, 40.0));
     if ((r17on || r18on || (holdOn && visA && visB)) && !hudBoth && !rejA && !rejB && !hudNearH && length(m) > 2.0)
     {
         const vec4 pa = fetch(frameA, p), pb = fetch(frameB, p);

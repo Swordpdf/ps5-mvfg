@@ -232,6 +232,10 @@ static volatile bool g_fg_no_bandgain = false;
 /* /data/ps5-fg/switches/nominimapring: r17/r18 skip nearhud's whole bottom-left corner again (x < 850, y > 1600), not only the
  * minimap panel and 40 px around it (car-edges: a box beside the minimap at speed; mvfg.comp, hud_mask bit 27) */
 static volatile bool g_fg_no_minimapring = false;
+/* /data/ps5-fg/switches/nearhudskip: with the exact UI masks, the exit band's off-screen rule, the motion check and the
+ * band's seam work skip nearhud's corner (x < 850, y > 1600) and the top 300 rows again, as before TEST 5Y (a box beside
+ * the minimap at speed, its edge at x = 850; mvfg.comp, hud_mask bit 28) */
+static volatile bool g_fg_nearhud_skip = false;
 /* /data/ps5-fg/switches/noshadowhold: without r18, the same check where one sample alone is visible (the chase camera's
  * shadow under the bumper; mvfg.comp, hud_mask bit 17) - its round 2 (the 4-tap means, the UI-over rule left out where
  * r17 / r18 held the pixel) included */
@@ -1695,6 +1699,7 @@ static void mvfg_poll(void)
             g_fg_no_seamfeather = sw_on("/data/ps5-fg/switches/noseamfeather");
             g_fg_no_bandgain = sw_on("/data/ps5-fg/switches/nobandgain");
             g_fg_no_minimapring = sw_on("/data/ps5-fg/switches/nominimapring");
+            g_fg_nearhud_skip = sw_on("/data/ps5-fg/switches/nearhudskip");
             g_fg_no_shadowhold = sw_on("/data/ps5-fg/switches/noshadowhold");
             {
                 const bool x = sw_on("/data/ps5-fg/switches/holdalways");
@@ -2256,7 +2261,8 @@ static bool mvfg_record(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, uint32
                   (g_fg_no_seamfeather ? 33554432u : 0u) /* bit 25: the exit band's seam not feathered (TEST 5Q3) */ |
                   (g_fg_no_bandgain ? 67108864u : 0u) /* bit 26: the exit band's brightness not matched (TEST 5Q5) */ |
                   (g_fg_hold_always ? 8388608u : 0u) /* bit 23: r18's hold without the travel cue (TEST 5V, #230) */ |
-                  (g_fg_no_minimapring ? 134217728u : 0u) /* bit 27: r17/r18 skip nearhud's whole corner (24-26: TEST 5Q5) */;
+                  (g_fg_no_minimapring ? 134217728u : 0u) /* bit 27: r17/r18 skip nearhud's whole corner (24-26: TEST 5Q5) */ |
+                  (g_fg_nearhud_skip ? 268435456u : 0u) /* bit 28: the band / car rules skip nearhud's corner with the exact masks too (5Y) */;
     /* did the game run its upscaler (new motion) since the last block? The early timing's hook answers it instead
      * (fg_hook_flags) and does not run the block of a menu or a cut frame at all (early.inc) */
     if (!g_gen_early)

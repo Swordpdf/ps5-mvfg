@@ -91,6 +91,7 @@ static const struct {
     {ST_G_PICTURE, "motion-nofillfix", "MOTION without #182's fill_fix (holes by frame A's own vectors)"},
     {ST_G_PICTURE, "notemporal", "MOTION without r17's temporal check"},
     {ST_G_PICTURE, "nominimapring", "MOTION: r17/r18 skip the whole bottom-left corner again (a box beside the minimap)"},
+    {ST_G_PICTURE, "nearhudskip", "MOTION: the exit band rules skip the corner beside the minimap again (before TEST 5Y)"},
     {ST_G_PICTURE, "noexitfix", "MOTION and FSR3 without TEST 5O's exit-band fix (the screen's bottom edge at speed)"},
     {ST_G_PICTURE, "exitdebug", "MOTION and FSR3: the exit band tinted (green kept, yellow thrown out, orange old band, blue other holes)"},
     {ST_G_PICTURE, "noedgetol", "MOTION and FSR3 without the exit band's edge tolerance (the 1 px line along its top at speed)"},
