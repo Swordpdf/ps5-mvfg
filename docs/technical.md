@@ -138,9 +138,11 @@ both places its setting is read (leomars32012-cyber's sites, as applied by LPZ F
 interpolates, so edges around the player and cars come out cleaner. **"No vignette"** (ZiZc3's, VI-Patch) removes the
 dark corners the game draws when driving fast or aiming, and **"No dark edges"** (OverkillLabs3's, as VI-Patch publishes
 it) the darkening at the top, bottom and sides of the screen: both are screen-fixed darkening that frame generation warps
-with the world, which shows as a dark band at the bottom corners at speed. The payload applies all three at every launch
-unless `/data/ps5-fg/switches/patch-noblur-off` (the menu's Motion blur `ON`), `patch-novignette-off` or
-`patch-nodarkedges-off`; VI-Patch's own one-byte vignette form counts as already in place.
+with the world, which shows as a dark band at the bottom corners at speed. **"No depth of field"** and **"No lens
+flare"** (ZiZc3's, VI-Patch) go with them. The payload applies all five at every launch unless
+`/data/ps5-fg/switches/patch-noblur-off` (the menu's Motion blur `ON`), `patch-novignette-off`, `patch-nodarkedges-off`,
+`patch-nodof-off` or `patch-nolensflare-off`; VI-Patch's own one-byte vignette form counts as already in place, and
+VI-Patch's No Bloom needs the lens flare's places (`patch-nolensflare-off`).
 
 ## The menu, settings, presets and reports
 
@@ -282,7 +284,7 @@ game process may not call them. No GPU-usage reading is exposed, so the GPU cloc
 **Game patches without the PS Patch System** (the menu's Mode row and **Game patches** page): frame rate (Mode:
 UNLOCKED / 40 LOCK / FULL), 120 Hz output (Mode), the launch render resolution (`/data/ps5-fg/switches/profile-balanced|fast|perf`:
 1260p / 1188p / 1116p instead of the game's 1440p, display buffers stay 4K; no menu row since V0.9:
-Render resolution sets the render live), motion blur, vignette and dark edges (on by default, see above), lighter shadows and volumetrics (LPZ Framegen's GFX_FIX sites, by
+Render resolution sets the render live), motion blur, vignette, dark edges, depth of field and lens flares (on by default, see above), lighter shadows and volumetrics (LPZ Framegen's GFX_FIX sites, by
 way of Roospi22's #170: the shadow map at tier 1, the volumetrics' raymarch and light at tier 0, for GPU headroom; on by
 itself on a base PS5 unless `/data/ps5-fg/switches/patch-lightgfx-off`, on a Pro only with
 `/data/ps5-fg/switches/patch-lightgfx`), the game's FPS counter, skip

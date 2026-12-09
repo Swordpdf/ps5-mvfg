@@ -520,6 +520,22 @@ static const struct gp_line gp_l24[] = {
     {0x068b754b, 8, gp_o24_3, gp_n24_3},
     {0x068b7559, 9, gp_o24_4, gp_n24_4},
 };
+static const uint8_t gp_o25_0[] = {0x02};
+static const uint8_t gp_n25_0[] = {0x00};
+static const struct gp_line gp_l25[] = {
+    {0x044252bb, 1, gp_o25_0, gp_n25_0},
+};
+static const uint8_t gp_o26_0[] = {0x2c, 0x5e, 0x92, 0x4b};
+static const uint8_t gp_n26_0[] = {0x94, 0xad, 0xe9, 0x17};
+static const uint8_t gp_o26_1[] = {0x2c, 0x5e, 0x92, 0x4b};
+static const uint8_t gp_n26_1[] = {0x94, 0xad, 0xe9, 0x17};
+static const uint8_t gp_o26_2[] = {0xc4, 0xc1, 0x7a, 0x10, 0x86, 0xf4, 0x01, 0x00, 0x00, 0xc5, 0xf0, 0x57, 0xc9, 0xc5, 0xf8, 0x2e, 0xc1, 0x0f, 0x87, 0xec, 0x07, 0x00, 0x00};
+static const uint8_t gp_n26_2[] = {0xc5, 0xfa, 0x10, 0x05, 0x77, 0xa3, 0x45, 0x09, 0xe9, 0xf6, 0x07, 0x00, 0x00, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90};
+static const struct gp_line gp_l26[] = {
+    {0x00e7300e, 4, gp_o26_0, gp_n26_0},
+    {0x00e72ff4, 4, gp_o26_1, gp_n26_1},
+    {0x00e727e9, 23, gp_o26_2, gp_n26_2},
+};
 static const struct gp_patch GP_PATCHES[] = {
     {"fps-unlock", "60 FPS", 3, gp_l0},
     {"fps-full", "Full refresh (60 Hz: 60 cap, 120 Hz: uncapped)", 6, gp_l1},
@@ -546,7 +562,9 @@ static const struct gp_patch GP_PATCHES[] = {
     {"lightgfx", "Lighter shadows and volumetrics (base PS5 headroom)", 3, gp_l22},
     {"novignette", "No vignette", 2, gp_l23},
     {"nodarkedges", "No dark edges", 5, gp_l24},
+    {"nodof", "No depth of field", 1, gp_l25},
+    {"nolensflare", "No lens flare", 3, gp_l26},
 };
-#define GP_COUNT 25
+#define GP_COUNT 27
 #define GP_LINE_MAX 506 /* the longest line, bytes */
 #define GP_NLINES_MAX 44 /* the most lines of one patch */

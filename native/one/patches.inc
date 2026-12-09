@@ -8,7 +8,7 @@
  *   /data/ps5-fg/switches/patch-closefix-off (v0.7: no menu row); lightgfx is on by itself on a base PS5 unless
  *   /data/ps5-fg/switches/patch-lightgfx-off, on a Pro (or a console not known) only with
  *   /data/ps5-fg/switches/patch-lightgfx (the menu's Lighter shadows: AUTO / ON / OFF);
- *   noblur, novignette, nodarkedges are on unless /data/ps5-fg/switches/patch-<id>-off (TEST 5X: built in; the menu's
+ *   noblur, novignette, nodarkedges, nodof, nolensflare are on unless /data/ps5-fg/switches/patch-<id>-off (TEST 5X: built in; the menu's
  *   blur ON writes patch-noblur-off).
  * Then the players' own XML patches (user_patches.inc), in the same stop.
  * m2inj calls one_patch_game (M2INJ_PATCH) once for a new game process, before anything else - before the game check,
@@ -158,11 +158,13 @@ static int gp_is_fps(const char *id) {
 /* the Field of view presets: the same code and hooks, each with its own value word - one at a time */
 static int gp_is_fov(const char *id) { return strncmp(id, "fov-", 4) == 0; }
 /* built in since TEST 5X (owner, 2026-12-09: "no vignette, no dark edges/corners, no motion blur ... hard coded in"):
+ * (+ "and all that stuff": his own XML set also had No depth of field and No lens flare on)
  * on unless /data/ps5-fg/switches/patch-<id>-off. The blur smears what frame generation interpolates; the vignette and
  * the dark edges darken the screen's corners and edges, which frame generation warps with the world (the dark band at
  * the bottom corners at speed - a tester's report: gone with the vignette patch on) */
 static int gp_is_builtin(const char *id) {
-    return strcmp(id, "noblur") == 0 || strcmp(id, "novignette") == 0 || strcmp(id, "nodarkedges") == 0;
+    return strcmp(id, "noblur") == 0 || strcmp(id, "novignette") == 0 || strcmp(id, "nodarkedges") == 0 ||
+           strcmp(id, "nodof") == 0 || strcmp(id, "nolensflare") == 0;
 }
 /* another tool's form of a built-in patch with the same effect, counted as in place and not written over: VI-Patch's
  * payload switches the vignette with one byte a site (jne -> jno, the same target; OF is clear after "test" and after

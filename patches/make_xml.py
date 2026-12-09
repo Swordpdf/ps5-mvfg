@@ -180,6 +180,19 @@ no_vignette = [(0x00e722af, "0f85a3000000", "e9a400000090"),
 # parameters (0xdb9a06c: 1.58 0.80 0.80 1.0, 0xdb9a088: 3.0, 0xdb9a08c / 0xdb9a0e4: 1 3 1 1, 0xdb9a0e0: 3.0) read
 # constants of the read-only segment instead: 1 1 1 1 (0xa07eb50) and zeros (0xa096be0). OverkillLabs3's research and
 # patch, as VI-Patch publishes it ("No Dark Edges", GPL-3.0), bytes as published, the targets checked to be constants.
+# no depth of field: the DOF mode the game stores ("mov rax, 0x200000002; mov [rdi+0xa4], rax") gets 0 in its low
+# dword. ZiZc3's "No depth of field" (VI-Patch, GPL-3.0), byte as published. On by default since TEST 5X (owner,
+# 2026-12-09: "and all that stuff" - his own XML set had No depth of field and No lens flare on).
+no_dof = [(0x044252bb, "02", "00")]
+# no lens flare: where the game applies a timecycle modifier (hash 0x4b925e2c, at 0xe72fec) only while a slot's value
+# (+0x1f4) is above 0, the check becomes "strength 1.0 (a constant at 0xa2ccb68), always apply", and both places that
+# name the modifier (the search of the active list, the add) name PhotoMode_LensFlaresMin (0x17e9ad94) instead.
+# ZiZc3's "No lens flare" (VI-Patch, GPL-3.0), bytes as published, disassembled before adding. VI-Patch's No Bloom uses
+# the same three places (another modifier): one of the two at a time.
+no_lens_flare = [(0x00e7300e, "2c5e924b", "94ade917"),
+                 (0x00e72ff4, "2c5e924b", "94ade917"),
+                 (0x00e727e9, "c4c17a1086f4010000c5f057c9c5f82ec10f87ec070000",
+                              "c5fa100577a34509e9f607000090909090909090909090")]
 no_dark_edges = [(0x068b7466, "c5f81005fe2b2e07", "c5f81005e2767c03"),
                  (0x068b7481, "c5fa1005ff2b2e07", "c5fa100557f77d03"),
                  (0x068b748f, "c5f8c605f42b2e074c", "c5f8c60548f77d034c"),
@@ -253,12 +266,14 @@ variants = [
   ("Lighter shadows and volumetrics (base PS5 headroom)", "Shadow map at tier 1 (1280, as LPZ Framegen names it) and the volumetrics (raymarch and light) at tier 0: GPU time back for frame generation on a base PS5. The frame generation payload puts it on by itself on a base PS5 (its menu: Game patches, Lighter shadows). Sites and values from LPZ Framegen (Lilpez). Can be combined with the other patches.", "LPZ Framegen (Lilpez)", light_gfx),
   ("No vignette", "Removes the dark corners the game draws when driving fast or aiming: frame generation warps that screen-fixed darkening with the world (a dark band at the bottom corners at speed). ZiZc3's No Vignette (VI-Patch).", "ZiZc3 (VI-Patch)", no_vignette),
   ("No dark edges", "Removes the dark shading at the top, bottom and sides of the screen (not the vignette, so both can be on). OverkillLabs3's research and patch, as VI-Patch publishes it.", "OverkillLabs3 (VI-Patch)", no_dark_edges),
+  ("No depth of field", "Turns off the depth of field blur, so the background stays sharp. ZiZc3's No depth of field (VI-Patch).", "ZiZc3 (VI-Patch)", no_dof),
+  ("No lens flare", "Removes lens flares from the sun and lights. ZiZc3's No lens flare (VI-Patch); VI-Patch's No Bloom uses the same places, enable only one of the two.", "ZiZc3 (VI-Patch)", no_lens_flare),
 ]
 # the lighter-graphics patch shares no byte with any other built-in patch (it is on by default on a base PS5, so it is
 # combined with every one of them)
 def _overlap(a, al, b, bl): return a < b + bl and b < a + al
 # (the same for the ones on by default since TEST 5X: motion blur, vignette, dark edges)
-for always in (light_gfx, motion_blur_off, no_vignette, no_dark_edges):
+for always in (light_gfx, motion_blur_off, no_vignette, no_dark_edges, no_dof, no_lens_flare):
     for name, note, author, lines in variants:
         if lines is always: continue
         for addr, o, n in lines:
@@ -297,7 +312,8 @@ if len(sys.argv) > 3:
            "PS5 preset": "ps5-preset", "Dynamic weather": "weather", "Story Mode Weather Fix": "weather-story",
            "Field of view 110": "fov-110", "Field of view 120": "fov-120", "Field of view 130": "fov-130",
            "Field of view 140": "fov-140", "Lighter shadows": "lightgfx", "No vignette": "novignette",
-           "No dark edges": "nodarkedges"}
+           "No dark edges": "nodarkedges",
+           "No depth of field": "nodof", "No lens flare": "nolensflare"}
     def pid_of(name):
         return next(v for k, v in ids.items() if name.startswith(k))
     def carr(h):

@@ -260,4 +260,16 @@
       <Line Type="bytes" Address="0x068b7559" Value="c5f8c6057ef67d034c" />
     </PatchList>
   </Metadata>
+  <Metadata Title="the game" Name="No depth of field" Note="Turns off the depth of field blur, so the background stays sharp. ZiZc3's No depth of field (VI-Patch)." Author="ZiZc3 (VI-Patch)" PatchVer="1.0" AppVer="01.002.001" AppElf="eboot.bin">
+    <PatchList>
+      <Line Type="bytes" Address="0x044252bb" Value="00" />
+    </PatchList>
+  </Metadata>
+  <Metadata Title="the game" Name="No lens flare" Note="Removes lens flares from the sun and lights. ZiZc3's No lens flare (VI-Patch); VI-Patch's No Bloom uses the same places, enable only one of the two." Author="ZiZc3 (VI-Patch)" PatchVer="1.0" AppVer="01.002.001" AppElf="eboot.bin">
+    <PatchList>
+      <Line Type="bytes" Address="0x00e7300e" Value="94ade917" />
+      <Line Type="bytes" Address="0x00e72ff4" Value="94ade917" />
+      <Line Type="bytes" Address="0x00e727e9" Value="c5fa100577a34509e9f607000090909090909090909090" />
+    </PatchList>
+  </Metadata>
 </Patch>
