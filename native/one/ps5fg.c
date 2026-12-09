@@ -143,42 +143,21 @@ static void out(const char *fmt, ...) {
  * nothing). Each stop before the launch writes one "why: " line - a sentence for the screen - before its full report;
  * the auto-launcher (auto/ps5fg_auto.c loader_reason) puts it in its notification. */
 static void why(const char *reason) { out("why: %s\n", reason); }
-/* the module loader's first warning or failure in this report (its "module:" lines, part_m3b3c.c): the cause, before
- * what followed from it ("game gone", "marker NOT present"). Empty when there is none. */
+/* the module loader's reason in this report (its "module:" lines, part_m3b3c.c): where it stopped, else its first
+ * warning or failure - the cause, before what followed from it ("game gone", "marker NOT present"). Empty when there is
+ * none. The text's reading is module_reason.h. */
+#include "module_reason.h"
 static __attribute__((unused)) void module_reason(char *res, size_t cap) { /* unused in a CONTROL build */
     static char buf[1 << 17];
-    res[0] = 0;
+    if (cap > 0)
+        res[0] = 0;
     const int fd = open(LOG_PATH, O_RDONLY);
     if (fd < 0 || cap < 2)
         return;
     const ssize_t got = read(fd, buf, sizeof(buf) - 1);
     close(fd);
     buf[got > 0 ? got : 0] = 0;
-    for (const char *l = buf; *l; l += strcspn(l, "\n") + (l[strcspn(l, "\n")] ? 1 : 0)) {
-        const size_t len = strcspn(l, "\n");
-        if (strncmp(l, "module:", 7) != 0)
-            continue;
-        static const char *const keys[] = {"WARNING", "FAILED", " failed"};
-        const char *e = l + len;
-        int hit = 0;
-        for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
-            const char *f = strstr(l, keys[i]);
-            hit |= f != NULL && f < e;
-        }
-        if (!hit)
-            continue;
-        const char *s = l + 7;
-        while (s < e && *s == ' ')
-            s++;
-        if (strncmp(s, "WARNING: ", 9) == 0)
-            s += 9;
-        size_t n = (size_t)(e - s);
-        if (n >= cap)
-            n = cap - 1;
-        memcpy(res, s, n);
-        res[n] = 0;
-        return;
-    }
+    module_reason_in(buf, res, cap);
 }
 /* m2inj's lines (part_m2inj.c, M2INJ_LOG): into the loader log as well, marked as m2inj's - they used to reach only
  * klog, so "see the m2inj lines" pointed at something most players cannot read */
@@ -376,8 +355,11 @@ static void watch_registrations(pid_t pid, uintptr_t base, const char *when) {
 #include "locks.inc" /* the lock files, with the owner's start time (shared with the auto-launcher) */
 static int one_cave_compute(pid_t pid, uintptr_t base); /* cave.inc: where our code goes (checks.inc asks it) */
 #include "checks.inc"
+static int gt_wanted(void);                        /* gfxtab.inc: the game's Graphics settings tab (patches.inc asks) */
+static void gt_apply(pid_t pid, uintptr_t base);
 #include "patches.inc" /* the game patches of patches/PPSA38500.xml, applied at launch when switched on */
 #include "cave.inc"    /* v0.6: our code's place in the text padding, around other mods already there */
+#include "gfxtab.inc"  /* V0.10 TEST 5V: the game's own Graphics settings page as one more tab of its Settings menu */
 #include "profiles.inc" /* settings profiles: a named set of switches, applied at the start (on request, or on a clean console) */
 #include "layout.inc"  /* 2026-12-04: one folder, /data/ps5-fg; an earlier install moved into it (every build) */
 #if ONE_TESTER
@@ -841,8 +823,10 @@ int main(void) {
         else
             module_reason(reason, sizeof(reason));
         if (reason[0])
-            snprintf(msg, sizeof(msg), "Frame generation did not start:\n%s.\nClose the game and try again (report: "
-                     LOG_PATH ").", reason);
+            /* the report's name after the next start too: a new report takes this one's place and this one is kept as
+             * LOG_PREV (a tester sent the file named here after the auto-launcher had armed again: it held only that) */
+            snprintf(msg, sizeof(msg), "Frame generation did not start:\n%s.\nClose the game and try again. Report: "
+                     LOG_PATH " (after the next start: ps5-fg-loader-prev.txt).", reason);
         else
             snprintf(msg, sizeof(msg), "Frame generation did not start.\nClose the game and try again; the log in "
                      "/data/ps5-fg/logs says why.");

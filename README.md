@@ -25,7 +25,7 @@ under the GPL-3.0.
 | ✦ **A clean picture where it counts** | The HUD and menus come from the real frame through exact masks of the game's own UI layer. The character guard keeps the player free of ghosting, and menus, pauses and camera cuts show real frames. |
 | ☰ **An in-game menu** | **L1 + R1 + touchpad.** Presets, modes, sharpening and colour, upscaling and game patches, all while you play. |
 | ▦ **Upscaling under your control** | On a Pro: PSSR at 35 % or the game's own TAA. Output 1440p or 4K, render 1440p / 1080p / 720p changed live, and texture detail that follows the render. |
-| ⚙ **Game patches built in** | Frame rate and 120 Hz output, motion blur off, lighter shadows (more GPU time for frame generation), skip intro logos, the story-mode seasons or dynamic weather, field of view and the close-game fix, plus your own PS Patch System XML patches. No PS Patch System needed. |
+| ⚙ **Game patches built in** | Frame rate and 120 Hz output, motion blur, vignette, dark screen edges, depth of field and lens flares off (on by default), lighter shadows (more GPU time for frame generation), skip intro logos, the story-mode seasons or dynamic weather, field of view and the close-game fix, plus your own PS Patch System XML patches. No PS Patch System needed. |
 | ★ **One file, any firmware** | One ELF for PS5 and PS5 Pro. A resident auto-launcher arms every launch, and a firmware without its own row runs the generic recipe. |
 | ▤ **Stats overlay** | Real and total fps, CPU and GPU temperature, CPU use, GPU clock, fan and APU power. |
 
@@ -55,7 +55,7 @@ Every change is saved at once and kept for the next launch.
 |---|---|
 | **Main** | Preset (`AUTO` / `QUALITY` (Pro) / `BALANCED` / `PERFORMANCE` / yours), Mode (`40→120`, `60→120`, `30→60`, `UNLOCKED`, `OFF`), Generator, Sharpness, Color & contrast |
 | **Tuning** | HUD, UI masks, Scene changes, Character guard, LSFG flow scale, LSFG in HDR, Anti-Lag, Save as preset |
-| **Upscaling** | Upscaler, Output (1440p / 4K), Render resolution, Texture detail, Keep after restart |
+| **Upscaling** | Upscaler, Output (1440p / 4K), Render resolution, Texture detail, Keep after restart, Graphics menu |
 | **Game patches** | Overlay, Motion blur, Lighter shadows (`AUTO` / `ON` / `OFF`), Skip intro logos, Dynamic weather, Story Mode Weather Fix, Field of view, Auto-launch, Your XML patches |
 
 A small banner in the top-right corner says when frame generation starts and when a resolution change is applied.
@@ -143,12 +143,15 @@ the payload writes is checked against the game's own bytes first and skipped if 
 | Patch | What it does | Thanks to |
 |---|---|---|
 | Frame rate, 120 Hz output | The game's frame step for 40, 60 or unlocked, and 120 Hz output (the Mode row) | illusionyy (the 120 Hz call) |
-| Motion blur off | No blur smearing what frame generation interpolates | leomars32012-cyber, Lilpez |
+| Motion blur off | No blur smearing what frame generation interpolates: the setting and the blur's strength. On by default (Motion blur `ON` turns it back on) | leomars32012-cyber, Lilpez, ZiZc3 |
+| No vignette, no dark edges | No dark corners at speed or when aiming, no darkening at the screen's edges: frame generation warps that darkening with the world (a dark band at the bottom corners at speed). On by default, no menu row | ZiZc3, OverkillLabs3 |
+| No depth of field, no lens flare | A sharp background and no lens flares from the sun and lights. On by default, no menu row (VI-Patch's No Bloom uses the lens flare's places: one of the two) | ZiZc3 |
 | Lighter shadows | Simpler shadows and fog (volumetrics): GPU time for frame generation. `AUTO`: on by itself on a base PS5, off on a Pro; next launch | Lilpez (LPZ Framegen), Roospi22 |
 | Skip intro logos | Straight to the title screen | ZiZc3 |
 | Dynamic weather | Rain, clouds and storms again: the weather picks from all 181 of the game's cycles (experimental) | HSgod, arctco |
 | Story Mode Weather Fix | The season follows the story chapter (winter, spring, summer, autumn) instead of winter all game; one weather patch at a time | ZiZc3, TaPiOn-, idarius |
 | Field of view | A 10-40 % wider third-person view; first person as shipped | ZiZc3, Kemerd |
+| Graphics menu | The game's own hidden Graphics page as the first tab, `MVFG`, of its Settings menu: its video, advanced graphics and graphics settings (76 rows on a Pro), named. Off by default, experimental; next launch | OverkillLabs3 (the settings' names), ZiZc3 |
 | Close game fix | No hang (CE-108255-1) closing the game after a save; on by default | Eizovoid |
 | GPU memory -1 GiB | Room for frame generation on a base PS5, or beside PSSR on a Pro (automatic) | Lilpez (the approach), artjsalina5 |
 | PSSR at 35 % | PSSR's own settings tuned for frame generation on a Pro | bsk193 |
@@ -230,12 +233,18 @@ This project is built on its contributors' work. Thank you:
 - **[@Roospi22](https://github.com/Roospi22)**: the "Lighter shadows and volumetrics" game patch, on by itself on a
   base PS5 (#170, from LPZ Framegen's GFX_FIX).
 - **[@ZiZc3](https://github.com/ZiZc3)** ([VI-Patch](https://github.com/ZiZc3/VI-Patch), GPL-3.0): the "Skip intro
-  logos" patch, the "Field of view" code (VI-Patch's view cave) and the "Story Mode Weather Fix" (VI-Patch's Weather
-  fix 3.3 with TaPiOn-'s chapter findings and idarius), their bytes as VI-Patch publishes them.
+  logos" patch, the "Field of view" code (VI-Patch's view cave), the "Story Mode Weather Fix" (VI-Patch's Weather
+  fix 3.3 with TaPiOn-'s chapter findings and idarius), "No Vignette", "No Motion Blur" (the blur's strength), "No depth of field" and "No lens flare", their
+  bytes as VI-Patch publishes them.
 - **[@Kemerd](https://github.com/Kemerd)** ([Broadside-RT](https://github.com/Kemerd/Broadside-RT), GPL-3.0): the
   projection filter and widen rule the "Field of view" code is built on.
 - **[@HSgod](https://github.com/HSgod)** (GPL-3.0): the "Dynamic weather" patch sites (its weather fix and 181-cycle
   fix; no code included).
+- **OverkillLabs3** (issue 20 of HSgod's unlocker): the names, offsets and defaults of the game's 108 graphics
+  settings and of its video settings, which the "Graphics menu" rows are named from (checked here against the game's
+  own name hashes). VI-Patch's "Unlock hidden settings" showed which function gives the game its text and where the
+  Settings tabs are added (no code included). Also the research and patch behind "No dark edges", bytes as VI-Patch
+  publishes them.
 - **[@Eizovoid](https://github.com/Eizovoid)**: the "Close game fix" patch.
 - **[@leomars32012-cyber](https://github.com/leomars32012-cyber)**: the game-patch sites for motion blur (no code
   included).

@@ -1330,6 +1330,30 @@ static void poll_live_switches(void)
         }
         else
             g_capture_flag_seen = cap;
+        /* car-edges r5: a set written (or given up) - the staging back to the pool (mvcalib.inc cap_free) */
+        if (g_cap_n > 0 && __atomic_load_n(&g_capture_left, __ATOMIC_ACQUIRE) <= 0 &&
+            !__atomic_load_n(&g_cap_write_req, __ATOMIC_ACQUIRE))
+            cap_free();
+    }
+    {
+        /* /data/ps5-fg/switches/shot (diagnostic, V0.10 TEST 5V): the next real frame as it goes to the screen, written
+         * like a capture's frames (ps5-cap-00-<seq>-real.raw and its index line). For a picture where no capture set
+         * completes: with the game paused in a menu its stream stands still and nothing is generated. A folder that
+         * is there at the start counts as seen. */
+        static bool shot_seen = true;
+        const bool shot = sw_on("/data/ps5-fg/switches/shot");
+        if (shot && !shot_seen && g_cal_allocator != VK_NULL_HANDLE &&
+            __atomic_load_n(&g_ui_real_left, __ATOMIC_ACQUIRE) <= 0 && __atomic_load_n(&g_capture_left, __ATOMIC_ACQUIRE) <= 0)
+        {
+            g_capture_index = 0;
+            int fd = open("/data/ps5-fg/captures/ps5-cap-index.txt", O_WRONLY | O_CREAT | O_TRUNC, 0777);
+            if (fd >= 0)
+                close(fd);
+            __atomic_store_n(&g_ui_real_left, 1, __ATOMIC_RELEASE);
+            flog("/data/ps5-fg/logs/ps5-worker.txt", "%s",
+                 "live: shot - the next real frame goes to /data/ps5-fg/captures (/data/ps5-fg/switches/shot)\n");
+        }
+        shot_seen = shot;
     }
     {
         const bool ring = !sw_on("/data/ps5-fg/switches/onecmd");
@@ -2055,11 +2079,13 @@ static void present_now(const present_job &j)
         g_cap_set_gens = j.gens;
         g_cap_set_keep = cap_keep(j.gens);
         g_cap_set_target = j.target;
-        __atomic_store_n(&g_capture_left, 0, __ATOMIC_RELEASE); /* no further copies into the buffers being written */
+        /* (car-edges r5: the write is handed over BEFORE g_capture_left goes to 0 - the worker frees the staging once
+         * both say the set is done, cap_free; no copies come in between: they are made on this thread) */
         if (g_mv_writer_ok)
-            g_cap_write_req = true;
+            __atomic_store_n(&g_cap_write_req, true, __ATOMIC_RELEASE);
         else
             cap_write_set();
+        __atomic_store_n(&g_capture_left, 0, __ATOMIC_RELEASE); /* no further copies into the buffers being written */
     }
     else if (capture && __atomic_sub_fetch(&g_capture_left, 1, __ATOMIC_ACQ_REL) == 0)
     {

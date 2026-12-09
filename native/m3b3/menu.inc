@@ -471,7 +471,7 @@ static void mp_builtins(void)
 static void mp_stock(mp_preset &p)
 {
     memset(p.v, -1, sizeof(p.v));
-    p.v[IT_MODE] = MODE_30_60, p.v[IT_GEN] = GEN_MOTION, p.v[IT_RCAS] = 0, p.v[IT_COLOR] = 0, p.v[IT_BLUR] = BLUR_ON;
+    p.v[IT_MODE] = MODE_30_60, p.v[IT_GEN] = GEN_MOTION, p.v[IT_RCAS] = 0, p.v[IT_COLOR] = 0, p.v[IT_BLUR] = BLUR_OFF;
     p.v[IT_LIGHTGFX] = LGFX_AUTO;
     p.v[IT_HUD] = HUD_DETECT, p.v[IT_UIMASK] = UIM_ON, p.v[IT_SCENE] = SCENE_REAL, p.v[IT_GUARD] = GUARD_ON;
     p.v[IT_FLOW] = 0, p.v[IT_ANTILAG] = 0, p.v[IT_TIMING] = 0;
@@ -1089,7 +1089,8 @@ static void menu_read_values(void)
     g_ival[IT_TIMING] = flag_on("late") ? 1 : 0;
     g_ival[IT_GRAPH] = flag_on("graph") ? 1 : 0;
     g_ival[IT_OVERLAY] = (flag_on("stats") ? OVL_STATS : 0) | (flag_on("patch-fpscounter") ? OVL_GAME : 0);
-    g_ival[IT_BLUR] = flag_on("patch-noblur") ? BLUR_OFF : BLUR_ON;
+    /* blur: off by default since TEST 5X (native/one/patches.inc); ON = /data/ps5-fg/switches/patch-noblur-off */
+    g_ival[IT_BLUR] = flag_on("patch-noblur-off") ? BLUR_ON : BLUR_OFF;
     g_ival[IT_SKIPINTRO] = flag_on("patch-skipintro") ? 1 : 0;
     g_ival[IT_WEATHER] = flag_on("patch-weather") ? 1 : 0;
     g_ival[IT_WSTORY] = flag_on("patch-weather-story") ? 1 : 0;
@@ -1100,6 +1101,7 @@ static void menu_read_values(void)
                      : flag_on("patch-fov-110") ? 1
                                                 : 0;
     g_ival[IT_TAAMODE] = flag_on("patch-ps5-preset-taa") ? 2 : flag_on("patch-pssr-50") ? 1 : flag_on("patch-pssr-35-off") ? 3 : 0; /* 35 / 50 / TAA / NATIVE */
+    g_ival[IT_GFXTAB] = flag_on("patch-gfxtab") ? 1 : 0;
     g_ival[IT_PROGFX] = flag_on("patch-ps5-preset-off") ? 1 : 0; /* a Pro with PSSR: PS5 (default) / PS5 PRO graphics */
     g_ival[IT_RES] = flag_on("profile-perf") ? 3 : flag_on("profile-fast") ? 2 : flag_on("profile-balanced") ? 1 : 0;
     g_ival[IT_AUTO] = flag_on("noauto") ? 1 : 0; /* ON unless /data/ps5-fg/switches/noauto (native/auto) */
@@ -1203,7 +1205,8 @@ static void menu_write_switches(void)
      * close game fix are no menu rows any more: GPU memory goes on by itself where it is needed, the close fix is on
      * unless /data/ps5-fg/switches/patch-closefix-off - the menu leaves both switches alone, and PSSR's */
     flag_set("patch-fpscounter", (g_ival[IT_OVERLAY] & OVL_GAME) != 0);
-    flag_set("patch-noblur", g_ival[IT_BLUR] == BLUR_OFF);
+    flag_set("patch-noblur-off", g_ival[IT_BLUR] == BLUR_ON);
+    flag_set("patch-noblur", g_ival[IT_BLUR] == BLUR_OFF); /* what builds before TEST 5X read */
     flag_set("patch-skipintro", g_ival[IT_SKIPINTRO] == 1);
     flag_set("patch-weather", g_ival[IT_WEATHER] == 1);
     flag_set("patch-weather-story", g_ival[IT_WSTORY] == 1);
@@ -1220,6 +1223,7 @@ static void menu_write_switches(void)
      * native/one/patches.inc leaves the built-in "PS5 preset on PS5 Pro with PSSR" out; with GAME TAA (TEST 5I) the same
      * 22 places of the TAA patch. Next launch. */
     flag_set("patch-ps5-preset-off", g_ival[IT_PROGFX] == 1);
+    flag_set("patch-gfxtab", g_ival[IT_GFXTAB] == 1); /* native/one/gfxtab.inc, next launch */
     /* the launch render resolution (QUALITY: the game's own 1440p): written into the game at the next launch */
     /* no Launch resolution row any more: the game launches at its own size, RENDER RESOLUTION picks the render live */
     g_ival[IT_RES] = 0;

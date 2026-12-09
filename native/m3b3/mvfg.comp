@@ -51,7 +51,11 @@ layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 /* the ring's layout: 2560x1440, the largest render (the game never renders above the size it launched with, and this
  * is its launch size at a 1440p output). A smaller render fills the top-left pc.rw x pc.rh of each slot, the keys and
  * the images; the stride stays RW. */
-const uint RW = 2560u, RH = 1440u, RN = RW * RH;
+/* car-edges r6: the ring's size is a specialization constant - mvfg.inc sizes the buffers for the render it finds at
+ * bring-up (fg_spv_sized sets these defaults); 2560x1440 as before otherwise */
+layout(constant_id = 0) const uint RW = 2560u;
+layout(constant_id = 1) const uint RH = 1440u;
+const uint RN = RW * RH;
 const float NEAR = 0.05;
 
 layout(push_constant) uniform PC
@@ -72,7 +76,8 @@ layout(push_constant) uniform PC
                    //   rules (ARC_HUD, FSR3 only); bit 16 = TEST 5J's shadow edge (on), bit 17 = no r18, bit 18 = no still-pixel
                    //   mean, bit 19 = no fill_fix, bit 20 = no r17 temporal check (the resolve); exit band (the resolve):
                    //   bit 21 = no carry (TEST 5O), 22 = its tint, 24 = no edge tolerance for B (5Q2), 25 = no seam
-                   //   feather / brightness match (5Q3/5Q5), 26 = no brightness match alone (5Q5); bit 23 unused
+                   //   feather / brightness match (5Q3/5Q5), 26 = no brightness match alone (5Q5); 23 = hold always
+                   //   (5V), 27 = nominimapring (#229), 28 = nearhudskip (5Y: the corner skipped with the exact masks too)
     uint stale;  // snap: bit 0 = the game sent no new motion lately (a menu: its upscaler does not run) -> tag STALE;
                  //       bit 1 = this frame starts a camera cut (the game reset its upscaler's history) -> tag CUT
     uint rw;     // the render size of the slot this pass reads (pass 0: the one it writes), at most RW x RH;
@@ -93,11 +98,16 @@ const uint CUT = 0x40000000u;
  *   16..18 UI mask slot frame tags, 19 PASS 11 size diag, 20 PASS 11 last frame diag, 21 self-check stamp,
  *   24..26 3-slot MV-corruption counters (PASS 0 / fi_mv_prep -> PASS 6 / fi_resolve / CPU telemetry),
  *   32..63 self-check counts (32 invocations), 64..223 self-check brightness sums (5 floats x 32),
- *   240..243 the block the resolves and hole checks last ran for. */
+ *   228..230 the travel cue for r18's shadow hold (#230), 240..243 the block the resolves and hole checks last ran for. */
 #define TAGS 256
 const uint OW = 3840u, OH = 2160u, MW = OW / 32u, MN = MW * OH;
 const uint UIM_TAG = 16u, UIS_STAMP = 21u, MVC_TAG = 224u, UIS_TAG = 32u;
 const uint STATS_TAG = 227u; /* TEST 5S: pass 7's sixth grid (FSR3 only), mvfg.inc FG_TAG_STATS */
+/* #230 (TEST 5V): pass 7's travel cue for r18's shadow hold (mvfg.inc FG_TAG_DRIVE): 228 = the block (24 bits), the
+ * run of blocks with travel (2 bits) and the latch (6 bits); 229 / 230 = the last block's counts, for the log */
+const uint DRIVE_TAG = 228u;
+const uint DRIVE_HOLD = 45u;     /* blocks the hold stays on after the last block that saw travel (1.5 s at 30) */
+const float DRIVE_ON = 0.20;     /* metres a real frame: 22 km/h at 30 real frames a second, 29 km/h at 40 */
 const uint TAG_SEEN = 240u; /* 240..243: the block the resolves (240, 241) and hole checks (242, 243) last ran for */
 const uint SAMP_OFF = 6u * MN, UIS_STAT = 64u;
 /* the self-check's grid point i (0..4095): 64 columns 60 px apart from x 30, 64 rows 33 px apart from y 16 */
@@ -796,6 +806,24 @@ bool in_up_box(ivec2 q, bool money, bool bars, bool popup, bool phone, bool noti
            (phone && in_box(q, BOX_PHONE)) || (notif && in_box(q, BOX_NOTIF));
 }
 #if PASS == 7
+/* #230's travel cue: the row of column x (frame `base`'s slot) where the world is as far away as the player (zp) - the
+ * best of 24 rows in the lower half; -1: none within 12 % */
+int drive_row(uint base, int x, float zp)
+{
+    int best = -1;
+    float be = 0.12;
+    for (int j = 0; j < 24; ++j)
+    {
+        const int y = int(float(pc.rh) * (0.50 + 0.02 * float(j)));
+        const float e = abs(metres(uintBitsToFloat(snap.px[base + uint(y) * RW + uint(x)].y)) / zp - 1.0);
+        if (e < be)
+        {
+            be = e;
+            best = y;
+        }
+    }
+    return best;
+}
 void main()
 {
     /* phase 2: the UI masks' self-check (half_ 2, one group of 64; first 32 invocations do the work, 128 points each). */
@@ -924,6 +952,76 @@ void main()
     }
     if (gl_GlobalInvocationID.x != 0u || gl_GlobalInvocationID.y != 0u)
         return;
+    /* #230 (TEST 5V, 2026-12-08): is the player travelling over the ground? r18's shadow hold (pass 6) is for a shadow
+     * that moves over the surface it lies on - the chase camera's car at speed, its shadow not in the motion buffer.
+     * On foot nothing does that, and the same tests fired around the character (she stays put on the screen while
+     * the scene turns behind her): her outline came out doubled (idarius, #230; noshadowhold cleared it). The cue,
+     * once a block: ten pairs of points, each the same distance left and right of the frame's middle, in the row
+     * where the world is as far away as the player (drive_row: the ground beside her feet or the car's wheels, or a
+     * wall there). Travel along the view moves the two points of a pair apart or together: T = their vectors'
+     * difference x depth / their distance on the screen, whatever the field of view. Travel across the view moves
+     * both the same way against her own vector (depth / the focal length, taken as 0.6 of the width). A camera that
+     * turns around her - also at the stick's full speed, where the world 1 m beside her passes at 0.1 m a frame -
+     * moves the two points of a pair against each other in depth only, which cancels (the first try, single points
+     * by their own flow, read that as travel). Half of the pairs at DRIVE_ON or more in three blocks in a row -> the
+     * hold is on for the next DRIVE_HOLD blocks. The resolves take tags.tag[DRIVE_TAG]: the block (24 bits), the run
+     * of blocks with travel (2 bits), the latch (6 bits); a block without this pass (the HUD rules off) keeps the
+     * hold on, as before. /data/ps5-fg/switches/holdalways (bit 23) keeps it on everywhere. */
+    {
+        const uint was = tags.tag[DRIVE_TAG];
+        const bool cont = (was >> 8) == ((pc.seq - 1u) & 0xffffffu);
+        uint latch = cont ? was & 63u : 0u, run = cont ? (was >> 6) & 3u : 0u;
+        latch = latch > 0u ? latch - 1u : 0u;
+        uint nv = 0u, n08 = 0u, n16 = 0u, n24 = 0u, n40 = 0u;
+        float zp = 0.0;
+        if (tags.tag[slot_of(pc.seq)] == pc.seq)
+        {
+            const uint base = slot_of(pc.seq) * RN;
+            const uint prow = base + uint(float(pc.rh) * 0.62) * RW;
+            uint pi = prow + uint(float(pc.rw) * 0.44);
+            float pd = -1.0;
+            for (int j = 0; j < 5; ++j) /* the player: as the Guard and r18's rounds 5 / 6 find her */
+            {
+                const uint i = prow + uint(float(pc.rw) * (0.44 + 0.03 * float(j)));
+                const float d = uintBitsToFloat(snap.px[i].y);
+                if (d > pd)
+                {
+                    pd = d;
+                    pi = i;
+                }
+            }
+            const vec2 mp = unpackHalf2x16(snap.px[pi].x); /* (render px, as the points') */
+            const float lim = float(pc.rw) * float(pc.rw); /* longer: the sky's marker */
+            zp = metres(pd);
+            for (int k = 0; pd > 0.0 && dot(mp, mp) < lim && k < 10; ++k)
+            {
+                const int du = int(float(pc.rw) * (0.09 + 0.02 * float(k)));
+                const int xl = int(pc.rw) / 2 - du, xr = int(pc.rw) / 2 + du;
+                const int yl = drive_row(base, xl, zp), yr = drive_row(base, xr, zp);
+                if (yl < 0 || yr < 0)
+                    continue;
+                const uvec2 sl = snap.px[base + uint(yl) * RW + uint(xl)], sr = snap.px[base + uint(yr) * RW + uint(xr)];
+                const vec2 ml = unpackHalf2x16(sl.x), mr = unpackHalf2x16(sr.x);
+                if (dot(ml, ml) >= lim || dot(mr, mr) >= lim)
+                    continue;
+                const float z = 0.5 * (metres(uintBitsToFloat(sl.y)) + metres(uintBitsToFloat(sr.y)));
+                const float along = abs(mr.x - ml.x) * z / (2.0 * float(du));
+                const float across = abs(0.5 * (mr.x + ml.x) - mp.x) * z / (0.6 * float(pc.rw));
+                const float T = length(vec2(along, across));
+                nv++;
+                n08 += T >= 0.08 ? 1u : 0u;
+                n16 += T >= 0.16 ? 1u : 0u;
+                n24 += T >= DRIVE_ON ? 1u : 0u;
+                n40 += T >= 0.40 ? 1u : 0u;
+            }
+            run = nv >= 3u && 2u * n24 >= nv ? min(run + 1u, 3u) : 0u;
+            if (run >= 3u)
+                latch = DRIVE_HOLD;
+        }
+        tags.tag[DRIVE_TAG] = ((pc.seq & 0xffffffu) << 8) | (run << 6) | latch;
+        tags.tag[DRIVE_TAG + 1u] = nv | (n08 << 8) | (n16 << 16) | (n24 << 24);
+        tags.tag[DRIVE_TAG + 2u] = n40 | (uint(clamp(zp * 100.0, 0.0, 65535.0)) << 8);
+    }
     /* 2026-12-01: the hold counters (tags.tag[15], 6 bits per element) from the last block's votes, before they go.
      * Gate latching on actual center-screen motion so standing still over textured scenery never latches empty boxes. */
     {
@@ -1246,7 +1344,15 @@ void main()
      * is drawn: the top 300 rows (bars, compass, money) and the minimap's corner with its rim. With them there, still
      * HUD pixels came out wrong - automatic pan test, 11.60, 152-200 px/frame, three sets each: 1009-2523 wrong still
      * pixels at the minimap with the rules, 50-76 without; and a vehicle is not up there. */
-    const bool nearhud = p.y < 300 || (p.x < 850 && p.y > 1600);
+    const bool nearhudBox = p.y < 300 || (p.x < 850 && p.y > 1600);
+    /* TEST 5Y (owner's car at 150-223 km/h, PSSR 35 %, MOTION, fast-drive captures 2026-12-09: in both generated frames a box
+     * beside the minimap, its right edge exactly at x = 850 - the exit band's off-screen rule, the motion check and the
+     * seam work ran right of it and not inside it, so the band there kept the old seam). With the exact UI masks the
+     * UI pixels are the nearer real frame's whatever these rules do (rule 19, after them; the band's seam work only
+     * touches plain blends), so then the corner and the top rows are no longer skipped. Without the masks (the
+     * hand-made HUD rules) the skip stays as r9 measured it. /data/ps5-fg/switches/nearhudskip (bit 28) skips them
+     * again with the masks. */
+    const bool nearhud = nearhudBox && (!exact || (pc.hud_mask & 268435456u) != 0u);
     /* cost switches (mvfg.inc). Bit 7, "floor": the two warped samples blended and nothing else - what the pass costs
      * at the least. Bit 8: no depth / motion visibility test on A. */
     const uint stage = pc.hud_mask & 384u; /* 128: stop here; 256: after the weights; 384: before the HUD boxes */
@@ -1552,6 +1658,11 @@ void main()
      * it is for: the player's car barely moves on the screen while the road under it moves fast, and a bumper pixel
      * that took the road's motion drew road on the bumper or bumper on the road. Not near the HUD (its own rules). */
     bool tReject = false;
+    /* #230 (TEST 5V): r18 and its rounds only while pass 7's cue has the player travelling over the ground (its latch,
+     * for this block); no cue for this block (the HUD rules off: pass 7 did not run) or holdalways (bit 23): as before */
+    const uint dcue = tags.tag[DRIVE_TAG];
+    const bool holdWanted = (pc.hud_mask & 131072u) == 0u &&
+                            ((pc.hud_mask & 8388608u) != 0u || (dcue >> 8) != (pc.seq & 0xffffffu) || (dcue & 63u) != 0u);
     /* r18 rounds 5/6: the player's car - the nearest of the five points the Guard uses (62 % of the height): its depth
      * and its own vector (round 5: the held shadow follows it; round 6: only near it) */
     const uint crow = slot_of(pc.seq) * RN + uint(float(pc.rh) * 0.62) * RW;
@@ -1581,14 +1692,14 @@ void main()
      * the car's box 2.6 -> 2.2; four older driving sets unchanged (5.69 -> 5.68). /data/ps5-fg/switches/noshadowhold
      * (bit 17) leaves it out; notemporal (bit 20) leaves out r17's two-sample test. */
     const bool r17on = (pc.hud_mask & 1048576u) == 0u && visA && visB; /* bit 20 (16 is TEST 5J's shadow edge) */
-    const bool holdOn = (pc.hud_mask & 131072u) == 0u; /* r18 and its rounds (noshadowhold) */
+    const bool holdOn = holdWanted; /* r18 and its rounds (noshadowhold; #230: only while the player travels) */
     const bool r18on = holdOn && visA != visB;
     /* car-edges (the minimap "getting messed up" at speed; owner's video 20261206_192109, 26.05-26.12 s, 30.0 s, 45.0 s:
      * in the generated frames a dark box beside the minimap, its edge at x = 850): the shadow work skipped nearhud's whole corner (x < 850, y > 1600), so where it held road in the
      * bottom band the hold stopped on that straight line. Now it skips the minimap panel itself and 40 px around it
      * (its rounded outline, under the panel's own rim) and the top 300 rows; the UI masks / alpha mark hold the UI
      * after it anyway. /data/ps5-fg/switches/nominimapring (bit 27) puts nearhud's corner back. */
-    const bool hudNearH = (pc.hud_mask & 134217728u) != 0u ? nearhud : (p.y < 300 || on_minimap(c, 40.0));
+    const bool hudNearH = (pc.hud_mask & 134217728u) != 0u ? nearhudBox : (p.y < 300 || on_minimap(c, 40.0));
     if ((r17on || r18on || (holdOn && visA && visB)) && !hudBoth && !rejA && !rejB && !hudNearH && length(m) > 2.0)
     {
         const vec4 pa = fetch(frameA, p), pb = fetch(frameB, p);
@@ -1674,7 +1785,7 @@ void main()
     /* the HUD: the same at the same place in A and B while the scene moves under it -> keep it in place */
     const vec4 a0 = fetch(frameA, p), b0 = fetch(frameB, p);
     const vec4 nr = pc.t < 0.5 ? a0 : b0; /* the nearer real frame at this pixel (once, not at every use) */
-    const bool tHeld = tReject && (pc.hud_mask & 131072u) == 0u; /* held by r17 / r18 with r18's rounds on */
+    const bool tHeld = tReject && holdWanted; /* held by r17 / r18 with r18's rounds on */
     if (hudBoth || tReject)
         { o = nr; rule = 1u; } /* both samples were HUD (the world here is unknown), or r17: the motion is not this pixel's */
     /* r18 round 5: a held pixel (the car's shadow) is taken from the nearer real frame where the player's car puts it

@@ -21,6 +21,7 @@ static const char *const FG_CLEANUP_NAMES[] = {
     "nohudextra", "nolivestep", "nouimotion", "nouiover", "noshadowedge",
     "noshadowhold", "nostillmean", "motion-nofillfix", "notemporal", /* bsk193's shadow merge (PR #1) */
     "nominimapring", /* bsk193's car-edges */
+    "holdalways", "drivelog", "shot", /* TEST 5V (#230): the shadow hold's travel cue */
     "fsr3-dbg", /* FSR3's generated pixels tinted by the branch that made them */
     "fsr3-noof", "fsr3-allbarriers", "fsr3-shadowmove", "lsfg-rawcheck",
     "fsr3-noshadowhold", "fsr3-nocarrelight", "fsr3-nocarroad", "fsr3-nohudpanels", /* TEST 5S (PR #145) A/B */

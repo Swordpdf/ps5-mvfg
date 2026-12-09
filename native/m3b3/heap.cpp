@@ -56,6 +56,8 @@ extern "C" void lsfg_heap_init(void *(*m)(size_t), void (*f)(void *), void *(*c)
 struct chunk { uint8_t *base; size_t size; size_t used; };
 static chunk g_chunks[LSFG_MAX_CHUNKS];
 static int g_nchunks = 0;
+static int g_kernel_chunks = 0;              /* of them, from the kernel (not the pool's tail) */
+static int g_kernel_cap = LSFG_MAX_CHUNKS;   /* test aid: /data/ps5-fg/switches/heap-onechunk = 1 (lsfg_heap_probe) */
 
 /* every direct block handed out: ptr, the size asked for (realloc copies that much), its capacity
  * (what it can be reused for) and whether it is free for reuse. A block must ALWAYS be recorded here:
@@ -168,7 +170,7 @@ static void *direct_alloc_locked(size_t size, size_t align)
             return record_new(p, size);
         }
     }
-    if (g_nchunks >= LSFG_MAX_CHUNKS)
+    if (g_nchunks >= LSFG_MAX_CHUNKS || g_kernel_chunks >= g_kernel_cap)
         return nullptr;
     size_t need = (size > LSFG_CHUNK) ? size : LSFG_CHUNK;
     need = (need + LSFG_PAGE - 1) & ~(LSFG_PAGE - 1);
@@ -183,6 +185,7 @@ static void *direct_alloc_locked(size_t size, size_t align)
     if (g_kernel_map_rc != 0 || !addr)
         return nullptr;
     chunk *ch = &g_chunks[g_nchunks++];
+    g_kernel_chunks++;
     ch->base = (uint8_t *)addr;
     ch->size = need;
     ch->used = 0;
@@ -349,12 +352,19 @@ extern "C" void lsfg_heap_stats(int *tries, int *chunks, int32_t *alloc_rc, int3
  * stack (ps5vk_pipeline.c's last fallback, whose handler catches no stack overflow). Deep enough for LSFG's and
  * MOTION's shaders; FSR3's largest resolve took the game down inside the compiler. module_start probes for a kernel
  * chunk before it hands the device-memory pool to the driver, and on a no gives the heap the pool's last 64 MiB
- * (CPU-cached type 12, CPU read/write) - the compile stacks then come from here, freed and reused per compile. */
-extern "C" bool lsfg_heap_probe(void)
+ * (CPU-cached type 12, CPU read/write) - the compile stacks then come from here, freed and reused per compile.
+ * 2026-12-07 (a tester's PS5 Pro 10.01 on a backport, TEST 5T): the kernel gave the heap ONE chunk and refused every
+ * other (tries 77, rc 0x80020023). The 32 MiB compile stack and FSR3's pipelines (since TEST 5S one block of 7.6 MB)
+ * did not both fit, the game's heap refused the rest and Mesa did not check: the game closed ~30 s in, at FSR3's
+ * build. So module_start asks for TWO chunks now (want), and with fewer the pool's last 64 MiB joins as before - a
+ * console the kernel gives two (our Pro: two by the end of LSFG's build anyway) is as it was. kernel_cap > 0 caps the
+ * kernel's chunks for good (a test aid: heap-onechunk = 1 plays the tester's console). Returns the chunks held. */
+extern "C" int lsfg_heap_probe(int want, int kernel_cap)
 {
     heap_lock();
-    bool ok = g_nchunks > 0;
-    if (!ok && g_nchunks < LSFG_MAX_CHUNKS) {
+    if (kernel_cap > 0)
+        g_kernel_cap = kernel_cap;
+    while (g_nchunks < want && g_nchunks < LSFG_MAX_CHUNKS && g_kernel_chunks < g_kernel_cap) {
         int64_t phys = -1;
         g_kernel_tries++;
         g_kernel_alloc_rc = sceKernelAllocateDirectMemory(0, sceKernelGetDirectMemorySize(), LSFG_CHUNK, LSFG_PAGE,
@@ -362,16 +372,17 @@ extern "C" bool lsfg_heap_probe(void)
         void *addr = nullptr;
         if (g_kernel_alloc_rc == 0)
             g_kernel_map_rc = sceKernelMapDirectMemory(&addr, LSFG_CHUNK, LSFG_DIRECT_PROT, 0, phys, LSFG_PAGE);
-        if (g_kernel_alloc_rc == 0 && g_kernel_map_rc == 0 && addr) {
-            chunk *ch = &g_chunks[g_nchunks++];
-            ch->base = (uint8_t *)addr;
-            ch->size = LSFG_CHUNK;
-            ch->used = 0;
-            ok = true;
-        }
+        if (g_kernel_alloc_rc != 0 || g_kernel_map_rc != 0 || !addr)
+            break;
+        chunk *ch = &g_chunks[g_nchunks++];
+        g_kernel_chunks++;
+        ch->base = (uint8_t *)addr;
+        ch->size = LSFG_CHUNK;
+        ch->used = 0;
     }
+    const int n = g_nchunks;
     heap_unlock();
-    return ok;
+    return n;
 }
 extern "C" void lsfg_heap_add_chunk(void *base, size_t size)
 {
