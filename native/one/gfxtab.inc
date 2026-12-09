@@ -162,7 +162,9 @@ static void gt_apply(pid_t pid, uintptr_t base) {
         return;
     }
     if (dva && up_write(pid, base + GX_SITE, thook, sizeof(thook)) != 0) {
-        const int back = up_write(pid, base + GX_SITE, GX_SITE_ORIG, sizeof(GX_SITE_ORIG)) == 0;
+        int back = up_write(pid, base + GX_SITE, GX_SITE_ORIG, sizeof(GX_SITE_ORIG)) == 0;
+        if (back) /* nothing points at the text now: clear it, as the code's failure above does */
+            back = gt_write(pid, base + dva, zero, dlen) == 0;
         out("game patches: Graphics settings tab: FAILED to write the text lookup's jump%s\n",
             back ? " (put back as it was) - no names" : ", and putting it back FAILED - close the game");
         if (!back)

@@ -969,9 +969,14 @@ void main()
      * hold on, as before. /data/ps5-fg/switches/holdalways (bit 23) keeps it on everywhere. */
     {
         const uint was = tags.tag[DRIVE_TAG];
-        const bool cont = (was >> 8) == ((pc.seq - 1u) & 0xffffffu);
-        uint latch = cont ? was & 63u : 0u, run = cont ? (was >> 6) & 3u : 0u;
-        latch = latch > 0u ? latch - 1u : 0u;
+        /* blocks since the last cue: a block without this pass (a late or skipped block, a cut or a menu frame in the
+         * early timing, a render size change) used to drop the latch to 0, so after one missing block while driving
+         * the hold was off until three blocks in a row saw travel again. The latch now counts down by the gap; the
+         * run still needs blocks in a row. 0xffffffff: no cue yet. */
+        const uint gap = was == 0xffffffffu ? 0u : ((pc.seq & 0xffffffu) - (was >> 8)) & 0xffffffu;
+        const bool cont = gap == 1u;
+        uint latch = gap >= 1u && gap <= 63u ? was & 63u : 0u, run = cont ? (was >> 6) & 3u : 0u;
+        latch = latch > gap ? latch - gap : 0u;
         uint nv = 0u, n08 = 0u, n16 = 0u, n24 = 0u, n40 = 0u;
         float zp = 0.0;
         if (tags.tag[slot_of(pc.seq)] == pc.seq)
