@@ -103,6 +103,10 @@ static uint64_t g_fg_guard_blocks = 0;
  * the real frames' cross-fade instead of LSFG's guess (warped text over a moving world). On by default;
  * /data/ps5-fg/switches/nouikeep turns it off (live, for A/B). */
 static volatile bool g_fg_uikeep_on = true;
+/* the Guard's A-agrees rule (mvfg.comp pass 8 and pass 9's her_part, pc.stale bit 4): B's pixel goes in only where
+ * frame A, along the same vector, shows the same colour. On unless /data/ps5-fg/switches/noguardagree (live, for A/B). */
+static volatile bool g_fg_agree_on = true;
+#define FG_STALE_NOAGREE 16u
 static uint64_t g_fg_uikeep_blocks = 0;
 /* the hybrid (FSR3's picture with LSFG's UI pixels) is gone (owner, 2026-12-03): the exact UI masks keep every
  * generator's UI; mvfg.comp pass 9 is the LSFG Guard (#153) now */
@@ -1535,6 +1539,16 @@ static void mvfg_poll(void)
                  edge ? "on, TEST 5J (MOTION and FSR3: the road moves under a still shadow's edge; /data/ps5-fg/switches/noshadowedge = off)"
                       : "off: the old hold (/data/ps5-fg/switches/noshadowedge)");
         }
+        const bool agree = !sw_on("/data/ps5-fg/switches/noguardagree");
+        static bool ag_logged = false;
+        if (agree != g_fg_agree_on || !ag_logged)
+        {
+            g_fg_agree_on = agree;
+            ag_logged = true;
+            flog("/data/ps5-fg/logs/ps5-worker.txt", "live: Guard A-agrees %s\n",
+                 agree ? "on (MOTION and LSFG: B's pixel only where frame A, along the same vector, has the same colour)"
+                       : "off (/data/ps5-fg/switches/noguardagree)");
+        }
         const bool uikeep = !sw_on("/data/ps5-fg/switches/nouikeep");
         static bool uk_logged = false;
         if (uikeep != g_fg_uikeep_on || !uk_logged)
@@ -1935,6 +1949,7 @@ static void guard_dispatch(VkCommandBuffer cmd, fg_push pc, uint32_t r, uint32_t
     if (!g_fg_guard_on || (g_fg_hdr && !hdr_ok) || gens < 1 || gens > 2)
         return;
     const uint32_t tgt = target & 1u;
+    pc.stale = (pc.stale & ~FG_STALE_NOAGREE) | (g_fg_agree_on ? 0u : FG_STALE_NOAGREE); /* passes 8 and 9 read it */
     pc.half_ = 0;
     fg_dispatch(cmd, gpass, g_fg_set_resolve[r][0][tgt], pc, 1, 1);
     if (!FG_PROF(2))
