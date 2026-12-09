@@ -1342,7 +1342,10 @@ static void poll_live_switches(void)
          * is there at the start counts as seen. */
         static bool shot_seen = true;
         const bool shot = sw_on("/data/ps5-fg/switches/shot");
-        if (shot && !shot_seen && g_cal_allocator != VK_NULL_HANDLE &&
+        /* a capture set still being written (the writer thread numbers its files with g_capture_index): the shot
+         * waits for the next poll instead of resetting the index and the index file under it */
+        const bool cap_busy = __atomic_load_n(&g_cap_write_req, __ATOMIC_ACQUIRE);
+        if (shot && !shot_seen && !cap_busy && g_cal_allocator != VK_NULL_HANDLE &&
             __atomic_load_n(&g_ui_real_left, __ATOMIC_ACQUIRE) <= 0 && __atomic_load_n(&g_capture_left, __ATOMIC_ACQUIRE) <= 0)
         {
             g_capture_index = 0;
@@ -1353,7 +1356,8 @@ static void poll_live_switches(void)
             flog("/data/ps5-fg/logs/ps5-worker.txt", "%s",
                  "live: shot - the next real frame goes to /data/ps5-fg/captures (/data/ps5-fg/switches/shot)\n");
         }
-        shot_seen = shot;
+        if (!(shot && !shot_seen && cap_busy))
+            shot_seen = shot;
     }
     {
         const bool ring = !sw_on("/data/ps5-fg/switches/onecmd");
