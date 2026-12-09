@@ -5,7 +5,8 @@ Fetches /data/ps5-fg/captures/ps5-cal-index.txt and the files it lists - per slo
 seq_i):
   ps5-cal-mv-i-seq.bin     W x H x (uint32 half2 motion, uint32 float depth), exact; W x H = the index's "size WxH"
                            (the render size; 2560x1440 for captures without it)
-  ps5-cal-frame-i-seq.raw  frame seq_i as shown, 3840x2176 in 64KB_R_X tiles: RGBA8, or 2:10:10:10 PQ words where the
+  ps5-cal-frame-i-seq.raw  frame seq_i as shown, 3840x2176 in 64KB_R_X tiles (or, where 4K frames did not fit, 1920x1080
+                           linear, each pixel a 2x2 mean: 8294400 bytes, upscaled 2x here): RGBA8, or 2:10:10:10 PQ words where the
                            index says "hdr 1" (unpacked as 10-bit / 4, so 0-255 like SDR)
 into native/m3b3/runs/calib-<stamp>/ (kept: phase 2's prototype works on them), then tests, by backward-warping the
 previous final frame onto the next one with the vectors (F_cur(p) ~ F_prev(p + s * m(p / S)), S = 3840 / W):
@@ -102,7 +103,10 @@ INDEX = ((ys >> 7)[:, None] * (W4 // 128) * 65536 + (xs >> 7)[None, :] * 65536 +
 frames, mvs, depths = {}, {}, {}
 for s in slots:
     raw = open(os.path.join(out, f"ps5-cal-frame-{s['i']}-{s['seq']}.raw"), "rb").read()
-    words = np.frombuffer(raw, dtype=np.uint32)[INDEX]
+    if len(raw) == 1920 * 1080 * 4:  # car-edges r4: no room for 4K frames - 1920x1080 linear, 2x2 means (upscaled here)
+        words = np.frombuffer(raw, dtype=np.uint32).reshape(1080, 1920).repeat(2, 0).repeat(2, 1)
+    else:
+        words = np.frombuffer(raw, dtype=np.uint32)[INDEX]
     if s["hdr"]:  # 2:10:10:10 PQ: r bits 0..9, g 10..19, b 20..29 (fi_resolve.comp decode_px), / 4 -> 0..255
         img = np.stack([(words >> sh) & 1023 for sh in (0, 10, 20)], axis=-1)
         img = np.clip(np.rint(img / 4.0), 0, 255).astype(np.uint8)

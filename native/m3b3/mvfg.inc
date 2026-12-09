@@ -62,6 +62,8 @@
                        * UI motion's on main */
 #define FG_TAG_STATS 227 /* TEST 5S (PR #145): pass 7's sixth grid, the vehicle stats panel's votes (FSR3 only); cleared by
                           * pass 7 half 0 with 4..8; read by fi_resolve.comp */
+#define FG_TAG_DRIVE 228 /* TEST 5V (#230): pass 7's travel cue - 228 the block and the latch r18's shadow hold reads,
+                          * 229 / 230 that block's counts (mvfg.comp DRIVE_TAG) */
 
 struct fg_push
 {
@@ -230,10 +232,20 @@ static volatile bool g_fg_no_bandgain = false;
 /* /data/ps5-fg/switches/nominimapring: r17/r18 skip nearhud's whole bottom-left corner again (x < 850, y > 1600), not only the
  * minimap panel and 40 px around it (car-edges: a box beside the minimap at speed; mvfg.comp, hud_mask bit 27) */
 static volatile bool g_fg_no_minimapring = false;
+/* /data/ps5-fg/switches/nearhudskip: with the exact UI masks, the exit band's off-screen rule, the motion check and the
+ * band's seam work skip nearhud's corner (x < 850, y > 1600) and the top 300 rows again, as before TEST 5Y (a box beside
+ * the minimap at speed, its edge at x = 850; mvfg.comp, hud_mask bit 28) */
+static volatile bool g_fg_nearhud_skip = false;
 /* /data/ps5-fg/switches/noshadowhold: without r18, the same check where one sample alone is visible (the chase camera's
  * shadow under the bumper; mvfg.comp, hud_mask bit 17) - its round 2 (the 4-tap means, the UI-over rule left out where
  * r17 / r18 held the pixel) included */
 static volatile bool g_fg_no_shadowhold = false;
+/* TEST 5V (#230): r18's shadow hold runs only while pass 7's cue has the player travelling over the ground (a car at
+ * speed), not on foot, where it doubled the character's outline. /data/ps5-fg/switches/holdalways (hud_mask bit 23, live)
+ * keeps it on everywhere, as up to TEST 5U; /data/ps5-fg/switches/drivelog (live) writes the cue's counts to the worker
+ * log every 60 blocks (a /data write on the present thread: for measuring only). */
+static volatile bool g_fg_hold_always = false;
+static volatile bool g_fg_drive_log = false;
 /* /data/ps5-fg/switches/nostillmean: no still-pixel mean and no r5 unwarped blend where the UI is known (bumper-holes r4:
  * tearing and ghosting on the road at speed, at some softness; an option until judged on the console - r5 made it off by
  * default; mvfg.comp, hud_mask bit 18) */
@@ -291,6 +303,67 @@ static inline VkDescriptorSet fg_resolve_set(uint32_t r, uint32_t g, uint32_t t)
 static VkImageView g_fg_dil = VK_NULL_HANDLE;
 static VkImageView g_fg_lvl[2][FG_LEVELS + 1] = {};
 static uint32_t g_fg_lvl_w[FG_LEVELS + 1], g_fg_lvl_h[FG_LEVELS + 1];
+/* car-edges r6 (owner 2026-12-07: less memory): the ring - snapshot slots, keys, the dilated motion and the pyramid's
+ * level 0 - sized for the render found at bring-up, not for the largest one (2560x1440: ~226 MB; at 1344x756 ~77 MB).
+ * The shaders declare the size as specialization constants 0 / 1 (mvfg.comp RW / RH, fi_mv_prep.comp SRW / SRH) with
+ * 2560x1440 as their default; fg_spv_sized writes the ring's size over those defaults in a copy of the module, so the
+ * size is in the SPIR-V itself and no VkSpecializationInfo is needed. At the full size the modules go in unchanged (the
+ * same pipelines as before). A larger render later is refused by fg_render_size (logged: real frames until the game
+ * is restarted). /data/ps5-fg/switches/fullring at bring-up keeps the full size. Levels 1..9 keep their sizes: FSR3
+ * uses level 1 as its 1280x720 image. */
+static uint32_t g_fg_cap_w = FG_RW, g_fg_cap_h = FG_RH;
+static VkDeviceSize g_fg_snap_bytes = (VkDeviceSize)FG_RW * FG_RH * 8u * 3u, g_fg_keys_bytes = (VkDeviceSize)FG_RW * FG_RH * 4u * 2u;
+/* r6-spv-begin (tests: _scratch/r6-off/spv_proof.sh compiles this on the host)
+ * a module with the default values of its specialization constants 0 and 1 set to w and h: src itself when there is
+ * nothing to change (w x h = 2560x1440, or a module without them - spirv-opt drops one no code uses), else *copy
+ * (malloc'd: the caller frees it after vkCreateShaderModule). nullptr: a malformed module, or one whose SpecId 0 / 1 is
+ * not a 32-bit OpSpecConstant - not built at this size. */
+static const uint32_t *fg_spv_sized(const uint32_t *src, uint32_t words, uint32_t w, uint32_t h, uint32_t **copy)
+{
+    *copy = nullptr;
+    if (w == 2560u && h == 1440u)
+        return src;
+    if (words < 5u || src[0] != 0x07230203u)
+        return nullptr;
+    uint32_t id[2] = {0u, 0u}, set[2] = {0u, 0u};
+    for (int scan = 0; scan < 2; scan++)
+    {
+        for (uint32_t i = 5u; i < words;)
+        {
+            const uint32_t op = src[i] & 0xffffu, n = src[i] >> 16;
+            if (n == 0u || n > words - i)
+                return nullptr;
+            if (scan == 0 && op == 71u /* OpDecorate */ && n == 4u && src[i + 2] == 1u /* SpecId */ && src[i + 3] < 2u)
+                id[src[i + 3]] = src[i + 1];
+            else if (scan == 1 && op == 50u /* OpSpecConstant */)
+                for (int k = 0; k < 2; k++)
+                    if (id[k] && src[i + 2] == id[k])
+                    {
+                        if (n != 4u)
+                            return nullptr; /* not a 32-bit value */
+                        if (!*copy)
+                        {
+                            *copy = (uint32_t *)malloc((size_t)words * 4u);
+                            if (!*copy)
+                                return nullptr;
+                            memcpy(*copy, src, (size_t)words * 4u);
+                        }
+                        (*copy)[i + 3] = k == 0 ? w : h;
+                        set[k]++;
+                    }
+            i += n;
+        }
+    }
+    for (int k = 0; k < 2; k++)
+        if ((id[k] != 0u) != (set[k] == 1u))
+        {
+            free(*copy);
+            *copy = nullptr;
+            return nullptr;
+        }
+    return *copy ? *copy : src;
+}
+/* r6-spv-end */
 /* g_fg_tags (16 words, shared by MOTION / LSFG's Guard, FSR3 and post_rcas). MOTION's passes 0 / 8 (also run for
  * LSFG's Guard, lsfg_guard_record) and FSR3's passes never run in the same frame: lsfg_guard_record is skipped while
  * FSR3 is on (loop_label_inline.inc), so tags 11 and 13 below have one writer at a time.
@@ -486,9 +559,12 @@ static bool fg_pass(VkDevice device, int pass, const VkDescriptorType *types, ui
         return false;
     VkShaderModuleCreateInfo smi = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
     smi.codeSize = g_mvfg_spv_words[pass] * 4;
-    smi.pCode = g_mvfg_spv[pass];
+    uint32_t *sized = nullptr; /* car-edges r6: the ring's size in the module (fg_spv_sized) */
+    smi.pCode = fg_spv_sized(g_mvfg_spv[pass], g_mvfg_spv_words[pass], g_fg_cap_w, g_fg_cap_h, &sized);
     VkShaderModule module = VK_NULL_HANDLE;
-    if (vkCreateShaderModule(device, &smi, nullptr, &module) != VK_SUCCESS)
+    const bool made = smi.pCode && vkCreateShaderModule(device, &smi, nullptr, &module) == VK_SUCCESS;
+    free(sized);
+    if (!made)
         return false;
     VkComputePipelineCreateInfo ci = {VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
     ci.stage.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
@@ -585,6 +661,49 @@ static void mvfg_init(VkDevice device, VmaAllocator allocator)
     const VkDescriptorType t0[] = {SI, SI, SB, SB}, t1[] = {SB, ST, SB, ST, ST}, t2[] = {ST, SB}, t3[] = {ST, SB, ST, ST},
                            t4[] = {ST, ST}, t6[] = {CS, CS, ST, SB, SB, SB, ST, SB}, t8[] = {ST, SB, SB, SB},
                            t11[] = {SI, SB, SB}, t12[] = {SB, SB, SB}, t13[] = {SB, SI, SB};
+    /* car-edges r6: the ring's size - the render the game has now (its motion texture's descriptor), logged so that each
+     * mode's size is known (PSSR 35 % = 1344x756; TAA: see the log). Outside 256x144..2560x1440, not seen yet, or
+     * /data/ps5-fg/switches/fullring: 2560x1440 as before.
+     * Only with PSSR hooked, where the render is fixed for the launch (the menu's Upscaler row is "next launch" there).
+     * With the game's own upscaler the Render row changes it live, up to the launch render, and the pick kept from the
+     * last session (Keep after restart, the Pro's GAME TAA mode) is applied by the worker's ul_poll around this very
+     * moment: a ring sized for a 720p render found here would refuse a later 1080p / 1440p pick until the game is
+     * restarted. So without PSSR the ring keeps the full size, as up to TEST 5V (that is every base PS5 too). */
+    {
+        uint32_t words[3][8], w = 0, h = 0;
+        uint64_t in[22];
+        /* mvview's hook went in just before this: the game's next upscaler call (a frame or two) gives the size; up to
+         * 2 s for it (a paused game may not call it), then the full size */
+        bool seen = mv_snapshot(words, in);
+        for (int i = 0; !seen && i < 200; i++)
+        {
+            usleep(10000);
+            seen = mv_snapshot(words, in);
+        }
+        if (seen)
+            mv_desc_size(words[0][1], words[0][2], &w, &h);
+        const bool full = sw_on("/data/ps5-fg/switches/fullring");
+        /* (w x h >= 2 x 65536: the Guard's second mask, at keys word 65536 (mvfg.comp GUARD_K1), stays below its records
+         * at word RN, as at 2560x1440) */
+        if (!full && g_mv_pssr && seen && w >= 256u && w <= FG_RW && h >= 144u && h <= FG_RH && w * h >= 131072u)
+        {
+            g_fg_cap_w = (w + 7u) & ~7u; /* the Guard's masks: RW / 8 blocks a row (mvfg.comp GUARD_BW) */
+            g_fg_cap_h = h;
+            /* mvfg.comp knows level 0 by its width (RW): not one of the other levels' widths (1280 at a 720p render) */
+            uint32_t lw = FG_RW;
+            for (int l = 1; l <= FG_LEVELS; l++)
+            {
+                lw = (lw + 1u) / 2u;
+                if (g_fg_cap_w == lw)
+                    g_fg_cap_w += 8u;
+            }
+        }
+        flog(L, "mvfg: render size at bring-up %ux%u%s (PSSR %s) -> the ring %ux%u%s\n", w, h, seen ? "" : " (not seen in 2 s)",
+             g_mv_pssr ? "hooked" : "no", g_fg_cap_w, g_fg_cap_h,
+             full ? " (switches/fullring)"
+                  : !g_mv_pssr ? " (the full size: without PSSR the render can change live)"
+                               : g_fg_cap_w == FG_RW && g_fg_cap_h == FG_RH ? " (the full size)" : "");
+    }
     const uint64_t c0 = tsc();
 #if G6_PROF
     lsfg_heap_dump("before MOTION's pipelines");
@@ -599,29 +718,49 @@ static void mvfg_init(VkDevice device, VmaAllocator allocator)
          fg_pass(device, 10, t8, 4) && fg_pass(device, 11, t11, 3) && fg_pass(device, 12, t12, 3) &&
          fg_pass(device, 13, t13, 3);
 #else
-    const bool ok = fg_pass(device, 0, t0, 4) && fg_pass(device, 1, t1, 5) && fg_pass(device, 2, t2, 2) &&
+    bool ok = fg_pass(device, 0, t0, 4) && fg_pass(device, 1, t1, 5) && fg_pass(device, 2, t2, 2) &&
                     fg_pass(device, 3, t3, 4) && fg_pass(device, 4, t4, 2) && fg_pass(device, 5, t4, 2) &&
                     fg_pass(device, 6, t6, 8) && fg_pass(device, 7, t6, 8) && fg_pass(device, 8, t6, 8) &&
                     fg_pass(device, 9, t6, 8) && fg_pass(device, 10, t8, 4) && fg_pass(device, 11, t11, 3) &&
                     fg_pass(device, 12, t12, 3) && fg_pass(device, 13, t13, 3);
+    if (!ok && (g_fg_cap_w != FG_RW || g_fg_cap_h != FG_RH))
+    {
+        /* car-edges r6: the pipelines at the ring's size did not build - the full size, the modules unchanged, as before */
+        flog(L, "mvfg: pipelines for the %ux%u ring FAILED - building them for 2560x1440\n", g_fg_cap_w, g_fg_cap_h);
+        g_fg_cap_w = FG_RW;
+        g_fg_cap_h = FG_RH;
+        ok = fg_pass(device, 0, t0, 4) && fg_pass(device, 1, t1, 5) && fg_pass(device, 2, t2, 2) &&
+             fg_pass(device, 3, t3, 4) && fg_pass(device, 4, t4, 2) && fg_pass(device, 5, t4, 2) &&
+             fg_pass(device, 6, t6, 8) && fg_pass(device, 7, t6, 8) && fg_pass(device, 8, t6, 8) &&
+             fg_pass(device, 9, t6, 8) && fg_pass(device, 10, t8, 4) && fg_pass(device, 11, t11, 3) &&
+             fg_pass(device, 12, t12, 3) && fg_pass(device, 13, t13, 3);
+    }
 #endif
     flog(L, "mvfg: 13 pipelines -> %s (%llu ms)\n", ok ? "ok" : "FAILED", (unsigned long long)(TSC_NS(c0, tsc()) / 1000000ull));
     if (!ok)
         return;
 
-    /* resources (~230 MB from the pool) */
-    const size_t rn = (size_t)FG_RW * FG_RH;
+    /* resources (~230 MB from the pool at 2560x1440; car-edges r6: the ring at g_fg_cap_w x g_fg_cap_h) */
+    const size_t rn = (size_t)g_fg_cap_w * g_fg_cap_h;
     void *tags_mapped = nullptr;
-    g_fg_snap = fg_buffer(allocator, rn * 8u * 3u, false, nullptr);
-    g_fg_keys = fg_buffer(allocator, rn * 4u * 2u, false, nullptr);
+    g_fg_snap_bytes = (VkDeviceSize)rn * 8u * 3u;
+    /* (FSR3 keeps its 1280x720 keys in this buffer too: at least that much) */
+    g_fg_keys_bytes = (VkDeviceSize)(rn * 4u * 2u > 1280u * 720u * 4u * 2u ? rn * 4u * 2u : 1280u * 720u * 4u * 2u);
+    g_fg_snap = fg_buffer(allocator, (size_t)g_fg_snap_bytes, false, nullptr);
+    g_fg_keys = fg_buffer(allocator, (size_t)g_fg_keys_bytes, false, nullptr);
     g_fg_tags = fg_buffer(allocator, FG_TAGS_BYTES, true, &tags_mapped);
     g_fg_masks = fg_buffer(allocator, FG_MASK_BYTES, false, nullptr); /* phase 2: ~6 MB */
-    g_fg_dil = fg_image(device, allocator, FG_RW, FG_RH);
+    g_fg_dil = fg_image(device, allocator, g_fg_cap_w, g_fg_cap_h);
     bool res = g_fg_snap && g_fg_keys && g_fg_tags && tags_mapped && g_fg_dil && g_fg_masks;
     for (int l = 0; l <= FG_LEVELS; l++)
     {
-        g_fg_lvl_w[l] = l == 0 ? FG_RW : (g_fg_lvl_w[l - 1] + 1) / 2;
+        g_fg_lvl_w[l] = l == 0 ? FG_RW : (g_fg_lvl_w[l - 1] + 1) / 2; /* (1..9 as at 2560x1440: FSR3's) */
         g_fg_lvl_h[l] = l == 0 ? FG_RH : (g_fg_lvl_h[l - 1] + 1) / 2;
+    }
+    g_fg_lvl_w[0] = g_fg_cap_w; /* car-edges r6: level 0 at the ring's size (mvfg.comp knows it by its width: RW) */
+    g_fg_lvl_h[0] = g_fg_cap_h;
+    for (int l = 0; l <= FG_LEVELS; l++)
+    {
         for (int h = 0; h < 2; h++)
         {
             g_fg_lvl[h][l] = fg_image(device, allocator, g_fg_lvl_w[l], g_fg_lvl_h[l]);
@@ -650,8 +789,14 @@ static void mvfg_init(VkDevice device, VmaAllocator allocator)
     sci.addressModeU = sci.addressModeV = sci.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
     sci.maxLod = 0.0f;
     res = res && vkCreateSampler(device, &sci, nullptr, &g_fg_sampler) == VK_SUCCESS;
-    flog(L, "mvfg: buffers + images (~%zu MB, UI masks %zu KB) + sampler -> %s\n",
-         (rn * 8u * 3u + rn * 8u + rn * 8u * 3u + rn * 8u) >> 20, (FG_MASK_BYTES) >> 10, res ? "ok" : "FAILED");
+    {
+        size_t lv = 0;
+        for (int l = 0; l <= FG_LEVELS; l++)
+            lv += 2u * (size_t)g_fg_lvl_w[l] * g_fg_lvl_h[l] * 8u;
+        flog(L, "mvfg: buffers + images (ring %ux%u: snapshot %zu + keys %zu + dilated %zu + pyramid %zu = %zu MB, UI masks %zu KB) + sampler -> %s\n",
+             g_fg_cap_w, g_fg_cap_h, (size_t)g_fg_snap_bytes >> 20, (size_t)g_fg_keys_bytes >> 20, (rn * 8u) >> 20, lv >> 20,
+             ((size_t)g_fg_snap_bytes + (size_t)g_fg_keys_bytes + rn * 8u + lv) >> 20, (FG_MASK_BYTES) >> 10, res ? "ok" : "FAILED");
+    }
     if (!res)
         return;
 
@@ -676,7 +821,7 @@ static void mvfg_init(VkDevice device, VmaAllocator allocator)
         VkDescriptorSet s = VK_NULL_HANDLE;
         return vkAllocateDescriptorSets(device, &ai, &s) == VK_SUCCESS ? s : VK_NULL_HANDLE;
     };
-    const VkDeviceSize snap_bytes = rn * 8u * 3u, keys_bytes = rn * 4u * 2u;
+    const VkDeviceSize snap_bytes = g_fg_snap_bytes, keys_bytes = g_fg_keys_bytes; /* car-edges r6: the ring's */
     fg_writer w;
     bool sets = true;
     g_fg_set_snap = alloc_set(0);
@@ -794,8 +939,7 @@ static bool mvfg_post_sets(VkDevice device, VkDescriptorPool pool, const VkImage
     if (!g_fg_ready || !g_backend)
         return false;
     const VkDescriptorType ST = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, CS = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    const size_t rn = (size_t)FG_RW * FG_RH;
-    const VkDeviceSize snap_bytes = rn * 8u * 3u, keys_bytes = rn * 4u * 2u;
+    const VkDeviceSize snap_bytes = g_fg_snap_bytes, keys_bytes = g_fg_keys_bytes; /* car-edges r6: the ring's */
     fg_writer w;
     bool ok = true;
     for (int r = 0; r < 3; r++)
@@ -928,6 +1072,28 @@ static void mvfg_after_chain(uint64_t seq, bool ran)
         return;
     volatile uint32_t *const t = (volatile uint32_t *)g_fg_tags_mapped;
     const char *const L = "/data/ps5-fg/logs/ps5-worker.txt";
+    /* TEST 5V (#230): the travel cue's counts, summed over 60 blocks (drivelog) */
+    if (g_fg_drive_log && ran)
+    {
+        static uint32_t n, sums[5], held, seen, zsum, fresh;
+        ps5vk_flush_cpu_cache(g_fg_tags_mapped, FG_TAGS_BYTES);
+        const uint32_t a = t[FG_TAG_DRIVE], b = t[FG_TAG_DRIVE + 1], c = t[FG_TAG_DRIVE + 2];
+        const uint32_t nv = b & 255u, n24 = b >> 24;
+        sums[0] += nv, sums[1] += (b >> 8) & 255u, sums[2] += (b >> 16) & 255u, sums[3] += n24, sums[4] += c & 255u;
+        fresh += (a >> 8) == ((uint32_t)seq & 0xffffffu);
+        held += (a & 63u) != 0u;
+        seen += nv >= 3u && 2u * n24 >= nv;
+        zsum += c >> 8;
+        if (++n >= 60)
+        {
+            flog(L, "drive cue: block %llu | of 60 blocks: cue fresh %u, travel seen %u, hold on %u | pairs %u, at 0.08 m "
+                    "%u, 0.16 m %u, 0.20 m %u, 0.40 m %u | player at %u cm | hold %s\n",
+                 (unsigned long long)seq, fresh, seen, held, sums[0], sums[1], sums[2], sums[3], sums[4], zsum / 60u,
+                 g_fg_no_shadowhold ? "OFF (noshadowhold)" : g_fg_hold_always ? "everywhere (holdalways)" : "by the cue");
+            n = held = seen = zsum = fresh = 0;
+            memset(sums, 0, sizeof(sums));
+        }
+    }
     /* diagnostics: the first 3 of each reason, with the tags, and a summary every 9600 frames (~80 s at 120 Hz): a
      * /data write can take 100-200 ms (#93), and this is the present thread */
     auto skip = [&](int why) {
@@ -1533,7 +1699,16 @@ static void mvfg_poll(void)
             g_fg_no_seamfeather = sw_on("/data/ps5-fg/switches/noseamfeather");
             g_fg_no_bandgain = sw_on("/data/ps5-fg/switches/nobandgain");
             g_fg_no_minimapring = sw_on("/data/ps5-fg/switches/nominimapring");
+            g_fg_nearhud_skip = sw_on("/data/ps5-fg/switches/nearhudskip");
             g_fg_no_shadowhold = sw_on("/data/ps5-fg/switches/noshadowhold");
+            {
+                const bool x = sw_on("/data/ps5-fg/switches/holdalways");
+                if (x != g_fg_hold_always)
+                    flog("/data/ps5-fg/logs/ps5-worker.txt", "live: MOTION shadow hold %s\n",
+                         x ? "everywhere (/data/ps5-fg/switches/holdalways)" : "only while the player travels (on foot: off)");
+                g_fg_hold_always = x;
+            }
+            g_fg_drive_log = sw_on("/data/ps5-fg/switches/drivelog");
             g_fg_no_still_mean = sw_on("/data/ps5-fg/switches/nostillmean");
             g_fg_blend2 = sw_on("/data/ps5-fg/switches/blend2");
             g_fg_no_fillfix = sw_on("/data/ps5-fg/switches/motion-nofillfix");
@@ -1588,15 +1763,16 @@ static bool fg_render_size(const uint32_t words[3][8], uint32_t *w, uint32_t *h)
         *w = FG_RW;
         *h = FG_RH;
     }
-    const bool ok = *w >= 256u && *w <= FG_RW && *h >= 144u && *h <= FG_RH;
+    const bool ok = *w >= 256u && *w <= g_fg_cap_w && *h >= 144u && *h <= g_fg_cap_h; /* car-edges r6: the ring's size */
     if (*w != g_fg_rw || *h != g_fg_rh)
     {
         g_fg_size_changes++;
         if (ok)
             flog("/data/ps5-fg/logs/ps5-worker.txt", "mvfg: render size %ux%u (motion x %.3f to 4K)\n", *w, *h, (double)FG_OW / *w);
         else
-            flog("/data/ps5-fg/logs/ps5-worker.txt", "mvfg: render size %ux%u is outside 256x144..%ux%u: real frames only\n", *w, *h,
-                 FG_RW, FG_RH);
+            flog("/data/ps5-fg/logs/ps5-worker.txt", "mvfg: render size %ux%u is outside 256x144..%ux%u (the ring, sized at "
+                 "bring-up): real frames only - restart the game to size it again (or mkdir switches/fullring)\n", *w, *h,
+                 g_fg_cap_w, g_fg_cap_h);
         g_fg_rw = *w;
         g_fg_rh = *h;
     }
@@ -2084,7 +2260,9 @@ static bool mvfg_record(VkCommandBuffer cmd, uint64_t seq, uint32_t gens, uint32
                   (g_fg_no_edgetol ? 16777216u : 0u) /* bit 24: no edge tolerance for B's sample (TEST 5Q2) */ |
                   (g_fg_no_seamfeather ? 33554432u : 0u) /* bit 25: the exit band's seam not feathered (TEST 5Q3) */ |
                   (g_fg_no_bandgain ? 67108864u : 0u) /* bit 26: the exit band's brightness not matched (TEST 5Q5) */ |
-                  (g_fg_no_minimapring ? 134217728u : 0u) /* bit 27: r17/r18 skip nearhud's whole corner (23 unused; 24-26: TEST 5Q5) */;
+                  (g_fg_hold_always ? 8388608u : 0u) /* bit 23: r18's hold without the travel cue (TEST 5V, #230) */ |
+                  (g_fg_no_minimapring ? 134217728u : 0u) /* bit 27: r17/r18 skip nearhud's whole corner (24-26: TEST 5Q5) */ |
+                  (g_fg_nearhud_skip ? 268435456u : 0u) /* bit 28: the band / car rules skip nearhud's corner with the exact masks too (5Y) */;
     /* did the game run its upscaler (new motion) since the last block? The early timing's hook answers it instead
      * (fg_hook_flags) and does not run the block of a menu or a cut frame at all (early.inc) */
     if (!g_gen_early)

@@ -138,6 +138,47 @@ int main(void) {
         check_clear(p, CL_KNOWN[k].va, CL_KNOWN[k].len, CL_KNOWN[k].who);
     check_clear(p, 0x8f6b400u, 1152u, "Custom radio's retune cave");
 
+    /* 9. the Graphics settings tab's code (gfxtab.inc, 303 bytes: the tab copy, the label lookup, the title fallback, usual place 0x8f6b9c0), placed after ours */
+    {
+        struct cl_piece gt = {"gfxtab", 0x8f6b9c0u, 303u, 0};
+        memset(area, 0, sizeof(area)); /* a fresh game: its usual place, ours at theirs */
+        pieces(p);
+        CHECK(cl_place(area, 0, extra, 0, p, 3) < 0 && cl_place_one_more(area, 0, extra, 0, p, 3, &gt) &&
+              gt.va == 0x8f6b9c0u && p[0].va == 0x8f6a000u && p[1].va == 0x8f6b000u, "gfxtab: usual places (%#x)", gt.va);
+        /* the owner's Pro: Field of view + the Weather fix written, the PS Patch System file's ranges kept clear -
+         * ours move, the tab's code goes where room is left, clear of everything */
+        static const struct cl_range pro[] = {{0x8f6a270u, 302u}, {0x8f6a400u, 506u}, {0x8f6bfa8u, 80u},  {0x8f692e0u, 156u},
+                                              {0x8f69380u, 126u}, {0x8f69580u, 378u}, {0x8f69700u, 233u}, {0x8f69800u, 893u},
+                                              {0x8f69b80u, 1127u}};
+        const int npro = (int)(sizeof(pro) / sizeof(pro[0]));
+        for (int i = 0; i < 3; i++)
+            fill(pro[i].va, pro[i].len, 0x90);
+        for (int i = 0; i < npro; i++)
+            extra[i] = pro[i];
+        pieces(p);
+        gt.va = 0;
+        const int bad = cl_place(area, 0, extra, npro, p, 3);
+        const int ok = bad < 0 && cl_place_one_more(area, 0, extra, npro, p, 3, &gt);
+        CHECK(ok, "gfxtab on the Pro's layout: placed (bad %d)", bad);
+        CHECK(p[0].va == 0x8f6a640u && p[1].va == 0x8f6b580u && p[2].va == 0x8f69440u,
+              "ours where they are without the tab (%#x %#x %#x)", p[0].va, p[1].va, p[2].va);
+        for (int i = 0; ok && i < npro; i++)
+            CHECK(!overlaps(gt.va, gt.len, pro[i].va - CL_MARGIN, pro[i].len + 2 * CL_MARGIN), "gfxtab at %#x clear of %#x",
+                  gt.va, pro[i].va);
+        for (int k = 0; ok && k < 3; k++)
+            CHECK(!overlaps(gt.va, gt.len, p[k].va - CL_MARGIN, p[k].len + 2 * CL_MARGIN), "gfxtab at %#x clear of %s",
+                  gt.va, p[k].name);
+        printf("gfxtab on the Pro's layout: %#x..%#x\n", gt.va, gt.va + gt.len);
+        /* no room: the tab is left out, ours are placed as before */
+        memset(area, 0, sizeof(area));
+        fill(CL_LO, 0x8f6a000u - 32u - CL_LO, 0x55);
+        fill(0x8f6b000u + THREAD_LEN + 32u, CL_HI - (0x8f6b000u + THREAD_LEN + 32u), 0x55);
+        pieces(p);
+        gt.va = 0;
+        CHECK(cl_place(area, 0, extra, 0, p, 3) < 0 && !cl_place_one_more(area, 0, extra, 0, p, 3, &gt) && gt.va == 0,
+              "gfxtab: no room, ours placed");
+    }
+
     printf("%s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
     return g_fail ? 1 : 0;
 }

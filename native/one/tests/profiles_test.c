@@ -189,7 +189,7 @@ int main(void) {
                                        "nouiover",     "fsr3-dbg",      "fsr3-noof",
                                        "fsr3-allbarriers", "fsr3-shadowmove", "lsfg-rawcheck",
                                        "uimaskdebug",  "capture",       "dcbdump",
-                                       "mv-calib",        "allow-weather-fix", "test-copy",  "noshadowedge", "noshadowhold", "nostillmean", "motion-nofillfix", "notemporal", "nominimapring",
+                                       "mv-calib",        "allow-weather-fix", "test-copy",  "noshadowedge", "noshadowhold", "nostillmean", "motion-nofillfix", "notemporal", "nominimapring", "holdalways", "drivelog", "shot",
                                        "fsr3-noshadowhold", "fsr3-nocarrelight", "fsr3-nocarroad", "fsr3-nohudpanels",
                                        "test-stage3",  "test-cavemove", "profile-s30",
                                        "profile-s27"};
@@ -200,7 +200,7 @@ int main(void) {
                                        "patch-pssr-off", "mvfg",        "rcas-med",
                                        "presets",      "test",          "nouimask",
                                        "noguard",      "ps5-lsfg",             "logs/keep",
-                                       "fsr3-nofillfix"};
+                                       "fsr3-nofillfix", "fsr3-hudpanels"};
     for (size_t i = 0; i < sizeof(GONE) / sizeof(GONE[0]); i++)
         mk(GONE[i]);
     for (size_t i = 0; i < sizeof(STAY) / sizeof(STAY[0]); i++)

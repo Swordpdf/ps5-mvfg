@@ -36,7 +36,7 @@
 #define MD_TILE_TEXELS 16384u
 #define MD_BUF_TPR 30u /* tiles in a display-buffer row (3840 / 128) */
 #ifndef MD_VERSION
-#define MD_VERSION "V0.10 TEST 5T"
+#define MD_VERSION "V0.10 TEST 5Y"
 #endif
 #ifndef G6_FSR3
 #define G6_FSR3 1 /* PC menu_preview.cpp builds without g6_build_config.h */
@@ -89,6 +89,8 @@ enum
     IT_PROGFX,   /* upscaling, a Pro (PSSR or, since V0.10 TEST 5I, GAME TAA): the base PS5's graphics preset (the default) or
                   * the Pro's own (/data/ps5-fg/switches/patch-ps5-preset-off: native/one/patches.inc leaves "ps5-preset" out,
                   * or the same 22 places of "ps5-preset-taa"; next launch) */
+    IT_GFXTAB,   /* upscaling: the game's own Graphics settings page as a tab of its Settings menu
+                  * (/data/ps5-fg/switches/patch-gfxtab: native/one/gfxtab.inc, next launch; V0.10 TEST 5V) */
     IT_COUNT
 };
 /* the rows' values (a row's last name, past the ones a press steps through, is shown only: switches set by hand that
@@ -234,7 +236,7 @@ static const md_item MD_IT[IT_COUNT] = {
     {"✚", "Save as preset", 0, {}, ""}, /* help from md_state */
     {"▤", "Overlay", 4, {"OFF", "STATS", "GAME FPS", "BOTH"},
      "STATS: fps, temperatures, clocks, fan, APU watts (at once).\nGAME FPS: the game’s own counter (next launch)."},
-    {"≈", "Motion blur", 2, {"ON", "OFF"}, "OFF: no blur smearing the generated frames.\nApplies at the next launch."},
+    {"≈", "Motion blur", 2, {"ON", "OFF"}, "OFF (default): no blur smearing the generated frames.\nApplies at the next launch."},
     {"⇥", "Skip intro logos", 2, {"OFF", "ON"},
      "Skips the logo movie at startup (ZiZc3’s patch).\nApplies at the next launch."},
     {"☀", "Dynamic weather", 2, {"OFF", "ON"},
@@ -269,6 +271,8 @@ static const md_item MD_IT[IT_COUNT] = {
     {"▤", "Frame time graph", 2, {"OFF", "ON"},
      "The time between frames on screen, live, in the stats\noverlay’s place. A spike is a stutter. Applies at once."},
     {"◈", "Graphics", 2, {"PS5", "PS5 PRO"}, ""}, /* help: MD_PROGFX_HELP (md_page_set) */
+    {"☰", "Graphics menu", 2, {"OFF", "ON"},
+     "The game’s hidden Graphics page as a first tab, MVFG,\nin its Settings menu. Experimental. Applies next launch."},
 };
 /* the Graphics row (a Pro): [the value], with PSSR / with GAME TAA (V0.10 TEST 5I, owner: "we should also allow pro
  * graphics when on taa": the TAA patch without the PS5 preset's 22 places, native/one/patches.inc gp_pro_taa_skip) */
@@ -453,7 +457,7 @@ static void md_build_pages(const md_state &s)
     /* the Upscaling page: one Upscaler row. A Pro running PSSR 35% or the TAA mode: PSSR 35% / GAME TAA, next launch
      * (IT_TAAMODE); otherwise the main's OFF / GAME TAA, live. Every row is shown; one that cannot change now is
      * greyed with the reason (md_page_set) */
-    int up[6], m = 0;
+    int up[7], m = 0;
     const bool pro_row = s.pro && (s.pro_taa || s.v[IT_UPSCALER] == UPS_PSSR);
     up[m++] = pro_row ? IT_TAAMODE : IT_UPSCALER;
     if (pro_row) /* the Pro's graphics preset: PS5 (the default) or PS5 PRO, next launch (with GAME TAA too, TEST 5I) */
@@ -462,6 +466,7 @@ static void md_build_pages(const md_state &s)
     if (s.render_top >= 0)
         up[m++] = IT_RENDER, up[m++] = IT_LODBIAS; /* #195: texture detail, with the live render only */
     up[m++] = IT_ULKEEP;
+    up[m++] = IT_GFXTAB;
     md_page_set(4, up, m, s);
 }
 /* the row an item is on (-1: not on that page now) */

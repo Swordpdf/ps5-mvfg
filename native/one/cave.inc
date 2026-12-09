@@ -20,6 +20,14 @@ static int g_cl_pid = -1, g_cl_ok = 0;
 static uint8_t g_cl_pad = 0; /* the padding byte of this game process (cl_pad_byte) */
 static struct cl_piece g_cl[4];
 static uintptr_t g_cl_at = 0; /* what g_cl[k].va counts from: the eboot's base, or libc.prx's (one_cave_libc) */
+/* the Graphics settings tab's code (gfxtab.inc, V0.10 TEST 5V): a fifth piece, wanted only with its switch. It is
+ * placed after ours and around them, so where ours go never depends on it; no room for it = no tab (g_gt_va 0). Its
+ * usual place is clear of our pieces' usual places, of the built-in patches' code and of every VI-Patch piece.
+ * GT_LEN / GT_PREF: gfxtab_build.h (the tab's copy and the text lookup's instructions, one piece). It calls the
+ * game's code (rel32), so it is always in the eboot padding - also when ours are in libc.prx's tail (one_cave_gt_eboot).
+ * g_gt_va counts from the eboot's base. */
+#include "gfxtab_build.h"
+static uint32_t g_gt_va;
 
 /* v0.7: our code goes into the free end of the game's own libc.prx code page, not the eboot's text padding. The
  * padding after the eboot's .text is where every GTA VI code mod goes (VI-Patch, FPS unlockers, the players' XML
@@ -225,6 +233,35 @@ static void one_layout(pid_t pid, uintptr_t base) {
 #endif
 }
 
+/* ours are in libc.prx's tail: the Graphics settings tab's code in the eboot padding, around everything there and
+ * every range other mods keep (as one_cave_compute does there); 0 = no room (no tab) */
+static uint32_t one_cave_gt_eboot(pid_t pid, uintptr_t base) {
+    static uint8_t area[CL_HI - CL_LO];
+    if (rd(pid, base + CL_LO, area, sizeof(area)) != 0)
+        return 0;
+    const uint8_t pad = cl_pad_byte(area);
+    if (pad != g_cl_pad)
+        return 0; /* gfxtab.inc checks its place against g_cl_pad (libc's tail: 0) */
+    static struct cl_range extra[CL_MAX_EXTRA];
+    const char *who[CL_NKNOWN];
+    int ne = cl_known_present(area, pad, extra, (int)CL_NKNOWN, who);
+    {
+        static uint32_t va[CL_MAX_EXTRA], len[CL_MAX_EXTRA];
+        const int nx = up_written_ranges(va, len, CL_MAX_EXTRA - ne, CL_LO, CL_HI);
+        for (int i = 0; i < nx; i++)
+            extra[ne].va = va[i], extra[ne].len = len[i], ne++;
+    }
+    ne = one_mod_reserve(extra, ne);
+    {
+        static uint32_t va[CL_MAX_EXTRA], len[CL_MAX_EXTRA];
+        const int np = up_psp_padding_ranges(va, len, CL_MAX_EXTRA - ne, CL_LO, CL_HI);
+        for (int i = 0; i < np; i++)
+            extra[ne].va = va[i], extra[ne].len = len[i], ne++;
+    }
+    struct cl_piece gt = {"the Graphics settings tab", GT_PREF, GT_LEN, 0};
+    return cl_place(area, pad, extra, ne, &gt, 1) < 0 ? gt.va : 0;
+}
+
 /* 1 = every piece has a place in this game process (computed once a pid); 0 = no room, or the code is not readable
  * yet (then not remembered: asked again at the next try) */
 static int one_cave_compute(pid_t pid, uintptr_t base) {
@@ -239,6 +276,7 @@ static int one_cave_compute(pid_t pid, uintptr_t base) {
     if (lt == 1) {
         g_cl_pid = (int)pid;
         g_cl_ok = 1;
+        g_gt_va = one_cave_gt_eboot(pid, base);
         return 1;
     }
     g_cl_at = base;
@@ -328,6 +366,14 @@ static int one_cave_compute(pid_t pid, uintptr_t base) {
             out("code area: %s at %#x..%#x%s\n", g_cl[k].name, g_cl[k].va, g_cl[k].va + g_cl[k].len,
                 g_cl[k].va == g_cl[k].pref ? " (its usual place)" : " (moved: its usual place is taken)");
     g_cl_ok = 1;
+    g_gt_va = 0;
+    {
+        const int n2 = ne + (psp_clear ? np : 0);
+        struct cl_piece gt = {"the Graphics settings tab", GT_PREF, GT_LEN, 0};
+        const int nour = g_cl[3].va ? 4 : 3; /* the second allocator's hook, when it was placed */
+        if (n2 + nour <= CL_MAX_EXTRA && cl_place_one_more(area, pad, extra, n2, g_cl, nour, &gt))
+            g_gt_va = gt.va;
+    }
     return 1;
 }
 
