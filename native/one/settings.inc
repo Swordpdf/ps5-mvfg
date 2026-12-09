@@ -123,6 +123,9 @@ static const struct {
     /* one/patches.inc, user_patches.inc; m3b3/loop_label_inline.inc (patch-120hz) */
     {ST_G_PATCH, "patch-120hz", "120 Hz output (the menu's Mode)"},
     {ST_G_PATCH, "patch-closefix-off", "leaves out \"Close game fix\" (on by default)"},
+    {ST_G_PATCH, "patch-noblur-off", "Game patches > Motion blur: ON - the game's motion blur back (off by default since TEST 5X)"},
+    {ST_G_PATCH, "patch-novignette-off", "leaves out \"No vignette\" (on by default): the game's dark corners at speed and when aiming"},
+    {ST_G_PATCH, "patch-nodarkedges-off", "leaves out \"No dark edges\" (on by default): the game's darkening at the screen's edges"},
     {ST_G_PATCH, "patch-lightgfx-off", "Game patches > Lighter shadows: OFF - leaves out \"Lighter shadows\" (on by itself on a base PS5)"},
     {ST_G_PATCH, "patch-pssr-35-off", "Upscaling > Upscaler: PSSR NATIVE - PSSR at the game's own size (no 35 %, its jitter or texture bias)"},
     {ST_G_PATCH, "patch-pssr-jitter-off", "leaves out the PSSR jitter patch (on by default on a Pro with PSSR)"},

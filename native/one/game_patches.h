@@ -94,9 +94,15 @@ static const uint8_t gp_o5_0[] = {0x8a, 0x80, 0x28, 0x05, 0x00, 0x00};
 static const uint8_t gp_n5_0[] = {0x30, 0xc0, 0x90, 0x90, 0x90, 0x90};
 static const uint8_t gp_o5_1[] = {0x8a, 0x80, 0x28, 0x05, 0x00, 0x00};
 static const uint8_t gp_n5_1[] = {0x30, 0xc0, 0x90, 0x90, 0x90, 0x90};
+static const uint8_t gp_o5_2[] = {0xe8, 0xfc, 0x18, 0x00, 0x00};
+static const uint8_t gp_n5_2[] = {0xc5, 0xf8, 0x57, 0xc0, 0x90};
+static const uint8_t gp_o5_3[] = {0xe8, 0xb9, 0x17, 0x00, 0x00};
+static const uint8_t gp_n5_3[] = {0xc5, 0xf8, 0x57, 0xc0, 0x90};
 static const struct gp_line gp_l5[] = {
     {0x04467792, 6, gp_o5_0, gp_n5_0},
     {0x068bbf36, 6, gp_o5_1, gp_n5_1},
+    {0x03cec0ef, 5, gp_o5_2, gp_n5_2},
+    {0x03cec232, 5, gp_o5_3, gp_n5_3},
 };
 static const uint8_t gp_o6_0[] = {0xc5, 0xfa, 0x11, 0x05, 0x67, 0xec, 0x9b, 0x06};
 static const uint8_t gp_n6_0[] = {0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90};
@@ -489,13 +495,38 @@ static const struct gp_line gp_l22[] = {
     {0x043741b9, 6, gp_o22_1, gp_n22_1},
     {0x043741c5, 6, gp_o22_2, gp_n22_2},
 };
+static const uint8_t gp_o23_0[] = {0x0f, 0x85, 0xa3, 0x00, 0x00, 0x00};
+static const uint8_t gp_n23_0[] = {0xe9, 0xa4, 0x00, 0x00, 0x00, 0x90};
+static const uint8_t gp_o23_1[] = {0x0f, 0x85, 0x30, 0x01, 0x00, 0x00};
+static const uint8_t gp_n23_1[] = {0xe9, 0x31, 0x01, 0x00, 0x00, 0x90};
+static const struct gp_line gp_l23[] = {
+    {0x00e722af, 6, gp_o23_0, gp_n23_0},
+    {0x00e724cd, 6, gp_o23_1, gp_n23_1},
+};
+static const uint8_t gp_o24_0[] = {0xc5, 0xf8, 0x10, 0x05, 0xfe, 0x2b, 0x2e, 0x07};
+static const uint8_t gp_n24_0[] = {0xc5, 0xf8, 0x10, 0x05, 0xe2, 0x76, 0x7c, 0x03};
+static const uint8_t gp_o24_1[] = {0xc5, 0xfa, 0x10, 0x05, 0xff, 0x2b, 0x2e, 0x07};
+static const uint8_t gp_n24_1[] = {0xc5, 0xfa, 0x10, 0x05, 0x57, 0xf7, 0x7d, 0x03};
+static const uint8_t gp_o24_2[] = {0xc5, 0xf8, 0xc6, 0x05, 0xf4, 0x2b, 0x2e, 0x07, 0x4c};
+static const uint8_t gp_n24_2[] = {0xc5, 0xf8, 0xc6, 0x05, 0x48, 0xf7, 0x7d, 0x03, 0x4c};
+static const uint8_t gp_o24_3[] = {0xc5, 0xfa, 0x10, 0x05, 0x8d, 0x2b, 0x2e, 0x07};
+static const uint8_t gp_n24_3[] = {0xc5, 0xfa, 0x10, 0x05, 0x8d, 0xf6, 0x7d, 0x03};
+static const uint8_t gp_o24_4[] = {0xc5, 0xf8, 0xc6, 0x05, 0x82, 0x2b, 0x2e, 0x07, 0x4c};
+static const uint8_t gp_n24_4[] = {0xc5, 0xf8, 0xc6, 0x05, 0x7e, 0xf6, 0x7d, 0x03, 0x4c};
+static const struct gp_line gp_l24[] = {
+    {0x068b7466, 8, gp_o24_0, gp_n24_0},
+    {0x068b7481, 8, gp_o24_1, gp_n24_1},
+    {0x068b748f, 9, gp_o24_2, gp_n24_2},
+    {0x068b754b, 8, gp_o24_3, gp_n24_3},
+    {0x068b7559, 9, gp_o24_4, gp_n24_4},
+};
 static const struct gp_patch GP_PATCHES[] = {
     {"fps-unlock", "60 FPS", 3, gp_l0},
     {"fps-full", "Full refresh (60 Hz: 60 cap, 120 Hz: uncapped)", 6, gp_l1},
     {"pssr-off", "PSSR off (frame generation on backports that keep PSSR)", 1, gp_l2},
     {"gpumem", "GPU memory -1 GiB (base PS5 frame generation)", 10, gp_l3},
     {"fpscounter", "Built-in FPS counter", 5, gp_l4},
-    {"noblur", "Motion blur off (cleaner generated frames)", 2, gp_l5},
+    {"noblur", "Motion blur off (cleaner generated frames)", 4, gp_l5},
     {"fps-40", "Locked 40 FPS (120 Hz)", 6, gp_l6},
     {"pssr-35", "PSSR scale 35 % (1344x756 at 4K)", 1, gp_l7},
     {"pssr-50", "PSSR scale 50 % (1920x1080 at 4K)", 1, gp_l8},
@@ -513,7 +544,9 @@ static const struct gp_patch GP_PATCHES[] = {
     {"fov-130", "Field of view 130 %", 7, gp_l20},
     {"fov-140", "Field of view 140 %", 7, gp_l21},
     {"lightgfx", "Lighter shadows and volumetrics (base PS5 headroom)", 3, gp_l22},
+    {"novignette", "No vignette", 2, gp_l23},
+    {"nodarkedges", "No dark edges", 5, gp_l24},
 };
-#define GP_COUNT 23
+#define GP_COUNT 25
 #define GP_LINE_MAX 506 /* the longest line, bytes */
 #define GP_NLINES_MAX 44 /* the most lines of one patch */

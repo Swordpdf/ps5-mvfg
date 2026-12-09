@@ -7,7 +7,9 @@
  *   place of pssr-35, the menu's Upscaler row PSSR 50%); closefix is on unless
  *   /data/ps5-fg/switches/patch-closefix-off (v0.7: no menu row); lightgfx is on by itself on a base PS5 unless
  *   /data/ps5-fg/switches/patch-lightgfx-off, on a Pro (or a console not known) only with
- *   /data/ps5-fg/switches/patch-lightgfx (the menu's Lighter shadows: AUTO / ON / OFF).
+ *   /data/ps5-fg/switches/patch-lightgfx (the menu's Lighter shadows: AUTO / ON / OFF);
+ *   noblur, novignette, nodarkedges are on unless /data/ps5-fg/switches/patch-<id>-off (TEST 5X: built in; the menu's
+ *   blur ON writes patch-noblur-off).
  * Then the players' own XML patches (user_patches.inc), in the same stop.
  * m2inj calls one_patch_game (M2INJ_PATCH) once for a new game process, before anything else - before the game check,
  * which then sees "PSSR off" as the 13.00 backport has it (as native/patch/pssroff.elf does).
@@ -155,6 +157,26 @@ static int gp_is_fps(const char *id) {
 }
 /* the Field of view presets: the same code and hooks, each with its own value word - one at a time */
 static int gp_is_fov(const char *id) { return strncmp(id, "fov-", 4) == 0; }
+/* built in since TEST 5X (owner, 2026-12-09: "no vignette, no dark edges/corners, no motion blur ... hard coded in"):
+ * on unless /data/ps5-fg/switches/patch-<id>-off. The blur smears what frame generation interpolates; the vignette and
+ * the dark edges darken the screen's corners and edges, which frame generation warps with the world (the dark band at
+ * the bottom corners at speed - a tester's report: gone with the vignette patch on) */
+static int gp_is_builtin(const char *id) {
+    return strcmp(id, "noblur") == 0 || strcmp(id, "novignette") == 0 || strcmp(id, "nodarkedges") == 0;
+}
+/* another tool's form of a built-in patch with the same effect, counted as in place and not written over: VI-Patch's
+ * payload switches the vignette with one byte a site (jne -> jno, the same target; OF is clear after "test" and after
+ * "cmp" of a 0/1 flag with 1) */
+struct gp_alt { uint32_t addr, len; const uint8_t *bytes; };
+static const uint8_t gp_alt_vig0[] = {0x0f, 0x81, 0xa3, 0x00, 0x00, 0x00};
+static const uint8_t gp_alt_vig1[] = {0x0f, 0x81, 0x30, 0x01, 0x00, 0x00};
+static const struct gp_alt GP_ALTS[] = {{0x00e722afu, 6, gp_alt_vig0}, {0x00e724cdu, 6, gp_alt_vig1}};
+static int gp_alt_in_place(const struct gp_line *ln, const uint8_t *cur) {
+    for (size_t k = 0; k < sizeof(GP_ALTS) / sizeof(GP_ALTS[0]); k++)
+        if (GP_ALTS[k].addr == ln->addr && GP_ALTS[k].len == ln->len && memcmp(cur, GP_ALTS[k].bytes, ln->len) == 0)
+            return 1;
+    return 0;
+}
 
 /* the players' presets for the in-game menu (m3b3/menu.inc): the module cannot list a folder, so the .txt files of
  * /data/ps5-fg/presets/ (the first 10 by name) go to /data/ps5-fg/logs/ps5-fg-preset-list.txt here, a name a line, at launch */
@@ -455,6 +477,20 @@ int one_patch_game(int pid) {
                 out("game patches: \"%s\" on by default (/data/ps5-fg/switches/patch-closefix-off turns it off)\n",
                     GP_PATCHES[i].name);
         }
+        if (gp_is_builtin(id)) {
+            char off[32];
+            snprintf(off, sizeof(off), "%s-off", id);
+            if (gp_on(off)) {
+                if (!said)
+                    out("game patches: \"%s\" off (/data/ps5-fg/switches/patch-%s)\n", GP_PATCHES[i].name, off);
+                want[i] = 0;
+            } else if (!want[i]) {
+                want[i] = 1;
+                if (!said)
+                    out("game patches: \"%s\" on by default (/data/ps5-fg/switches/patch-%s turns it off)\n",
+                        GP_PATCHES[i].name, off);
+            }
+        }
         /* PSSR off, always (unless /data/ps5-fg/switches/keep-pssr): frame generation reads its motion vectors from the
          * non-PSSR upscaler by default, and with PSSR live a Pro has ~1 GiB less free after the game's GPU block (a
          * tester's 13.00 Pro with the stock code: 24 MiB left, our module's memory failed, black screen). A copy that
@@ -536,7 +572,7 @@ int one_patch_game(int pid) {
             if (rd((pid_t)pid, base + ln->addr - GP_BASE, cur, ln->len) != 0)
                 break;
             orig += memcmp(cur, ln->orig, ln->len) == 0;
-            already += memcmp(cur, ln->patch, ln->len) == 0;
+            already += memcmp(cur, ln->patch, ln->len) == 0 || gp_alt_in_place(ln, cur);
         }
         if (used != p->nlines)
             out("game patches: Graphics PS5 PRO with GAME TAA (/data/ps5-fg/switches/patch-ps5-preset-off): \"%s\" without "
@@ -559,8 +595,9 @@ int one_patch_game(int pid) {
                 const uintptr_t at = base + ln->addr - GP_BASE;
                 if (gp_pro_taa_skip(p, ln))
                     continue; /* the PS5 preset's place, left as the game has it (Graphics PS5 PRO) */
-                if (rd((pid_t)pid, at, cur, ln->len) == 0 && memcmp(cur, ln->patch, ln->len) == 0)
-                    continue; /* already these bytes */
+                if (rd((pid_t)pid, at, cur, ln->len) == 0 &&
+                    (memcmp(cur, ln->patch, ln->len) == 0 || gp_alt_in_place(ln, cur)))
+                    continue; /* already these bytes (or another tool's form of them) */
                 wrote[nw++] = l;
                 if (up_write((pid_t)pid, at, ln->patch, ln->len) != 0)
                     failed = l + 1;
